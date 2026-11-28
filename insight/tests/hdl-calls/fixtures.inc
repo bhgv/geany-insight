@@ -90,7 +90,7 @@ static void fixture_database(gboolean downgrade)
         const gchar *stamp = g_hash_table_lookup(db.files, paths[n]);
         g_assert_nonnull(stamp);
         g_assert_true(g_str_has_prefix(stamp, n ? "SystemVerilog:" : "Verilog:"));
-        g_assert_true(g_str_has_suffix(stamp, "-hdl-calls1"));
+        g_assert_true(g_str_has_suffix(stamp, "-hdl-calls2"));
         const InsightSymbol *coverage = NULL;
         g_assert_cmpuint(insight_index_query(db.calls, "@file", TRUE, NULL, "@file", paths[n], 0, &coverage, 1), ==, 1);
         gchar *text = NULL;
@@ -101,7 +101,7 @@ static void fixture_database(gboolean downgrade)
         g_free(text);
         if (downgrade)
         {
-            gchar *old = g_strndup(stamp, strlen(stamp) - strlen("-hdl-calls1"));
+            gchar *old = g_strndup(stamp, strlen(stamp) - strlen("-hdl-calls2"));
             g_hash_table_replace(db.files, g_strdup(paths[n]), old);
         }
     }

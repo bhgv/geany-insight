@@ -752,3 +752,7 @@ libgeany_la_SOURCES += ../insight/core/structure_legacy.inc ../insight/core/stru
 libgeany_la_SOURCES += insight-workbench/symbols/hdl-edit.inc insight-workbench/symbols/symbol-edit.inc insight-workbench/panels/hdl-info.inc
 
 libgeany_la_SOURCES += ../insight/desktop/call_scan.c ../insight/desktop/call_scan.h ../insight/core/structure-verilog/call-tokens.inc ../insight/core/structure-verilog/calls.inc
+
+libgeany_la_SOURCES += ../insight/desktop/hdl_calls.c ../insight/desktop/hdl_calls.h ../insight/desktop/hdl-calls/index.inc ../insight/desktop/hdl-calls/branches.inc
+libgeany_la_SOURCES += insight-workbench/workspace/hdl-call-rows.inc insight-workbench/relations/hdl-call-tree.inc
+libgeany_la_SOURCES += insight-relation-tree/branches.inc insight-relation-tree/calls.inc insight-relation-graph/snapshot.inc

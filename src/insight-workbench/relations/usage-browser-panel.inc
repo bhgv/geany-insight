@@ -36,7 +36,7 @@ static void create_usage_browser(void)
     gtk_widget_set_name(wb.relation_mode, "insight-relation-mode");
     const char *modes[] =
     {
-        "References (lexical)", "Definitions / declarations", "Direct members (tags)", "Text search (project)", "Base types (tags)", "Derived types (tags)", "Calls (current function, lexical)", "Call sites (project, lexical)", "References (Clang C/C++)", "Callees (Clang tree)", "Callers (Clang tree)", "References (slang HDL, by name)", "Diagnostics (slang HDL)", "Module instances (slang HDL)"
+        "References (lexical)", "Definitions / declarations", "Direct members (tags)", "Text search (project)", "Base types (tags)", "Derived types (tags)", "Calls (current function, lexical)", "Call sites (project, lexical)", "References (Clang C/C++)", "Callees (Clang tree)", "Callers (Clang tree)", "References (slang HDL, by name)", "Diagnostics (slang HDL)", "Module instances (slang HDL)", "Callees (HDL lexical tree)", "Callers (HDL lexical tree)"
     };
     for (guint i = 0;i<G_N_ELEMENTS(modes);i++) gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(wb.relation_mode), modes[i]);
     gtk_combo_box_set_active(GTK_COMBO_BOX(wb.relation_mode), 0);
@@ -167,8 +167,12 @@ static void create_usage_browser(void)
     {
         GtkWidget *button = gtk_button_new_from_icon_name(i ? "go-up-symbolic":"go-down-symbolic", GTK_ICON_SIZE_BUTTON);
         gtk_widget_set_name(button, i ? "insight-relation-callers":"insight-relation-callees");
-        gtk_widget_set_tooltip_text(button, i ? "Browse callers of selected function (Clang)":"Browse callees of selected function (Clang)");
+        gtk_widget_set_tooltip_text(button, i ? "Browse callers of selected function":"Browse callees of selected function");
         gtk_widget_set_sensitive(button, insight_clang_available());
+        if (i)
+            wb.relation_callers = button;
+        else
+            wb.relation_callees = button;
         gtk_box_pack_start(GTK_BOX(drill), button, FALSE, FALSE, 0);
         g_signal_connect(button, "clicked", G_CALLBACK(relation_selected_query), GINT_TO_POINTER(i ? 10:9));
     }

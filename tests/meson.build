@@ -1087,3 +1087,10 @@ hdl_calls_gui_test = executable('test_insight_hdl_calls_gui', '../insight/tests/
  '../insight/desktop/project_db.c', '../insight/core/index.c',
  include_directories: include_directories('../insight/core'), dependencies: test_deps)
 test('Insight native HDL calls tracking and cache GUI', hdl_calls_gui_test, timeout: 110, is_parallel: false)
+
+hdl_call_graph_test = executable('test_insight_hdl_call_graph', '../insight/tests/hdl_call_graph_test.c',
+ '../insight/desktop/hdl_calls.c', '../insight/desktop/call_scan.c', '../insight/desktop/source_mask.c',
+ '../insight/core/structure_select.c', '../insight/core/index.c', dependencies: deps)
+test('Insight HDL call ownership and branches', hdl_call_graph_test)
+hdl_call_tree_gui_test = executable('test_insight_hdl_call_tree_gui', '../insight/tests/hdl_call_tree_gui_test.c', dependencies: test_deps)
+test('Insight native HDL caller callee trees GUI', hdl_call_tree_gui_test, timeout: 65, is_parallel: false)

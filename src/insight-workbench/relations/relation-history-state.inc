@@ -24,7 +24,7 @@ static RelationVisit *relation_visit_current(void)
     visit->query = g_strdup(gtk_entry_get_text(GTK_ENTRY(wb.usage_entry)));
     visit->filter = g_strdup(gtk_entry_get_text(GTK_ENTRY(wb.relation_filter_entry)));
     visit->mode = gtk_combo_box_get_active(GTK_COMBO_BOX(wb.relation_mode));
-    if (visit->mode == 9 || visit->mode == 10)
+    if (visit->mode == 9 || visit->mode == 10 || visit->mode == 14 || visit->mode == 15)
     {
         visit->usr = g_strdup(g_object_get_data(G_OBJECT(wb.relation_tree), "insight-call-root-usr"));
         visit->source = g_strdup(g_object_get_data(G_OBJECT(wb.relation_tree), "insight-call-root-source"));
@@ -85,7 +85,7 @@ static void relation_visit_restore(RelationVisit *visit)
     /* Toggle callbacks can synchronize the two canvases. Restore geometry last. */
     insight_relation_graph_set_options(wb.relation_graph, visit->vertical, visit->zoom);
     insight_relation_graph_set_options(wb.relation_tree_graph, visit->vertical, visit->zoom);
-    if (visit->mode == 9 || visit->mode == 10)
+    if (visit->mode == 9 || visit->mode == 10 || visit->mode == 14 || visit->mode == 15)
     {
         g_object_set_data(G_OBJECT(wb.usage_entry), "insight-semantic-restore", GINT_TO_POINTER(1));
         g_object_set_data_full(G_OBJECT(wb.usage_entry), "insight-semantic-usr", g_strdup(visit->usr), g_free);

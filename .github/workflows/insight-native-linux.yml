@@ -28,6 +28,8 @@ on:
       - insight/desktop/include_language.*
       - insight/desktop/source_mask.*
       - insight/desktop/call_scan.*
+      - insight/desktop/hdl_calls.*
+      - insight/desktop/hdl-calls/**
       - src/insight-editor-ai.*
       - insight/desktop/ai_edit_session.*
       - src/insight-ai.*
@@ -96,9 +98,11 @@ on:
       - insight/desktop/call_paths.*
       - insight/core/control_flow.*
       - src/insight-relation-graph.*
+      - src/insight-relation-graph/**
       - insight/core/relation_graph_layout.h
       - insight/core/relation_graph_print.h
       - src/insight-relation-tree.*
+      - src/insight-relation-tree/**
       - src/insight-search-links.*
       - insight/desktop/source_link_anchor.*
       - insight/core/delimiter_navigation.*
@@ -231,6 +235,18 @@ jobs:
               assert rows and all(str(root / 'lib/geany/clang') in line for line in rows), (name, output)
           subprocess.run([str(root / 'bin/geany'), '--version'], check=True)
           PY
+      - name: Verify HDL caller callee trees and shared relation regressions
+        if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
+        run: |
+          GEANY_INSIGHT_PREFIX="$PWD/_native-install" GEANY_RUN_GUI_TESTS=1 GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 xvfb-run -a -s '-screen 0 1600x1200x24' meson test -C _native --print-errorlogs 'Insight HDL call ownership and branches' 'Insight native HDL caller callee trees GUI' 'Insight native HDL calls tracking and cache GUI' 'Insight expandable Relations tree GUI' 'Insight relation graph printing GUI' 'Insight native source routes and flow GUI'
+      - name: Publish HDL call tree evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hdl-call-tree-evidence
+          path: _native/meson-logs/testlog.txt
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Verify HDL calls tracking and persisted call sites
         if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
         run: |

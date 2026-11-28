@@ -5,6 +5,7 @@
 #include "relation-results.inc"
 
 #include "semantic-call-tree.inc"
+#include "hdl-call-tree.inc"
 
 #include "../hdl/hdl-analysis.inc"
 

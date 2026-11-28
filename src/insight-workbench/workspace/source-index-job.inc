@@ -32,8 +32,8 @@ static void index_job_free(gpointer data)
     g_free(j);
 }
 
-/* EN: Index the source in data and complete task, sharing lexical call rules with live searches; cancel stops work, source is unused.
- * RU: Индексирует исходник из data и завершает task с общими правилами вызовов для живого поиска; cancel отменяет работу, source не используется. */
+/* EN: Index the source in data and complete task, sharing lexical call rules and verified HDL owners with live searches; cancel stops work, source is unused.
+ * RU: Индексирует исходник из data и завершает task с общими правилами вызовов и проверенными HDL-владельцами для живого поиска; cancel отменяет работу, source не используется. */
 static void index_job_run(GTask *task, gpointer source, gpointer data, GCancellable *cancel)
 {
     (void)source;
@@ -126,7 +126,13 @@ static void index_job_run(GTask *task, gpointer source, gpointer data, GCancella
             }
             InsightCodeDialect dialect;
             GeanyFiletype *ft = filetypes_lookup_by_name(j->language ? j->language:"");
-            if (!j->failed && !semantic && source_dialect(ft, &dialect))
+            gboolean lexical = !j->failed && !semantic && source_dialect(ft, &dialect);
+            if (lexical && dialect == INSIGHT_CODE_VERILOG)
+            {
+                if (!hdl_call_rows(j->calls, j->utf8, text, j->declarations ? j->declarations->tags : NULL, cancel, NULL))
+                    j->failed = TRUE;
+            }
+            else if (lexical)
             {
                 gchar *mask = insight_source_code_mask(text, strlen(text), dialect, NULL), *digest = g_compute_checksum_for_string(G_CHECKSUM_SHA256, text, -1);
                 GArray *rows = g_array_new(FALSE, FALSE, sizeof(InsightSymbol));

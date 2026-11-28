@@ -89,6 +89,7 @@
 #include "../insight/core/runtime.h"
 #include "../insight/core/structure_select.h"
 #include "../insight/desktop/call_scan.h"
+#include "../insight/desktop/hdl_calls.h"
 #include "../insight/desktop/extensions.h"
 #include "../insight/desktop/lookup_filter.h"
 #include "../insight/desktop/layout_state.h"
@@ -151,6 +152,7 @@ typedef struct {
  GtkWidget *relation_options,*relation_routes,*relation_tree,*relation_tree_toggle,*relation_back,*relation_forward,*relation_stack,*relation_graph_toggle,*relation_graph,*relation_tree_graph;GPtrArray *relation_history,*relation_future;
  gchar *relation_word; gint relation_last_mode; gboolean relation_dirty,relation_setting,reference_setting;InsightSourceRegion usage_region;
  guint relation_context_doc; gulong relation_function_line;
+ GtkWidget *relation_callees, *relation_callers;
  gint usage_mode; guint usage_flags;gchar *usage_usr;
  GtkWidget *local_stack,*local_mode,*native_symbol_query;
  GtkWidget *editor_history_combo;
@@ -269,6 +271,7 @@ static char *read_disk_source(const char *,gboolean);
 enum { SP_OPEN,SP_INFO,SP_REFERENCES,SP_NAME,SP_LOCATION,SP_ONLY,SP_HIDE,SP_ALL,SP_GROUP,SP_EXPAND,SP_COLLAPSE,SP_HELP,SP_MORE,SP_LOCATE,SP_COLUMNS,SP_QUALIFIED,SP_PATH,SP_LINE,SP_FILTER_NAME,SP_FILTER_SCOPE,SP_FILTER_FILE,SP_CLEAR,SP_EXPAND_ONE,SP_COLLAPSE_ONE,SP_INVERT,SP_VISIBILITY,SP_COPY_TEXT,SP_CUT_TEXT,SP_DUPLICATE,SP_PASTE_TEXT,SP_COUNT };
 enum { FP_OPEN,FP_NAME,FP_PATH,FP_FILTER,FP_CLEAR,FP_RESET,FP_COLUMNS,FP_HELP,FP_REVEAL,FP_COUNT };
 #include "insight-workbench/workspace/panel-state.inc"
+#include "insight-workbench/workspace/hdl-call-rows.inc"
 #include "insight-workbench/workspace/index-events.inc"
 #include "insight-workbench/workspace/directory-watch.inc"
 #include "insight-workbench/symbols/source-lookup.inc"

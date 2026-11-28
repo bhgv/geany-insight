@@ -51,7 +51,7 @@ static gchar *source_stamp(const gchar *native, const gchar *language, gint enco
         return NULL;
     gboolean hdl = language && (!strcmp(language, "Verilog") || !strcmp(language, "SystemVerilog"));
     gchar *value = g_strdup_printf("%s:%d:%s:clang%d-cpp%d-provider%s-v15%s", language ? language : "", encoding,
-        stamp, insight_clang_available(), insight_clang_cpp_available(), INSIGHT_CLANG_PROVIDER, hdl ? "-hdl-calls1" : "");
+        stamp, insight_clang_available(), insight_clang_cpp_available(), INSIGHT_CLANG_PROVIDER, hdl ? "-hdl-calls2" : "");
     g_free(stamp);
     return value;
 }

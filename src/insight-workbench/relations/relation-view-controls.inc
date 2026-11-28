@@ -10,6 +10,14 @@ static void relation_view_update(void)
     if (!wb.relation_tree_toggle || !wb.relation_stack) return;
     if (!g_strcmp0(gtk_stack_get_visible_child_name(GTK_STACK(wb.relation_stack)), "routes")) return;
     gint mode = gtk_combo_box_get_active(GTK_COMBO_BOX(wb.relation_mode));
+    GeanyDocument *doc = document_get_current();
+    InsightCodeDialect dialect;
+    gboolean hdl = doc && source_dialect(doc->file_type, &dialect) && dialect == INSIGHT_CODE_VERILOG;
+    gboolean available = mode != 13 && (mode == 14 || mode == 15 || hdl || insight_clang_available());
+    if (wb.relation_callees)
+        gtk_widget_set_sensitive(wb.relation_callees, available);
+    if (wb.relation_callers)
+        gtk_widget_set_sensitive(wb.relation_callers, available);
     if (mode == 13)
     {
         gtk_widget_set_sensitive(wb.relation_tree_toggle, FALSE);
@@ -26,7 +34,7 @@ static void relation_view_update(void)
         insight_i18n_key(G_OBJECT(gtk_tree_view_get_column(view, 0)), "title", mode == 12 ? "Severity":"Symbol");
         insight_i18n_key(G_OBJECT(gtk_tree_view_get_column(view, 3)), "title", mode == 12 ? "Message / code":"Source / kind • scope");
     }
-    gboolean semantic = mode == 9 || mode == 10;
+    gboolean semantic = mode == 9 || mode == 10 || mode == 14 || mode == 15;
     gboolean supported = mode == 2 || mode == 4 || mode == 5 || semantic;
     if (semantic && !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(wb.relation_tree_toggle)))
     {

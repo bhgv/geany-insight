@@ -871,3 +871,7 @@ Named open documents now provide an in-memory snapshot to call-path search and A
 
 ### Editable LLVM/Clang and direct C++ AST calls
 `external/llvm-project` pins source LLVM/Clang 18.1.8. A local SDK builder and Meson prefix option support modified compiler sources. The new direct C++ AST adapter supplies resolved call edges; libclang remains for other semantic services during migration. See [parser-engines.md](parser-engines.md). New Python/JS/Java/Lua engines are researched candidates, not completed integrations.
+
+### HDL lexical caller/callee trees (2026-11-29)
+
+Verified function/task ranges now annotate persisted HDL call rows with stable owners. Dedicated caller/callee modes reuse fresh index rows, capture unsaved named buffers and parse changed closed files in a worker. The shared Relations tree/graph retains expansion, cycle/depth/node limits, exact guarded call-site navigation, filtering and definition-aware history. Dashed links and candidate/unknown labels keep lexical name matching distinct from compiler identity; receiver types, imports and overloads are not inferred. See [RU/EN call guides](relations-calls.md) and the original HDL tree SVG.

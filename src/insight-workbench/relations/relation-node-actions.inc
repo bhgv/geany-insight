@@ -3,11 +3,18 @@
  * RU: Запросы связей и команды для узлов дерева. */
 
 
-/* EN: Run the selected query using widget and data.
- * RU: Запускает выбранный запрос по widget и data. */
+/* EN: Run relation mode data for the selected source node; widget is unused, HDL nodes retain definition identity and direction/history.
+ * RU: Запускает режим data для выбранного узла исходника; widget не используется, узлы HDL сохраняют определение и направление/историю. */
 static void relation_selected_query(GtkWidget *widget, gpointer data)
 {
     (void)widget;
+    gint mode = GPOINTER_TO_INT(data);
+    gint current = gtk_combo_box_get_active(GTK_COMBO_BOX(wb.relation_mode));
+    GeanyDocument *doc = document_get_current();
+    InsightCodeDialect dialect;
+    gboolean hdl = doc && source_dialect(doc->file_type, &dialect) && dialect == INSIGHT_CODE_VERILOG;
+    if ((current == 14 || current == 15 || (hdl && current != 9 && current != 10)) && (mode == 9 || mode == 10))
+        mode += 5;
     GtkTreeModel *model;
     GtkTreeIter iter;
     gboolean tree_view = g_str_has_prefix(gtk_stack_get_visible_child_name(GTK_STACK(wb.relation_stack)), "tree");
@@ -33,11 +40,11 @@ static void relation_selected_query(GtkWidget *widget, gpointer data)
     relation_visit_push(wb.relation_history, relation_visit_current());
     g_ptr_array_set_size(wb.relation_future, 0);
     relation_history_state();
-    if (tree_view && (GPOINTER_TO_INT(data) == 9 || GPOINTER_TO_INT(data) == 10) && gtk_tree_model_get_n_columns(model)>13)
+    if (tree_view && (mode == 9 || mode == 10 || mode == 14 || mode == 15) && gtk_tree_model_get_n_columns(model)>13)
     {
         gchar *usr = NULL, *source = NULL;
         gtk_tree_model_get(model, &iter, 10, &usr, 13, &source, -1);
-        if (usr && *usr)
+        if (usr && *usr && ((mode != 14 && mode != 15) || g_str_has_prefix(usr, "hdl:")))
         {
             g_object_set_data(G_OBJECT(wb.usage_entry), "insight-semantic-restore", GINT_TO_POINTER(1));
             g_object_set_data_full(G_OBJECT(wb.usage_entry), "insight-semantic-usr", usr, g_free);
@@ -53,7 +60,7 @@ static void relation_selected_query(GtkWidget *widget, gpointer data)
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wb.relation_follow), FALSE);
     gtk_entry_set_text(GTK_ENTRY(wb.relation_filter_entry), "");
     gtk_entry_set_text(GTK_ENTRY(wb.usage_entry), name);
-    gtk_combo_box_set_active(GTK_COMBO_BOX(wb.relation_mode), GPOINTER_TO_INT(data));
+    gtk_combo_box_set_active(GTK_COMBO_BOX(wb.relation_mode), mode);
     wb.relation_setting = FALSE;
     g_free(name);
     relation_controls(NULL, NULL);

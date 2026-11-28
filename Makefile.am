@@ -1033,3 +1033,6 @@ EXTRA_DIST += insight/tests/verilog_calls_test.c insight/tests/call_scan_test.c 
 
 dist_insightdocmedia_DATA += insight/docs/media/hdl-structure.svg
 dist_insightdocmedia_DATA += insight/docs/media/hdl-calls.svg
+
+EXTRA_DIST += insight/tests/hdl_call_graph_test.c insight/tests/hdl_call_tree_gui_test.c
+dist_insightdocmedia_DATA += insight/docs/media/hdl-call-tree.svg

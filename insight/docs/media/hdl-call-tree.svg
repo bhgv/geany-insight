@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="510" viewBox="0 0 980 510" role="img" aria-labelledby="title desc">
+  <title id="title">HDL caller and callee trees use verified owners and lexical candidate links</title>
+  <desc id="desc">Fresh indexed files, live buffers and guarded disk parsing feed one immutable snapshot. Expanding run reveals leaf and pulse; pulse calls run recursively and stops. Unknown receiver targets remain leaves. Dashed edges indicate name matching rather than semantic type resolution.</desc>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8" fill="#ad515d"/></marker></defs>
+  <rect width="980" height="510" rx="16" fill="#f3f6fa"/>
+  <g font-family="sans-serif" fill="#22374b">
+    <text x="28" y="36" font-size="24" font-weight="bold">HDL Calls: expand a candidate, keep its source position</text>
+    <g fill="#e3eff4" stroke="#a9c3d0" stroke-width="1.5">
+      <rect x="28" y="60" width="285" height="77" rx="9"/><rect x="347" y="60" width="285" height="77" rx="9"/>
+      <rect x="666" y="60" width="285" height="77" rx="9"/>
+    </g>
+    <g font-size="17" font-weight="bold"><text x="43" y="87">Fresh project index</text><text x="362" y="87">Unsaved named buffers</text><text x="681" y="87">Changed closed files</text></g>
+    <g font-size="14"><text x="43" y="113">Function owner + call + digest</text><text x="362" y="113">Current text + verified declarations</text><text x="681" y="113">Guarded background parsing</text></g>
+    <path d="M490 138V167" fill="none" stroke="#357e91" stroke-width="2.5"/>
+    <rect x="28" y="168" width="923" height="40" rx="8" fill="#dcece3"/>
+    <text x="45" y="194" font-size="16">One immutable snapshot · Callers / Callees · exact guarded source jumps · refresh after edits</text>
+    <g fill="none" stroke="#ad515d" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)">
+      <path d="M213 305H276V264H329"/><path d="M213 305H276V355H329"/>
+      <path d="M516 355H583V305H638"/>
+    </g>
+    <g fill="#fffdf0" stroke="#9eb9c6" stroke-width="1.5">
+      <rect x="28" y="270" width="184" height="70" rx="7"/>
+      <rect x="330" y="229" width="186" height="70" rx="7"/>
+      <rect x="330" y="320" width="186" height="70" rx="7"/>
+      <rect x="639" y="270" width="312" height="70" rx="7" fill="#f7e6e7"/>
+    </g>
+    <g font-size="19" font-weight="bold"><text x="44" y="298">P::run</text><text x="346" y="257">leaf</text><text x="346" y="348">pulse</text><text x="655" y="298">run — cycle stopped</text></g>
+    <g font-size="14"><text x="44" y="322">Callees root</text><text x="346" y="282">≈ a.sv:5</text><text x="346" y="373">≈ a.sv:6</text><text x="655" y="322">Same verified owner on this path</text></g>
+    <rect x="28" y="416" width="923" height="68" rx="9" fill="#fff" stroke="#c1cbd6"/>
+    <text x="44" y="443" font-size="16" font-weight="bold">≈ lexical candidate · ? ambiguous or unresolved target</text>
+    <text x="44" y="469" font-size="14">Receiver accesses such as obj.leaf() stay uncertain. Unknown outgoing targets remain navigable source leaves.</text>
+  </g>
+</svg>

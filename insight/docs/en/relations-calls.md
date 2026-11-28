@@ -30,6 +30,21 @@ These are name-based lexical results. Receiver types, overloads, dynamic dispatc
 
 Calls retains at most 512 sites in a buffer up to 2 MiB. HDL grouping is bounded to 256 levels. Project searches keep their existing file/result/work limits and Stop behavior. Search and preview leave the source, Undo and clipboard unchanged. If source text changes after a query, rerun it before opening the old byte range.
 
+## HDL caller/callee trees
+
+![Indexed HDL call branches and honest unresolved leaves](../media/hdl-call-tree.svg)
+
+1. Open **Relation Window** and select **Callees (HDL lexical tree)** or **Callers (HDL lexical tree)**.
+2. Enter a function/task name, or a qualified name such as `P::run`. Place the caret inside the desired body when several definitions share the name. Otherwise each verified definition gets a separate root.
+3. Expand a node to load the next branch. Recursive cycles remain visible as stopped leaves. Single click previews the call site; double click opens its exact token, including when the displayed incoming node names its caller.
+4. Use **Browse callees/callers of selected function**, Back/Forward, filtering or Graph view. History preserves the selected definition and direction. In the graph, dashed connectors and `≈` identify lexical candidates; `?` identifies ambiguous or unresolved calls.
+
+Fresh closed-file call/owner rows are reused from the index. Changed or uncached closed files are read and parsed in a worker; `.inc` keeps its indexed project language. Open named buffers supply current text and freshly captured declarations, including new unsaved functions. A blocked/oversized open buffer is reported as skipped, rather than searched from its older disk version. The status reports indexed, live, parsed and skipped file counts. The HDL modes work independently of the optional Clang/slang engines.
+
+Name resolution prefers the caller's lexical scope and enclosing scopes, then a unique project name. Explicit package/class `::` qualification is checked against indexed scopes. Receiver accesses through `.` remain uncertain: the implementation does not infer receiver types, imports, dynamic dispatch or overload identity. Ambiguous incoming same-name sites are marked as candidates. Outgoing ambiguous/unresolved targets stop as source leaves; calls outside a verified function/task have an unknown caller body. Macros and preprocessor branch selection retain the lexical limitations above.
+
+These are immutable browsing snapshots. Refresh after edits; an old source digest prevents jumping to an obsolete byte range. Search/preview do not edit source, Undo or clipboard. Limits: 4096 HDL files, 4096 callable tags and 32000 call sites per file, 2 MiB per source, 32 MiB of captured open text, 250000 graph-index rows, 200 children per branch, 2000 tree nodes and depth 32. Graph view shows the first 128 visible source nodes. Skipped/limit notices remain explicit.
+
 Toolbar icons are original Cairo drawings with blue accents and theme-colored outlines; they do not require an external image loader. The internal merge window also has a toolbar shortcut.
 
 Result filtering matches symbol, file and source text using Unicode case folding. It does not rerun the project search. Column sorting remains available. Definitions and Call sites buttons query the selected result, disable editor tracking and clear the display filter. Definition queries show all indexed candidates instead of guessing an overload. Single click still previews, and double click opens the result location.

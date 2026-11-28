@@ -6,6 +6,8 @@ Geany Insight is a GTK source editor based on Geany. It adds project-wide symbol
 
 HDL navigation includes function/task **Calls**, project **Call sites** (including bare task enables), and enclosing-function tracking. Closed files use the fresh call index; open files use current text. See the [Calls guide](insight/docs/en/relations-calls.md).
 
+HDL also has expandable **Callers/Callees** trees backed by indexed owners and live buffers, with recursion guards, source jumps and visibly lexical graph edges.
+
 ![Build stages](insight/docs/media/build-bootstrap.svg)
 
 ## Build on Linux

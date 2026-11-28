@@ -45,6 +45,11 @@ static void usage_start(GtkWidget *widget, gpointer data)
         hdl_references(query, mode == 12);
         return;
     }
+    if (mode == 14 || mode == 15)
+    {
+        hdl_call_tree(query, mode == 15);
+        return;
+    }
     if (mode == 9 || mode == 10)
     {
         semantic_call_tree(query, mode == 10);
