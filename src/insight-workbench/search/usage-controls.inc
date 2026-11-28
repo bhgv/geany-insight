@@ -5,10 +5,10 @@
 
 /* EN: Start asynchronous usage or text search. widget reveals explicit results;
  * data is unused. Text scopes use masks, not the active source language.
- * Invalid queries report a status and start no worker.
+ * Invalid queries report a status and start no worker; HDL Call sites also accepts system/escaped names.
  * RU: Запускает асинхронный поиск использований или текста. widget открывает
  * явные результаты; data не используется. Текст ограничивается маской, а не
- * языком активного исходника. Неверный запрос выводит статус без запуска. */
+ * языком активного исходника. Неверный запрос выводит статус без запуска; HDL Call sites принимает системные/экранированные имена. */
 static void usage_start(GtkWidget *widget, gpointer data)
 {
     (void)data;
@@ -88,7 +88,10 @@ static void usage_start(GtkWidget *widget, gpointer data)
         g_clear_error(&query_error);
         return;
     }
-    if (mode != 3 && !insight_occurrences_find("", 0, query, strlen(query), 0, NULL, 0, &total))
+    gboolean hdl_call_query = mode == 7 && relation_hdl_call_query(query);
+    if (hdl_call_query && *query == '\\')
+        query++;
+    if (mode != 3 && !hdl_call_query && !insight_occurrences_find("", 0, query, strlen(query), 0, NULL, 0, &total))
     {
         set_usage_status("Enter one UTF-8 identifier");
         return;

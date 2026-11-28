@@ -27,6 +27,7 @@ on:
       - insight/desktop/replace_files.*
       - insight/desktop/include_language.*
       - insight/desktop/source_mask.*
+      - insight/desktop/call_scan.*
       - src/insight-editor-ai.*
       - insight/desktop/ai_edit_session.*
       - src/insight-ai.*
@@ -230,6 +231,18 @@ jobs:
               assert rows and all(str(root / 'lib/geany/clang') in line for line in rows), (name, output)
           subprocess.run([str(root / 'bin/geany'), '--version'], check=True)
           PY
+      - name: Verify HDL calls tracking and persisted call sites
+        if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
+        run: |
+          GEANY_RUN_GUI_TESTS=1 GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 xvfb-run -a -s '-screen 0 1600x1200x24' meson test -C _native --print-errorlogs 'Insight HDL lexical calls' 'Insight shared masked call collection' 'Insight native HDL calls tracking and cache GUI' 'Insight Python and Lua function boundaries GUI' 'Insight source mask'
+      - name: Publish HDL call evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hdl-calls-evidence
+          path: _native/meson-logs/testlog.txt
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Verify HDL structural editing and shared ranges
         if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
         run: |

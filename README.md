@@ -4,6 +4,8 @@
 
 Geany Insight is a GTK source editor based on Geany. It adds project-wide symbol and reference navigation, a context pane, Git history and diff/merge tools, and local, SSH and serial terminals. C/C++ analysis uses the Clang C++ engine; Verilog/SystemVerilog analysis uses slang.
 
+HDL navigation includes function/task **Calls**, project **Call sites** (including bare task enables), and enclosing-function tracking. Closed files use the fresh call index; open files use current text. See the [Calls guide](insight/docs/en/relations-calls.md).
+
 ![Build stages](insight/docs/media/build-bootstrap.svg)
 
 ## Build on Linux

@@ -59,8 +59,8 @@ static void clang_search_result(SearchJob *j, InsightIndex *relations, const gch
     g_free(rows);
 }
 
-/* EN: Search references for data and complete task. cancel stops work. source is unused.
- * RU: Ищет ссылки для data и завершает task. cancel отменяет работу. source не используется. */
+/* EN: Search references/calls for data and complete task, preferring fresh indexed call rows; cancel stops work, source is unused.
+ * RU: Ищет ссылки/вызовы для data и завершает task, предпочитая актуальные строки индекса вызовов; cancel отменяет работу, source не используется. */
 static void search_job_run(GTask *task, gpointer source, gpointer data, GCancellable *cancel)
 {
     (void)source;
@@ -149,18 +149,23 @@ static void search_job_run(GTask *task, gpointer source, gpointer data, GCancell
             };
             g_free(matches);
         }
-        else j->valid = insight_occurrences_find(text, strlen(text), j->query, strlen(j->query), 0, j->found, j->capacity, &j->total);
-        if (j->valid && j->mode == 7)
+        else if (j->mode == 7)
         {
-            gsize kept = 0;
-            size_t text_length = strlen(text);
-            for (gsize n = 0;n<MIN(j->total, j->capacity);n++)
+            gboolean limited = FALSE;
+            GArray *sites = insight_call_scan_mask(text, strlen(text), j->dialect, 0, strlen(text),
+                j->query, j->capacity, cancel, &limited, NULL);
+            j->valid = sites != NULL;
+            if (sites)
             {
-                size_t cursor = j->found[n].start, a = 0, b = 0;
-                if (insight_next_call(text, text_length, &cursor, &a, &b) == 1 && a == j->found[n].start && b == j->found[n].end) j->found[kept++] = j->found[n];
+                j->total = sites->len + (limited ? 1 : 0);
+                if (sites->len)
+                    memcpy(j->found, sites->data, sites->len * sizeof(InsightOccurrence));
+                g_array_unref(sites);
             }
-            j->total = kept;
         }
+        else
+            j->valid = insight_occurrences_find(text, strlen(text), j->query, strlen(j->query), 0,
+                j->found, j->capacity, &j->total);
         if (j->valid)
         {
             j->digest = g_compute_checksum_for_string(G_CHECKSUM_SHA256, j->text, -1);

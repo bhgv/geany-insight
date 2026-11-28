@@ -1076,3 +1076,14 @@ test('Insight HDL masked structural ranges', verilog_structure_mask_test)
 
 verilog_structure_gui_test = executable('test_insight_verilog_structure_gui', '../insight/tests/verilog_structure_gui_test.c', dependencies: test_deps)
 test('Insight native HDL structural editing GUI', verilog_structure_gui_test, timeout: 75, is_parallel: false)
+
+verilog_calls_test = executable('test_insight_verilog_calls', '../insight/tests/verilog_calls_test.c',
+ '../insight/core/structure_select.c', c_args: ['-UNDEBUG'])
+test('Insight HDL lexical calls', verilog_calls_test)
+call_scan_test = executable('test_insight_call_scan', '../insight/tests/call_scan_test.c',
+ '../insight/desktop/call_scan.c', '../insight/desktop/source_mask.c', '../insight/core/structure_select.c', dependencies: deps)
+test('Insight shared masked call collection', call_scan_test)
+hdl_calls_gui_test = executable('test_insight_hdl_calls_gui', '../insight/tests/hdl_calls_gui_test.c',
+ '../insight/desktop/project_db.c', '../insight/core/index.c',
+ include_directories: include_directories('../insight/core'), dependencies: test_deps)
+test('Insight native HDL calls tracking and cache GUI', hdl_calls_gui_test, timeout: 110, is_parallel: false)

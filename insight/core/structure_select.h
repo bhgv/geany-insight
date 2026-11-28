@@ -36,6 +36,10 @@ int insight_select_suite(const char *,const char *,size_t,size_t,size_t,InsightF
 int insight_nominal_range(const char *,const char *,size_t,size_t,const char *,const char *,InsightFunctionStyle,size_t *,size_t *);
 /* Find the closest strictly preceding/following position; input may be unsorted. */
 int insight_neighbor_position(const size_t *,size_t,size_t,int,size_t *);
+/* HDL call visitors return nonzero to continue; emitted spans exclude an escaped name's leading backslash. */
+typedef int (*InsightCallVisitor)(size_t first, size_t last, void *data);
+/* Scan [begin,end) of a masked source; 0 complete, 1 visitor stop, -1 invalid/overdeep input. */
+int insight_verilog_calls(const char *,size_t,size_t,size_t,InsightCallVisitor,void *);
 /* Lexical identifier followed by optional whitespace and an opening parenthesis.
  * Skips control keywords; preserves offsets in the supplied code mask. */
 int insight_next_call(const char *,size_t,size_t *,size_t *,size_t *);

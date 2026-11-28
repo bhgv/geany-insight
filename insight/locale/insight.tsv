@@ -3657,3 +3657,6 @@ Also supports %r, %n, %b and %e. Files use disk paths; saving follows the launch
 Any completed saves remain on disk.	Уже выполненные сохранения остаются на диске.
 Select Function supports parsed brace, Python, Lua and HDL functions/tasks in files up to 2 MiB	Выделение функции поддерживает функции со скобками, Python, Lua и функции/задачи HDL в файлах до 2 МиБ
 No further function definition	Больше определений функций нет
+%u lexical call sites%s; current function/task, names only	%u лексических мест вызова%s; текущая функция/задача, поиск по именам
+Invalid lexical call scan bounds	Неверные границы лексического поиска вызовов
+Lexical call nesting limit exceeded	Превышен предел вложенности лексического поиска вызовов

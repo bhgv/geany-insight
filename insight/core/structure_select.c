@@ -128,6 +128,7 @@ static int word_char(unsigned char c) { return (c>='a' && c<='z') || (c>='A' && 
 static int word_is(const char *mask,size_t begin,size_t end,const char *word) { return end-begin==strlen(word) && !memcmp(mask+begin,word,end-begin); }
 static size_t indentation(const char *text,size_t start,size_t end) { size_t width=0;for(size_t i=start;i<end;i++) { if(text[i]==' ') width++;else if(text[i]=='\t') width=(width/8+1)*8;else break; }return width; }
 #include "structure-verilog/ranges.inc"
+#include "structure-verilog/calls.inc"
 
 #include "structure_legacy.inc"
 

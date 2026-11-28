@@ -1,12 +1,34 @@
 # Calls and function tracking
 
-Open View → Panels → Relation Window, or use the blue connected-nodes toolbar button.
+Open View → Panels → Relation Window, or use the connected-nodes toolbar button.
 
-* Calls (current function, lexical): enter a parsed function name from the active file and Search. Shows identifier-plus-parenthesis expressions in its body. Single click previews the call site in Context; double click opens it in the editor.
-* Call sites (project, lexical): searches supported source files for the identifier followed by `(`. Current buffer only is available; open unsaved buffers are read through the existing search pipeline.
-* Follow symbol in editor + Track enclosing function: follows the smallest containing complete function body, including positions on whitespace. Turning enclosing tracking off restores identifier tracking. The option and relation mode are saved.
+- **Calls (current function, lexical):** enter a parsed function/task name from the active file and Search. Single click previews a call in Context; double click opens its exact name in the editor.
+- **Call sites (project, lexical):** enter the callee name to search project sources. Closed files use fresh indexed call rows first; open files use current text, including unsaved edits. Enable **Current buffer only** to narrow the query.
+- **Follow symbol in editor + Track enclosing function:** follows the smallest complete parsed function/task, including whitespace. Moving between same-named methods refreshes Calls for the new definition. Turn Follow off to keep manual results while moving the caret.
 
-This initial implementation uses lexical masks, not semantic call graphs. Calls excludes language control keywords and masked comments/strings; macros are included. Templates, operator calls and indirect function pointers are incomplete. Nested function declarations and prototypes can appear as lexical call sites. Overloads are not resolved; for duplicate definitions in the current file, put the cursor inside the desired body. Calls caps results at 512 and buffers at 2 MiB. Function tracking and lexical Calls support brace languages, Python indentation and Lua end-delimited functions. Nested function declarations can still appear as lexical call sites; aliases, dispatch and overloads are not resolved. Project call-site searches retain existing result/file/work limits and Stop behavior.
+Function boundaries support brace languages, Python indentation, Lua blocks and Verilog/SystemVerilog `function`/`task` bodies. For duplicate names, place the caret inside the desired definition. Prototypes and incomplete HDL bodies are not treated as enclosing functions.
+
+## Verilog / SystemVerilog calls
+
+![HDL calls from live buffers and the project index](media/hdl-calls.svg)
+
+The same lexical scanner serves Calls, disk fallback and persisted project call rows. HDL includes inherit their project language, including closed `.inc` files. An older HDL call cache is rebuilt automatically; C/C++ cache stamps are unchanged.
+
+| Source form | Result |
+| --- | --- |
+| `value = compute(arg());` | `compute`, `arg` |
+| `pulse;`, `pkg::pulse();`, `obj.pulse;` | `pulse` at each actual name location |
+| `$display("text");`, `$finish;` | `$display`, `$finish` |
+| `\odd.name ();` | `odd.name`; search with or without the leading backslash |
+| `if (ready()) #1.5 pulse;` | `ready`, `pulse` |
+| `child u(.port(value()));` | `value`; instance and named port are omitted |
+| `extern function int pending();` | No call from the declaration |
+
+Comments, strings, declaration headers, control words, named port/argument connections and ordinary macro invocation names are excluded in HDL. Preprocessor directive lines, including continued defines, are skipped. This does not expand macros or select active conditional branches.
+
+These are name-based lexical results. Receiver types, overloads, dynamic dispatch, casts, parameterized/scoped declarations and unusual syntax are not fully resolved; ambiguous constructs can be omitted or look like calls. C-like/Python/Lua scanning retains its existing limitations: prototypes, nested declarations and macro-style expressions can appear as call sites. Use semantic modes where available when identity matters.
+
+Calls retains at most 512 sites in a buffer up to 2 MiB. HDL grouping is bounded to 256 levels. Project searches keep their existing file/result/work limits and Stop behavior. Search and preview leave the source, Undo and clipboard unchanged. If source text changes after a query, rerun it before opening the old byte range.
 
 Toolbar icons are original Cairo drawings with blue accents and theme-colored outlines; they do not require an external image loader. The internal merge window also has a toolbar shortcut.
 

@@ -88,6 +88,7 @@
 #include "../insight/core/context.h"
 #include "../insight/core/runtime.h"
 #include "../insight/core/structure_select.h"
+#include "../insight/desktop/call_scan.h"
 #include "../insight/desktop/extensions.h"
 #include "../insight/desktop/lookup_filter.h"
 #include "../insight/desktop/layout_state.h"
@@ -149,6 +150,7 @@ typedef struct {
  GtkTreeModelFilter *relation_filter;
  GtkWidget *relation_options,*relation_routes,*relation_tree,*relation_tree_toggle,*relation_back,*relation_forward,*relation_stack,*relation_graph_toggle,*relation_graph,*relation_tree_graph;GPtrArray *relation_history,*relation_future;
  gchar *relation_word; gint relation_last_mode; gboolean relation_dirty,relation_setting,reference_setting;InsightSourceRegion usage_region;
+ guint relation_context_doc; gulong relation_function_line;
  gint usage_mode; guint usage_flags;gchar *usage_usr;
  GtkWidget *local_stack,*local_mode,*native_symbol_query;
  GtkWidget *editor_history_combo;

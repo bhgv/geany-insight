@@ -75,13 +75,14 @@ static void relation_refresh_command(GtkWidget *widget, gpointer data)
     usage_start(NULL, NULL);
 }
 
-/* EN: Refresh the relation panel from the active editor when dirty.
- * RU: Обновляет панель связей по активному редактору с учётом dirty. */
+/* EN: Refresh Relations from the active editor when dirty or its document/enclosing definition changes, even for identical names.
+ * RU: Обновляет связи по активному редактору при dirty либо смене документа/вмещающего определения, даже с одинаковыми именами. */
 static void relation_update_from_editor(gboolean dirty)
 {
     if ((wb.usage_idle || wb.search_worker) && wb.usage_mode == 3) return;
     if (!wb.relation_follow || !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(wb.relation_follow))) return;
     GeanyDocument *doc = document_get_current();
+    gulong function_line = 0;
     gchar word[1025] =
     {
         0
@@ -93,7 +94,10 @@ static void relation_update_from_editor(gboolean dirty)
         {
             TMTag *tag = relation_enclosing_function(doc);
             if (tag && tag->name)
+            {
                 g_strlcpy(word, tag->name, sizeof word);
+                function_line = tag->line;
+            }
         }
         else editor_find_current_word_sciwc(doc->editor, sci_get_current_position(doc->editor->sci), word, sizeof word);
         if (!*word && !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(wb.relation_enclosing)))
@@ -117,9 +121,15 @@ static void relation_update_from_editor(gboolean dirty)
         }
     }
     gint mode = gtk_combo_box_get_active(GTK_COMBO_BOX(wb.relation_mode));
-    if (!dirty && !wb.relation_dirty && mode == wb.relation_last_mode && !g_strcmp0(word, wb.relation_word)) return;
+    guint document_id = doc ? doc->id : 0;
+    if (!dirty && !wb.relation_dirty && mode == wb.relation_last_mode &&
+        document_id == wb.relation_context_doc && function_line == wb.relation_function_line &&
+        !g_strcmp0(word, wb.relation_word))
+        return;
     wb.relation_dirty = FALSE;
     wb.relation_last_mode = mode;
+    wb.relation_context_doc = document_id;
+    wb.relation_function_line = function_line;
     g_free(wb.relation_word);
     wb.relation_word = g_strdup(word);
     gtk_entry_set_text(GTK_ENTRY(wb.usage_entry), word);

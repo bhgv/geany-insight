@@ -15,6 +15,7 @@ static void create_usage_browser(void)
     gtk_widget_set_name(wb.usage_status, "insight-relation-status");
     gtk_label_set_line_wrap(GTK_LABEL(wb.usage_status), TRUE);
     wb.usage_buffer = gtk_check_button_new_with_label("Current buffer only");
+    gtk_widget_set_name(wb.usage_buffer, "insight-relation-current-buffer");
     wb.usage_code = gtk_check_button_new_with_label("References: code only");
     gtk_widget_set_name(wb.usage_code, "insight-references-code-only");
     wb.usage_comments = gtk_combo_box_text_new();
@@ -27,6 +28,7 @@ static void create_usage_browser(void)
     wb.relation_follow = gtk_check_button_new_with_label("Follow symbol in editor");
     gtk_widget_set_name(wb.relation_follow, "insight-relations-follow");
     wb.relation_enclosing = gtk_check_button_new_with_label("Track enclosing function");
+    gtk_widget_set_name(wb.relation_enclosing, "insight-relation-enclosing");
     wb.relation_transitive = gtk_check_button_new_with_label("Include indirect inheritance (tags)");
     gtk_widget_set_name(wb.relation_transitive, "insight-relation-transitive");
     gtk_widget_set_sensitive(wb.relation_transitive, FALSE);

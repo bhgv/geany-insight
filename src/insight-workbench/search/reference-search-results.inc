@@ -103,9 +103,9 @@ static void search_job_done(GObject *source, GAsyncResult *result, gpointer data
 }
 
 /* EN: Advance reference/text search by one idle slice; data is unused.
- * Capture buffers and language-specific masks, then queue a worker.
+ * Capture buffers and language-specific masks, restoring indexed include languages, then queue a worker.
  * RU: Продвигает поиск ссылок/текста за проход; data не используется.
- * Сохраняет буферы и языковые маски, затем запускает фоновую задачу. */
+ * Сохраняет буферы и языковые маски, восстанавливая язык подключений из индекса, затем запускает фоновую задачу. */
 static gboolean usage_step(gpointer data)
 {
     (void)data;
@@ -196,7 +196,8 @@ static gboolean usage_step(gpointer data)
     }
     j->region = j->mode == 7 ? INSIGHT_REGION_CODE : j->mode == 0 ? wb.usage_region : j->mode == 3 ? wb.project_region : INSIGHT_REGION_ALL;
     GeanyFiletype *ft = doc ? doc->file_type : (j->path ? filetypes_detect_from_extension(j->path) : NULL);
-    if (j->cached_stamp && (!ft || ft->id == GEANY_FILETYPES_NONE))
+    if (j->cached_stamp && (!ft || ft->id == GEANY_FILETYPES_NONE ||
+        (j->path && insight_include_graph_candidate(j->path))))
     {
         const gchar *colon = strchr(j->cached_stamp, ':');
         if (colon)
@@ -208,11 +209,6 @@ static gboolean usage_step(gpointer data)
         }
     }
     j->have_dialect = source_dialect(ft, &j->dialect);
-    if (ft && (!strcmp(ft->name, "Verilog") || !strcmp(ft->name, "SystemVerilog")))
-    {
-        j->dialect = INSIGHT_CODE_VERILOG;
-        j->have_dialect = TRUE;
-    }
     j->cached_language = g_strdup(ft ? ft->name:NULL);
     wb.search_worker = g_cancellable_new();
     GTask *task = g_task_new(NULL, wb.search_worker, search_job_done, NULL);

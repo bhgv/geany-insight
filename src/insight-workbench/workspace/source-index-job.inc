@@ -32,8 +32,8 @@ static void index_job_free(gpointer data)
     g_free(j);
 }
 
-/* EN: Index the source in data and complete task. cancel stops the work. source is unused.
- * RU: Индексирует исходник из data и завершает task. cancel отменяет работу. source не используется. */
+/* EN: Index the source in data and complete task, sharing lexical call rules with live searches; cancel stops work, source is unused.
+ * RU: Индексирует исходник из data и завершает task с общими правилами вызовов для живого поиска; cancel отменяет работу, source не используется. */
 static void index_job_run(GTask *task, gpointer source, gpointer data, GCancellable *cancel)
 {
     (void)source;
@@ -131,25 +131,20 @@ static void index_job_run(GTask *task, gpointer source, gpointer data, GCancella
                 gchar *mask = insight_source_code_mask(text, strlen(text), dialect, NULL), *digest = g_compute_checksum_for_string(G_CHECKSUM_SHA256, text, -1);
                 GArray *rows = g_array_new(FALSE, FALSE, sizeof(InsightSymbol));
                 GPtrArray *owned = g_ptr_array_new_with_free_func(g_free);
-                size_t cursor = 0, a = 0, b = 0, line = 1, line_at = 0;
-                while (mask && rows->len<32000 && insight_next_call(mask, strlen(text), &cursor, &a, &b) == 1)
+                gboolean limited = FALSE;
+                GArray *sites = mask ? insight_call_scan_mask(mask, strlen(text), dialect, 0, strlen(text),
+                    NULL, 32000, cancel, &limited, NULL) : NULL;
+                for (guint n = 0; sites && n < sites->len; n++)
                 {
-                    while (line_at<a)
-                    {
-                        if (text[line_at] == '\n') line++;
-                        else if (text[line_at] == '\r' && (line_at+1 >= a || text[line_at+1] != '\n')) line++;
-                        line_at++;
-                    }
-                    size_t start = a;
-                    while (start && text[start-1] != '\n' && text[start-1] != '\r') start--;
-                    gchar *name = g_strndup(text+a, b-a), *positions = g_strdup_printf("%zu:%zu:%lu", a, b, (gulong)g_utf8_strlen(text+start, a-start)+1), *snippet = reference_snippet(text, a);
+                    InsightOccurrence hit = g_array_index(sites, InsightOccurrence, n);
+                    gchar *name = g_strndup(text + hit.start, hit.end - hit.start);
+                    gchar *positions = g_strdup_printf("%zu:%zu:%lu", hit.start, hit.end,
+                        (gulong)g_utf8_strlen(text + hit.start - hit.column, hit.column) + 1);
+                    gchar *snippet = reference_snippet(text, hit.start);
                     g_ptr_array_add(owned, name);
                     g_ptr_array_add(owned, positions);
                     g_ptr_array_add(owned, snippet);
-                    InsightSymbol row =
-                    {
-                        name, j->utf8, "", "@call", line, positions, snippet, digest
-                    };
+                    InsightSymbol row = {name, j->utf8, "", "@call", hit.line, positions, snippet, digest};
                     g_array_append_val(rows, row);
                 }
                 InsightSymbol coverage =
@@ -157,7 +152,11 @@ static void index_job_run(GTask *task, gpointer source, gpointer data, GCancella
                     "@file", j->utf8, "", "@file", 1, "", "", digest
                 };
                 g_array_append_val(rows, coverage);
-                if (!mask || rows->len >= 32001 || !insight_index_update(j->calls, j->utf8, (InsightSymbol *)rows->data, rows->len)) j->failed = TRUE;
+                if (!sites || limited || rows->len >= 32001 ||
+                    !insight_index_update(j->calls, j->utf8, (InsightSymbol *)rows->data, rows->len))
+                    j->failed = TRUE;
+                if (sites)
+                    g_array_unref(sites);
                 g_ptr_array_unref(owned);
                 g_array_unref(rows);
                 g_free(mask);

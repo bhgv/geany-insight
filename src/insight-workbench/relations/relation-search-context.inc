@@ -37,31 +37,34 @@ static void invalidate_search_context(void)
     if (active) set_usage_status("Workspace changed; run the search again");
 }
 
-/* EN: Determine the source dialect for ft and store it in out.
- * RU: Определяет диалект исходника для ft и записывает его в out. */
+/* EN: Store ft's supported source dialect in out and return TRUE; FALSE leaves out unchanged for an unsupported file type.
+ * RU: Записывает поддерживаемый диалект ft в out и возвращает TRUE; FALSE оставляет out неизменным для неизвестного типа. */
 static gboolean source_dialect(GeanyFiletype *ft, InsightCodeDialect *out)
 {
     if (!ft)
         return FALSE;
     const char *name = ft->name;
-    if (!g_strcmp0(name, "Python")) *out = INSIGHT_CODE_PYTHON;
-    else if (!g_strcmp0(name, "Lua")) *out = INSIGHT_CODE_LUA;
-    else if (!g_strcmp0(name, "JavaScript") || !g_strcmp0(name, "TypeScript")) *out = INSIGHT_CODE_JS;
-    else if (!g_strcmp0(name, "Sh")) *out = INSIGHT_CODE_SHELL;
-    else if (!g_strcmp0(name, "C") || !g_strcmp0(name, "C++") || !g_strcmp0(name, "C#") || !g_strcmp0(name, "Java")) *out = INSIGHT_CODE_C;
-    else return FALSE;
+    if (!g_strcmp0(name, "Verilog") || !g_strcmp0(name, "SystemVerilog"))
+        *out = INSIGHT_CODE_VERILOG;
+    else if (!g_strcmp0(name, "Python"))
+        *out = INSIGHT_CODE_PYTHON;
+    else if (!g_strcmp0(name, "Lua"))
+        *out = INSIGHT_CODE_LUA;
+    else if (!g_strcmp0(name, "JavaScript") || !g_strcmp0(name, "TypeScript"))
+        *out = INSIGHT_CODE_JS;
+    else if (!g_strcmp0(name, "Sh"))
+        *out = INSIGHT_CODE_SHELL;
+    else if (!g_strcmp0(name, "C") || !g_strcmp0(name, "C++") || !g_strcmp0(name, "C#") || !g_strcmp0(name, "Java"))
+        *out = INSIGHT_CODE_C;
+    else
+        return FALSE;
     return TRUE;
 }
 
-/* EN: Resolve structural ft into out, adding HDL without changing relation-search language eligibility.
- * RU: Определяет структурный диалект ft в out, добавляя HDL без изменения допустимых языков поиска связей. */
+/* EN: Resolve ft into out using the shared structural/call-search language mapping.
+ * RU: Определяет ft в out по общей таблице языков структурных действий и поиска вызовов. */
 static gboolean structural_dialect(GeanyFiletype *ft, InsightCodeDialect *out)
 {
-    if (ft && (!g_strcmp0(ft->name, "Verilog") || !g_strcmp0(ft->name, "SystemVerilog")))
-    {
-        *out = INSIGHT_CODE_VERILOG;
-        return TRUE;
-    }
     return source_dialect(ft, out);
 }
 
@@ -97,8 +100,8 @@ static gchar *reference_snippet(const char *text, gsize at)
     return line;
 }
 
-/* EN: Find the function enclosing the cursor in doc.
- * RU: Находит функцию вокруг курсора в doc. */
+/* EN: Return doc's borrowed smallest complete function/task around the cursor, or NULL; HDL names are verified, prototypes omitted.
+ * RU: Возвращает заимствованную наименьшую полную функцию/задачу doc вокруг курсора либо NULL; имена HDL проверяются, прототипы пропускаются. */
 static TMTag *relation_enclosing_function(GeanyDocument *doc)
 {
     if (!doc || !doc->tm_file || !doc->tm_file->tags_array || sci_get_length(doc->editor->sci)>2*1024*1024)
@@ -118,9 +121,14 @@ static TMTag *relation_enclosing_function(GeanyDocument *doc)
     for (guint i = 0;i<doc->tm_file->tags_array->len;i++)
     {
         TMTag *tag = g_ptr_array_index(doc->tm_file->tags_array, i);
-        if (!tag || !(tag->type&(tm_tag_function_t|tm_tag_method_t)) || !tag->line || tag->line>(gulong)sci_get_line_count(doc->editor->sci)) continue;
+        if (!tag || !tag->name || !(tag->type & (tm_tag_function_t | tm_tag_method_t)) ||
+            !tag->line || tag->line > (gulong)sci_get_line_count(doc->editor->sci))
+            continue;
         size_t start = (size_t)sci_get_position_from_line(doc->editor->sci, tag->line-1), end = 0, body = 0;
-        if (start <= caret && insight_function_range(text, mask, length, start, function_style(dialect), &body, &end) == 1 && caret<end && end-start<best)
+        int found = dialect == INSIGHT_CODE_VERILOG ?
+            insight_verilog_definition(mask, length, start, tag->name, NULL, &body, &end) :
+            insight_function_range(text, mask, length, start, function_style(dialect), &body, &end);
+        if (start <= caret && found == 1 && caret < end && end - start < best)
         {
             selected = tag;
             best = end-start;
@@ -131,8 +139,8 @@ static TMTag *relation_enclosing_function(GeanyDocument *doc)
     return selected;
 }
 
-/* EN: Show calls matching query in the relation panel.
- * RU: Показывает вызовы по query в панели связей. */
+/* EN: Show current function/task calls for query, verifying the parsed name/range; report missing, ambiguous or overdeep bodies.
+ * RU: Показывает вызовы текущей функции/задачи query, проверяя имя/диапазон парсера; сообщает отсутствие, неоднозначность или глубокую вложенность. */
 static void relation_calls(const char *query)
 {
     gtk_list_store_clear(wb.matches);
@@ -178,7 +186,10 @@ static void relation_calls(const char *query)
     gint length = sci_get_length(doc->editor->sci);
     gchar *text = sci_get_contents(doc->editor->sci, length+1), *mask = insight_source_code_mask(text, length, dialect, NULL);
     size_t start = (size_t)sci_get_position_from_line(doc->editor->sci, chosen->line-1), end = 0, body = 0;
-    if (!mask || insight_function_range(text, mask, length, start, function_style(dialect), &body, &end) != 1)
+    int found = !mask ? 0 : dialect == INSIGHT_CODE_VERILOG ?
+        insight_verilog_definition(mask, length, start, chosen->name, NULL, &body, &end) :
+        insight_function_range(text, mask, length, start, function_style(dialect), &body, &end);
+    if (found != 1)
     {
         set_usage_status("No complete function body");
         g_free(mask);
@@ -186,25 +197,61 @@ static void relation_calls(const char *query)
         return;
     }
     gchar *digest = g_compute_checksum_for_string(G_CHECKSUM_SHA256, text, -1);
-    size_t cursor = body, a = 0, b = 0;
-    guint shown = 0;
-    while (shown<512 && insight_next_call(mask, end, &cursor, &a, &b) == 1)
+    gboolean limited = FALSE;
+    GError *error = NULL;
+    GArray *calls = insight_call_scan_mask(mask, length, dialect, body, end, NULL, 512, NULL, &limited, &error);
+    if (!calls)
     {
-        gchar *name = g_strndup(text+a, b-a), *snippet = reference_snippet(text, a);
+        set_usage_status(error ? insight_tr(error->message) : "No complete function body");
+        g_clear_error(&error);
+        g_free(digest);
+        g_free(mask);
+        g_free(text);
+        return;
+    }
+    guint shown = calls->len;
+    for (guint i = 0; i < calls->len; i++)
+    {
+        InsightOccurrence hit = g_array_index(calls, InsightOccurrence, i);
+        gchar *name = g_strndup(text + hit.start, hit.end - hit.start);
+        gchar *snippet = reference_snippet(text, hit.start);
         GtkTreeIter iter;
-        gint line = sci_get_line_from_position(doc->editor->sci, (gint)a);
+        gulong column = (gulong)g_utf8_strlen(text + hit.start - hit.column, hit.column) + 1;
         gtk_list_store_append(wb.matches, &iter);
-        gtk_list_store_set(wb.matches, &iter, USAGE_DISPLAY, doc->file_name ? doc->file_name : "untitled", USAGE_PATH, doc->file_name, USAGE_LINE, (gulong)line+1, USAGE_START, (gulong)a, USAGE_END, (gulong)b, USAGE_ID, doc->id, USAGE_DIGEST, digest, USAGE_SYMBOL, name, USAGE_SNIPPET, snippet, -1);
+        gtk_list_store_set(wb.matches, &iter, USAGE_DISPLAY, doc->file_name ? doc->file_name : "untitled",
+            USAGE_PATH, doc->file_name, USAGE_LINE, hit.line, USAGE_COLUMN, column,
+            USAGE_START, (gulong)hit.start, USAGE_END, (gulong)hit.end, USAGE_ID, doc->id,
+            USAGE_DIGEST, digest, USAGE_SYMBOL, name, USAGE_SNIPPET, snippet, -1);
         g_free(name);
         g_free(snippet);
-        shown++;
     }
-    gchar *status = g_strdup_printf("%u lexical call sites%s • current function; overloads and types are not resolved", shown, shown == 512 ? " (limit reached)" : "");
+    g_array_unref(calls);
+    gchar *status = g_strdup_printf(insight_tr("%u lexical call sites%s; current function/task, names only"),
+        shown, limited ? insight_tr(" (limit reached)") : "");
     set_usage_status(status);
     g_free(status);
     g_free(digest);
     g_free(mask);
     g_free(text);
+}
+
+/* EN: Accept one bounded UTF-8 query token for active HDL Call sites, including system/escaped names; no semantic syntax is parsed.
+ * RU: Принимает один ограниченный UTF-8 токен query для HDL Call sites, включая системные/экранированные имена; без семантического разбора. */
+static gboolean relation_hdl_call_query(const gchar *query)
+{
+    GeanyDocument *doc = document_get_current();
+    InsightCodeDialect dialect;
+    if (!doc || !source_dialect(doc->file_type, &dialect) || dialect != INSIGHT_CODE_VERILOG ||
+        !query || !*query || strlen(query) > 1024 || !g_utf8_validate(query, -1, NULL))
+        return FALSE;
+    if (*query == '\\')
+        query++;
+    if (!*query)
+        return FALSE;
+    for (const gchar *at = query; *at; at = g_utf8_next_char(at))
+        if (g_unichar_isspace(g_utf8_get_char(at)) || g_unichar_iscntrl(g_utf8_get_char(at)))
+            return FALSE;
+    return TRUE;
 }
 
 /* EN: Return the active source region used for reference searches.

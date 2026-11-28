@@ -750,3 +750,5 @@ libgeany_la_SOURCES += insight-custom-commands/run.inc insight-custom-commands/s
 
 libgeany_la_SOURCES += ../insight/core/structure_legacy.inc ../insight/core/structure-verilog/tokens.inc ../insight/core/structure-verilog/ranges.inc
 libgeany_la_SOURCES += insight-workbench/symbols/hdl-edit.inc insight-workbench/symbols/symbol-edit.inc insight-workbench/panels/hdl-info.inc
+
+libgeany_la_SOURCES += ../insight/desktop/call_scan.c ../insight/desktop/call_scan.h ../insight/core/structure-verilog/call-tokens.inc ../insight/core/structure-verilog/calls.inc
