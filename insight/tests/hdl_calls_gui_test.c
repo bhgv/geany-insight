@@ -218,6 +218,9 @@ static gboolean tick(gpointer data)
             GeanyDocument *doc = document_get_current();
             g_assert_cmpstr(doc->file_name, ==, inc);
             g_assert_true(doc->file_type == filetypes_lookup_by_name("SystemVerilog"));
+            /* EN: Keep the include closed for the next project's session and indexed-search prerequisite.
+             * RU: Оставляем include закрытым для следующего сеанса проекта и проверки индексного поиска. */
+            g_assert_true(document_close(doc));
             return finish();
         }
         caret(source_doc, "compute = helper");
