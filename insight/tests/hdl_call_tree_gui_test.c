@@ -214,7 +214,7 @@ static gboolean tick(gpointer data)
     {
         if (!has("leaf") || !has("pulse"))
             return G_SOURCE_CONTINUE;
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(required("insight-relation-graph-toggle")), TRUE);
+        gtk_menu_item_activate(GTK_MENU_ITEM(required("insight-relation-horizontal-command")));
         gtk_combo_box_set_active(GTK_COMBO_BOX(required("insight-relation-tree-graph-direction")), 0);
         gtk_spin_button_set_value(GTK_SPIN_BUTTON(required("insight-relation-tree-graph-zoom")), 100);
     }

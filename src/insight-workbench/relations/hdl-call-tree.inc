@@ -157,11 +157,11 @@ static void hdl_call_job_done(GObject *source, GAsyncResult *result, gpointer un
             gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(wb.relation_graph_toggle)) ? "treegraph" : "tree");
 }
 
-/* EN: Capture one supported HDL path into job once using seen; bytes caps unsaved snapshots, never silently substituting disk for them.
- * RU: Захватывает поддерживаемый HDL path в job один раз через seen; bytes ограничивает несохранённые снимки без скрытой подмены диском. */
+/* EN: Capture one supported HDL path into job once using seen; bytes caps live text, excess files count as skipped, never substituted from disk.
+ * RU: Захватывает HDL path в job один раз через seen; bytes ограничивает живой текст, лишние файлы считаются пропущенными без подмены диском. */
 static void hdl_call_capture(HdlCallJob *job, const gchar *path, GHashTable *seen, gsize *bytes)
 {
-    if (!path || g_hash_table_contains(seen, path) || job->files->len == 4096)
+    if (!path || g_hash_table_contains(seen, path))
         return;
     GeanyDocument *doc = document_find_by_filename(path);
     GeanyFiletype *ft = doc ? doc->file_type : filetypes_detect_from_extension(path);
@@ -183,6 +183,12 @@ static void hdl_call_capture(HdlCallJob *job, const gchar *path, GHashTable *see
     InsightCodeDialect dialect;
     if (!source_dialect(ft, &dialect) || dialect != INSIGHT_CODE_VERILOG)
         return;
+    if (job->files->len == 4096)
+    {
+        job->skipped++;
+        g_hash_table_add(seen, g_strdup(path));
+        return;
+    }
     filetypes_load_config(ft->id, FALSE);
     HdlCallFile *file = g_new0(HdlCallFile, 1);
     file->path = g_strdup(path);
@@ -209,7 +215,7 @@ static void hdl_call_capture(HdlCallJob *job, const gchar *path, GHashTable *see
         }
     }
     g_ptr_array_add(job->files, file);
-    g_hash_table_add(seen, file->path);
+    g_hash_table_add(seen, g_strdup(file->path));
 }
 
 /* EN: Schedule a project HDL tree for query/incoming, retaining selected definition identity through drill-down/history.
@@ -244,7 +250,7 @@ static void hdl_call_tree(const gchar *query, gboolean incoming)
             job->identity = insight_hdl_function_id(doc->file_name, tag->name, tag->scope, tag->line);
         job->source = g_strdup(doc->file_name);
     }
-    GHashTable *seen = g_hash_table_new(g_str_hash, g_str_equal);
+    GHashTable *seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
     gsize bytes = 0;
     for (guint n = 0; n < wb.files->len; n++)
         hdl_call_capture(job, g_ptr_array_index(wb.files, n), seen, &bytes);
