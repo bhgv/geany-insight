@@ -276,11 +276,18 @@ static gboolean step(gpointer data)
         clipboard(part);
         action("insight-duplicate-symbol");
         selected(part);
+        gsize offset = strstr(verilog, "\n\n  task") - verilog + 1;
+        gchar *prefix = g_strndup(verilog, offset);
+        gchar *duplicated = g_strconcat(prefix, part, verilog + offset, NULL);
+        contents(duplicated);
         SEND(sci, SCI_UNDO, 0, 0);
         contents(verilog);
         SEND(sci, SCI_REDO, 0, 0);
-        selected(part);
+        contents(duplicated);
         SEND(sci, SCI_UNDO, 0, 0);
+        contents(verilog);
+        g_free(duplicated);
+        g_free(prefix);
         g_free(part);
         info_size("add_one", 9, TRUE);
         info_size("pulse", 8, TRUE);
@@ -366,7 +373,7 @@ static gboolean step(gpointer data)
     {
         caret(1, 2);
         action("insight-select-function");
-        selected("function [7:0] inc_fn;\n inc_fn=8'hff;\nendfunction : inc_fn");
+        selected("function [7:0] inc_fn;\n inc_fn=`CPU_R_START + 8'hff;\nendfunction : inc_fn");
         gchar *text = NULL;
         g_assert_true(g_file_get_contents(source, &text, NULL, NULL));
         g_assert_cmpstr(text, ==, verilog);
@@ -398,7 +405,7 @@ int main(void)
     inc = g_build_filename(directory, "helpers.inc", NULL);
     g_assert_true(g_file_set_contents(source, verilog, -1, NULL));
     g_assert_true(g_file_set_contents(sv, systemverilog, -1, NULL));
-    g_assert_true(g_file_set_contents(inc, "function [7:0] inc_fn;\n inc_fn=8'hff;\nendfunction : inc_fn\n", -1, NULL));
+    g_assert_true(g_file_set_contents(inc, "function [7:0] inc_fn;\n inc_fn=`CPU_R_START + 8'hff;\nendfunction : inc_fn\n", -1, NULL));
     gchar *argv[] = {"hdl-structure-native", "--new-instance", "--no-session", "--config", profile, source, NULL};
     g_timeout_add(200, step, NULL);
     g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL);

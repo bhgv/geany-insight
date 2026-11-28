@@ -33,8 +33,8 @@ static int hdl_is(const char *mask, HdlToken token, const char *word)
         !memcmp(mask + token.first, word, token.last - token.first);
 }
 
-/* EN: Consume one token from mask/length at cursor; preserve offsets, return zero at EOF and mark macro lines as barriers.
- * RU: Читает один токен mask/length с cursor; сохраняет смещения, возвращает ноль на EOF и помечает строки макросов барьерами. */
+/* EN: Consume one token from mask/length at cursor; preserve offsets, return zero at EOF and mark directive lines as barriers and ordinary macro names as opaque tokens.
+ * RU: Читает один токен mask/length с cursor; сохраняет смещения, возвращает ноль на EOF и помечает строки директив барьерами, обычные имена макросов — непрозрачными токенами. */
 static int hdl_next(const char *mask, size_t length, size_t *cursor, HdlToken *token)
 {
     size_t at = *cursor;
@@ -45,19 +45,30 @@ static int hdl_next(const char *mask, size_t length, size_t *cursor, HdlToken *t
     *token = (HdlToken){at, at + 1, 0, 0, 0};
     if (mask[at] == '`')
     {
-        token->barrier = 1;
-        for (;;)
+        size_t start = ++at;
+        while (at < length && (word_char((unsigned char)mask[at]) || mask[at] == '$'))
+            at++;
+        static const char *directives[] = {"define", "undef", "undefineall", "include", "ifdef", "ifndef", "elsif",
+            "else", "endif", "timescale", "default_nettype", "resetall", "celldefine", "endcelldefine",
+            "line", "begin_keywords", "end_keywords", "unconnected_drive", "nounconnected_drive", "pragma"};
+        for (size_t i = 0; i < sizeof directives / sizeof directives[0]; i++)
+            if (at - start == strlen(directives[i]) && !memcmp(mask + start, directives[i], at - start))
+                token->barrier = 1;
+        if (token->barrier)
         {
-            while (at < length && mask[at] != '\n')
-                at++;
-            size_t end = at;
-            if (end && mask[end - 1] == '\r')
-                end--;
-            int continued = end && mask[end - 1] == '\\';
-            if (at < length)
-                at++;
-            if (!continued || at == length)
-                break;
+            for (;;)
+            {
+                while (at < length && mask[at] != '\n')
+                    at++;
+                size_t end = at;
+                if (end && mask[end - 1] == '\r')
+                    end--;
+                int continued = end && mask[end - 1] == '\\';
+                if (at < length)
+                    at++;
+                if (!continued || at == length)
+                    break;
+            }
         }
     }
     else if (mask[at] == '\\')
@@ -80,6 +91,18 @@ static int hdl_next(const char *mask, size_t length, size_t *cursor, HdlToken *t
         at++;
     token->last = *cursor = at;
     return 1;
+}
+
+/* EN: Detect a real directive within a bracket group's first/last offsets in mask; ordinary macro references remain opaque.
+ * RU: Ищет настоящую директиву внутри скобочной группы first/last в mask; обычные ссылки на макросы остаются непрозрачными. */
+static int hdl_group_directive(const char *mask, size_t first, size_t last)
+{
+    HdlToken token;
+    size_t at = first;
+    while (hdl_next(mask, last, &at, &token))
+        if (token.barrier)
+            return 1;
+    return 0;
 }
 
 /* EN: Compare optional name with the exact identifier token in mask; normalize its leading HDL escape.

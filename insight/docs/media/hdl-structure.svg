@@ -20,5 +20,5 @@
 <text x="462" y="223" font-size="16">Symbol Info: line count / число строк</text>
 <text x="462" y="260" font-size="16">Overview: functions / функции</text>
 <text x="28" y="320" font-size="16">Comments and strings masked / Комментарии и строки исключены</text>
-<text x="28" y="348" font-size="15">Prototypes • incomplete bodies • macros → refuse / отказ</text>
+<text x="28" y="348" font-size="15">Prototypes • incomplete bodies • directives → refuse / отказ</text>
 </g></svg>

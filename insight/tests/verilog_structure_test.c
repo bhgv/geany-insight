@@ -56,6 +56,7 @@ int main(void)
     named("module top; property p; @(posedge clk) a |-> b; endproperty sequence s; a ##1 b; endsequence endmodule", "top", NULL, 1);
     named("function int \\endfunction ; \\begin = 1; endfunction : \\endfunction ", "endfunction", "function", 1);
     named("function int foo(); endfunction", "bar", NULL, 0);
+    named("function int `NAME; endfunction", "int", "function", 0);
     named("function int foo(); endfunction", "foo", "task", 0);
     named("typedef class C;", "C", "class", 0);
     named("extern module M;", "M", "module", 0);
@@ -71,8 +72,10 @@ int main(void)
     refused("function int f; endfunction :");
     refused("function int f; begin run(); end");
     refused("function int f;\n`ifdef ENABLE\nrun();\n`endif\nendfunction");
-    refused("function int f; run(`VALUE); endfunction");
-    refused("function int f(`FORMALS); run(); endfunction");
+    callable("function int f; run(`VALUE); endfunction", "endfunction");
+    callable("function int f(`FORMALS); run(); endfunction", "endfunction");
+    callable("function int f; f=`CPU_R_START; endfunction", "endfunction");
+    refused("function int f(\n`ifdef PORT\ninput x\n`endif\n); endfunction");
     const char *blocks = "module top; generate if (X) begin : gen task t; fork begin : child work(); end : child join_none endtask end : gen endgenerate endmodule";
     size_t begin = (size_t)(strstr(blocks, "work();") - blocks), end = begin;
     size_t previous = 0, count = 0, length = strlen(blocks);

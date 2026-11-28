@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* EN: Balance bounded HDL keyword frames once per query, rejecting prototypes, mismatches and macro-crossing ranges.
- * RU: Балансирует ограниченный стек ключевых слов HDL за проход, отклоняя прототипы, несогласованности и пересечения макросов. */
+/* EN: Balance bounded HDL keyword frames once per query, rejecting prototypes, mismatches and directive-crossing ranges.
+ * RU: Балансирует ограниченный стек ключевых слов HDL за проход, отклоняя прототипы, несогласованности и пересечения директив. */
 #include "tokens.inc"
 typedef struct {
     size_t kind, first, body;
@@ -74,7 +74,7 @@ static int hdl_scan(const char *mask, size_t length, HdlQuery *query)
             size_t first, last;
             if (insight_select_match(mask, length, token.first, &first, &last) != 1)
                 return 0;
-            if (memchr(mask + token.first, '`', last - token.first))
+            if (hdl_group_directive(mask, token.first, last))
             {
                 depth = 0;
                 prototype = 0;
@@ -88,6 +88,8 @@ static int hdl_scan(const char *mask, size_t length, HdlQuery *query)
             depth = 0;
             continue;
         }
+        if (!token.word && ch == '`' && depth && stack[depth - 1].pending)
+            stack[depth - 1].name = (HdlToken){0};
         if (!token.word && ch == ';')
         {
             if (depth && stack[depth - 1].pending)
@@ -224,9 +226,9 @@ int insight_verilog_definition(const char *mask, size_t length, size_t declarati
 }
 
 /* EN: Find the smallest strictly enclosing HDL or bracket pair around begin/end in mask/length; return 1/0/-1.
- * Outputs first/last retain byte offsets; malformed or macro-crossing frames never become candidates.
+ * Outputs first/last retain byte offsets; malformed or directive-crossing frames never become candidates.
  * RU: Ищет наименьшую строго охватывающую пару HDL или скобок вокруг begin/end в mask/length; 1/0/-1.
- * first/last сохраняют байтовые смещения; неверные или пересекающие макросы блоки не становятся кандидатами. */
+ * first/last сохраняют байтовые смещения; неверные или пересекающие директивы блоки не становятся кандидатами. */
 static int hdl_select(const char *mask, size_t length, size_t begin, size_t end, size_t *first, size_t *last)
 {
     if (!mask || !first || !last || begin > end || end > length || length > 2u * 1024u * 1024u)

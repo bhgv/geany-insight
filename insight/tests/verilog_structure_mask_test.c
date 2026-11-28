@@ -15,7 +15,7 @@ static void definition(const gchar *source, const gchar *name, const gchar *kind
     g_assert_nonnull(mask);
     size_t body = 0, last = 0;
     g_assert_cmpint(insight_verilog_definition(mask, strlen(source), 0, name, kind, &body, &last), ==, 1);
-    g_assert_cmpuint(last, ==, strstr(source, suffix) - source + strlen(suffix));
+    g_assert_cmpuint(last, ==, g_strrstr(source, suffix) - source + strlen(suffix));
     g_free(mask);
 }
 
