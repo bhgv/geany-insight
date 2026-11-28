@@ -92,6 +92,7 @@ static gboolean prepare_using_files(CommandView *v, gchar ***argv, gchar **direc
     g_ptr_array_unref(files);
     if (!*argv)
         return FALSE;
+    const gchar *root = g_hash_table_lookup(*context, "j");
     gchar *expanded = insight_custom_expand(gtk_entry_get_text(GTK_ENTRY(v->directory)), *context, error);
     if (!expanded)
         return FALSE;
