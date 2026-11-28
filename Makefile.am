@@ -1020,3 +1020,7 @@ dist_insightdocmedia_DATA += insight/docs/media/custom-command-diagnostics.svg
 EXTRA_DIST += insight/tests/custom_command_quick_gui_test.c
 
 dist_insightdocmedia_DATA += insight/docs/media/custom-command-shortcuts.svg
+
+EXTRA_DIST += insight/tests/custom_command_launch_gui_test.c
+
+dist_insightdocmedia_DATA += insight/docs/media/custom-command-launch.svg

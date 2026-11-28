@@ -83,3 +83,5 @@ metadata stripped. It is a native test fixture running the complete application.
 - `custom-command-diagnostics.svg`: original diagram of saved patterns, automatic completion parsing and explicit source navigation; not a screenshot.
 
 - `custom-command-shortcuts.svg`: original explanatory diagram of saved menu/key dispatch, current-profile validation and draft/busy guards; not a screenshot.
+
+- `custom-command-launch.svg`: original explanatory diagram of frozen bulk inputs, preflighted saving, fresh selections and optional completion buffers; not a screenshot.

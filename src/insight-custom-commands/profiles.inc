@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* EN: Edit saved custom commands and retain diagnostic configuration across copy, reorder and failed persistence.
- * RU: Редактирует сохранённые команды, сохраняя диагностику при копировании, перестановке и ошибке записи. */
+/* EN: Edit saved custom commands and retain diagnostic/launch configuration across copy, reorder and failed persistence.
+ * RU: Редактирует сохранённые команды, сохраняя диагностику и настройки запуска при копировании, перестановке и ошибке записи. */
 
 /* EN: Load the profile selected in box into view data; loading guards programmatic dropdown rebuilds.
  * RU: Загружает профиль из box в окно data; loading защищает программную перестройку списка. */
@@ -19,6 +19,9 @@ static void select_profile(GtkComboBox *box, gpointer data)
     gtk_entry_set_text(GTK_ENTRY(v->diagnostic_pattern), command->diagnostic_pattern ? command->diagnostic_pattern : "");
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(v->parse_on_finish), command->parse_on_finish);
     gtk_entry_set_text(GTK_ENTRY(v->shortcut), command->shortcut ? command->shortcut : "");
+    gtk_combo_box_set_active(GTK_COMBO_BOX(v->save_mode), command->save_mode);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(v->open_stdout), command->open_stdout);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(v->beep), command->beep);
 }
 
 /* EN: Deep-copy v's saved commands before a transactional edit; caller owns the returned list.
@@ -85,6 +88,9 @@ static void clear_profile(CommandView *v)
     gtk_entry_set_text(GTK_ENTRY(v->diagnostic_pattern), "");
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(v->parse_on_finish), FALSE);
     gtk_entry_set_text(GTK_ENTRY(v->shortcut), "");
+    gtk_combo_box_set_active(GTK_COMBO_BOX(v->save_mode), INSIGHT_COMMAND_SAVE_NONE);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(v->open_stdout), FALSE);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(v->beep), FALSE);
 }
 
 /* EN: Execute button's New/Save/Delete/Move operation on view data, preserving all diagnostic settings and atomic-save semantics.
@@ -113,6 +119,9 @@ static void edit_profile(GtkWidget *button, gpointer data)
         command->diagnostic_pattern = g_strdup(gtk_entry_get_text(GTK_ENTRY(v->diagnostic_pattern)));
         command->parse_on_finish = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(v->parse_on_finish));
         command->shortcut = g_strdup(gtk_entry_get_text(GTK_ENTRY(v->shortcut)));
+        command->save_mode = gtk_combo_box_get_active(GTK_COMBO_BOX(v->save_mode));
+        command->open_stdout = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(v->open_stdout));
+        command->beep = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(v->beep));
         if (at >= 0)
         {
             insight_custom_command_free(g_ptr_array_index(list, at));

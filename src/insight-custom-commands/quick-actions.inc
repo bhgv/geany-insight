@@ -48,7 +48,7 @@ static void quick_execute(QuickAction *action)
     }
     show(NULL, NULL);
     CommandView *v = g_object_get_data(G_OBJECT(command_window), "insight-custom-state");
-    if (v->process)
+    if (v->process || v->preparing)
     {
         note(v, "A custom command is already running. Stop it or wait for completion.");
         g_ptr_array_unref(list);
@@ -108,7 +108,7 @@ static void discard_draft(GtkWidget *button, gpointer data)
 {
     (void)button;
     CommandView *v = data;
-    if (v->process)
+    if (v->process || v->preparing)
         return;
     if (gtk_combo_box_get_active(GTK_COMBO_BOX(v->profiles)) >= 0)
         select_profile(GTK_COMBO_BOX(v->profiles), v);

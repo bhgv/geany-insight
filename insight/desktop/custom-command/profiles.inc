@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* EN: Persist custom-command profiles with backward-compatible diagnostic options and atomic writes.
- * RU: Сохраняет профили команд с совместимыми настройками диагностики и атомарной записью. */
+/* EN: Persist custom-command profiles with backward-compatible diagnostic and launch options and atomic writes.
+ * RU: Сохраняет профили команд с совместимыми настройками диагностики и запуска и атомарной записью. */
 
 /* EN: Release owned command data; NULL is safe.
  * RU: Освобождает собственные данные команды data; NULL безопасен. */
@@ -27,6 +27,9 @@ InsightCustomCommand *insight_custom_command_copy(const InsightCustomCommand *co
     copy->directory = g_strdup(command->directory);
     copy->diagnostic_pattern = g_strdup(command->diagnostic_pattern);
     copy->parse_on_finish = command->parse_on_finish;
+    copy->save_mode = command->save_mode;
+    copy->open_stdout = command->open_stdout;
+    copy->beep = command->beep;
     copy->shortcut = g_strdup(command->shortcut);
     return copy;
 }
@@ -38,6 +41,8 @@ static gboolean command_valid(InsightCustomCommand *command, GError **error)
     if (!command || !field(command->name, 128) || !*command->name ||
         !field(command->command, 16384) || !*command->command || !field(command->directory, 16384) || !field(command->shortcut ? command->shortcut : "", 128))
         return fail(error, "Invalid saved custom command");
+    if ((guint)command->save_mode > INSIGHT_COMMAND_SAVE_ALL)
+        return fail(error, "Invalid custom command save policy");
     GRegex *regex = insight_custom_diagnostic_regex(command->diagnostic_pattern, error);
     if (command->diagnostic_pattern && *command->diagnostic_pattern && !regex)
         return FALSE;
@@ -62,6 +67,12 @@ static InsightCustomCommand *command_read(GKeyFile *key, guint index, GError **e
         command->shortcut = g_key_file_get_string(key, group, "shortcut", &local);
     if (!local && g_key_file_has_key(key, group, "parse-on-finish", NULL))
         command->parse_on_finish = g_key_file_get_boolean(key, group, "parse-on-finish", &local);
+    if (!local && g_key_file_has_key(key, group, "save-mode", NULL))
+        command->save_mode = g_key_file_get_integer(key, group, "save-mode", &local);
+    if (!local && g_key_file_has_key(key, group, "open-stdout", NULL))
+        command->open_stdout = g_key_file_get_boolean(key, group, "open-stdout", &local);
+    if (!local && g_key_file_has_key(key, group, "beep", NULL))
+        command->beep = g_key_file_get_boolean(key, group, "beep", &local);
     g_free(group);
     if (local)
     {
@@ -158,6 +169,9 @@ gboolean insight_custom_commands_save(const gchar *path, GPtrArray *list, GError
         g_key_file_set_string(key, group, "directory", command->directory);
         g_key_file_set_string(key, group, "diagnostic-pattern", command->diagnostic_pattern ? command->diagnostic_pattern : "");
         g_key_file_set_boolean(key, group, "parse-on-finish", command->parse_on_finish);
+        g_key_file_set_integer(key, group, "save-mode", command->save_mode);
+        g_key_file_set_boolean(key, group, "open-stdout", command->open_stdout);
+        g_key_file_set_boolean(key, group, "beep", command->beep);
         g_key_file_set_string(key, group, "shortcut", command->shortcut ? command->shortcut : "");
         g_free(group);
     }

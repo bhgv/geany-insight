@@ -2,12 +2,12 @@
 /* EN: Build generation-checked saved command menus and accelerators after startup and explicit profile changes.
  * RU: Строит проверяемые по поколению меню и клавиши команд после старта и явных изменений профилей. */
 
-/* EN: Return whether the current live tool owns a running job; no process is started.
- * RU: Проверяет наличие запущенного процесса в действующем окне; ничего не запускает. */
+/* EN: Return whether the current live tool is preparing or running a job; no process is started.
+ * RU: Проверяет наличие подготовки или запущенного процесса в действующем окне; ничего не запускает. */
 static gboolean quick_busy(void)
 {
     CommandView *v = command_window ? g_object_get_data(G_OBJECT(command_window), "insight-custom-state") : NULL;
-    return v && v->process;
+    return v && (v->process || v->preparing);
 }
 
 /* EN: Repaint saved menu availability from current process state, preserving action snapshots and repeat eligibility.

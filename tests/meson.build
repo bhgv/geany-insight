@@ -1065,3 +1065,6 @@ test('Insight native saved diagnostic patterns GUI', custom_command_diagnostics_
 
 custom_command_quick_gui_test = executable('test_insight_custom_command_quick_gui', '../insight/tests/custom_command_quick_gui_test.c', dependencies: test_deps)
 test('Insight native saved command menus and shortcuts GUI', custom_command_quick_gui_test, timeout: 90, is_parallel: false)
+
+custom_command_launch_gui_test = executable('test_insight_custom_command_launch_gui', '../insight/tests/custom_command_launch_gui_test.c', dependencies: test_deps)
+test('Insight native command save and completion policies GUI', custom_command_launch_gui_test, timeout: 100, is_parallel: false)

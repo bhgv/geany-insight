@@ -34,6 +34,9 @@ typedef struct {
  GByteArray *stdout_bytes;
  GtkWidget *stdout_open, *stdout_review;
  GtkWidget *diagnostic_pattern, *parse_on_finish, *shortcut;
+ GtkWidget *save_mode, *open_stdout, *beep;
+ gboolean preparing, launch_buffer, launch_beep, completion_pending;
+ gchar *launch_name;
  GRegex *launch_regex;
  gboolean launch_parse;
  gboolean stdout_lost;
@@ -47,6 +50,7 @@ static void parse_links(GtkWidget *, gpointer);
 static void parse_links_using(CommandView *, GRegex *, gboolean);
 static GtkWidget *command_window;
 static void show(GtkMenuItem *, gpointer);
+static void completion_actions(CommandView *);
 static void quick_schedule_refresh(void);
 static void quick_sensitivity(void);
 static void quick_remember(CommandView *);
@@ -69,6 +73,7 @@ static void view_unref(gpointer data)
     g_free(v->context_variables);
     g_free(v->context_error);
     g_free(v->launch_directory);
+    g_free(v->launch_name);
     insight_custom_selection_free(v->selection);
     g_clear_object(&v->process);
     g_clear_object(&v->cancel);
@@ -91,17 +96,17 @@ static void note(CommandView *v, const gchar *key)
     gtk_label_set_text(GTK_LABEL(v->status), formatted);
     g_free(formatted);
 }
-/* EN: Update command and stdout controls for v; closed windows are untouched.
- * RU: Обновляет команды и действия stdout для v; закрытые окна не затрагиваются. */
+/* EN: Update command and stdout controls for v, locking during save preparation or a process; closed windows are untouched.
+ * RU: Обновляет команды и действия stdout для v, блокируя их при подготовке записи и процессе; закрытые окна не затрагиваются. */
 static void controls(CommandView *v)
 {
     if (v->closed)
         return;
-    gboolean busy = v->process != NULL;
+    gboolean busy = v->process != NULL || v->preparing;
     for (guint i = 0; i < v->locked->len; i++)
         gtk_widget_set_sensitive(g_ptr_array_index(v->locked, i), !busy);
     gtk_widget_set_sensitive(v->run, !busy);
-    gtk_widget_set_sensitive(v->stop, busy && !v->stopped);
+    gtk_widget_set_sensitive(v->stop, v->process != NULL && !v->stopped);
     if (v->stdout_open)
         gtk_widget_set_sensitive(v->stdout_open, output_ready(v));
     if (v->stdout_review)
@@ -163,7 +168,7 @@ static void render_context(CommandView *v)
         g_string_append_printf(text, "\n\n%s\n%s", insight_tr("Working directory"), v->context_directory);
     g_string_append_printf(text, "\n\n%s\n%s", insight_tr("Available context variables:"), v->context_variables);
     g_string_append_printf(text, "\n%s\n", insight_tr("Bulk file arguments: %f%o = named open files; %f%m = named modified files"));
-    g_string_append(text, insight_tr("Also supports %r, %n, %b and %e. Files are read from disk; buffers are not saved."));
+    g_string_append(text, insight_tr("Also supports %r, %n, %b and %e. Files use disk paths; saving follows the launch policy."));
     g_string_append_printf(text, "\n%s", insight_tr("Selection snapshot: %s is UTF-8. Preview creates no file; Run captures the current selection."));
     stop_scroll(v->context);
     gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(v->context)), text->str, -1);
@@ -227,8 +232,8 @@ static void append(CommandView *v,const gchar *text,gint length) {
   * replacing a large log. Direct updates have no pending animation to finish. */
  if(follow && !v->follow_idle) {v->follow_baseline=gtk_adjustment_get_value(a);v->follow_idle=g_idle_add_full(G_PRIORITY_LOW,follow_output,view_ref(v),view_unref);}
 }
-/* EN: Finish v only after both child wait and output drain complete; remove its snapshot even after window closure.
- * RU: Завершает v лишь после ожидания процесса и чтения вывода; удаляет снимок и после закрытия окна. */
+/* EN: Finish v only after child wait and output drain; clean snapshots, then parse links and perform captured completion actions.
+ * RU: Завершает v после ожидания процесса и чтения вывода; удаляет снимки, разбирает ссылки и выполняет сохранённые действия завершения. */
 static void finished(CommandView *v)
 {
     if (v->reading || v->waiting)
@@ -248,6 +253,7 @@ static void finished(CommandView *v)
         controls(v);
         if (v->launch_parse && !v->stopped && !v->limited)
             parse_links_using(v, v->launch_regex, FALSE);
+        completion_actions(v);
     }
 }
 static void waited(GObject *process,GAsyncResult *result,gpointer data) {
@@ -255,90 +261,9 @@ static void waited(GObject *process,GAsyncResult *result,gpointer data) {
 }
 #include "insight-custom-commands/output-io.inc"
 
-/* EN: Sample current command/context, materialize its optional selection, and launch one process; button is unused.
- * data is the retained view. Failed validation/write/spawn releases the plan; successful runs own it until finished.
- * RU: Фиксирует команду/контекст, создаёт необязательный снимок и запускает один процесс; button не используется.
- * data — удерживаемое окно. Ошибка проверки/записи/запуска освобождает план; успешный запуск владеет им до finished.
- */
-static void run(GtkWidget *button, gpointer data)
-{
-    (void)button;
-    CommandView *v = data;
-    if (v->process)
-        return;
-    output_reset(v);
-    controls(v);
-    gchar **argv = NULL;
-    gchar *directory = NULL;
-    GHashTable *map = NULL;
-    InsightCustomSelection *selection = NULL;
-    GRegex *regex = NULL;
-    GError *error = NULL;
-    if (!prepare(v, &argv, &directory, &map, &selection, &regex, &error))
-    {
-        note(v, error ? error->message : "Invalid custom command template");
-        goto done;
-    }
-    if (selection && !insight_custom_selection_create(selection, &error))
-    {
-        note(v, error->message);
-        goto done;
-    }
-    GSubprocessLauncher *launcher = g_subprocess_launcher_new(
-        G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE);
-    g_subprocess_launcher_set_cwd(launcher, directory);
-    v->process = g_subprocess_launcher_spawnv(launcher, (const gchar *const *)argv, &error);
-    g_object_unref(launcher);
-    if (!v->process)
-    {
-        note(v, error->message);
-        goto done;
-    }
-    g_clear_pointer(&v->launch_regex, g_regex_unref);
-    v->launch_regex = regex;
-    regex = NULL;
-    v->launch_parse = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(v->parse_on_finish));
-    v->target = output_target_capture();
-    v->selection = selection;
-    selection = NULL;
-    cancel_follow(v);
-    stop_scroll(v->output);
-    stop_scroll(v->links_view);
-    gtk_list_store_clear(v->links);
-    link_count(v);
-    g_free(v->launch_directory);
-    v->launch_directory = g_filename_to_utf8(directory, -1, NULL, NULL, NULL);
-    gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(v->output)), "", 0);
-    gchar *shown = display_argv(argv);
-    append(v, shown, -1);
-    append(v, "\n", 1);
-    v->output_start = gtk_text_buffer_get_char_count(gtk_text_view_get_buffer(GTK_TEXT_VIEW(v->output)));
-    g_free(shown);
-    v->received = 0;
-    v->lines = 0;
-    v->line_bytes = 0;
-    v->limited = FALSE;
-    v->stopped = FALSE;
-    v->cancel = g_cancellable_new();
-    v->readers = 2;
-    v->reading = TRUE;
-    v->waiting = TRUE;
-    note(v, "Command running");
-    controls(v);
-    quick_remember(v);
-    g_subprocess_wait_async(v->process, NULL, waited, view_ref(v));
-    output_read_start(v, g_subprocess_get_stdout_pipe(v->process), TRUE);
-    output_read_start(v, g_subprocess_get_stderr_pipe(v->process), FALSE);
-done:
-    if (regex)
-        g_regex_unref(regex);
-    insight_custom_selection_free(selection);
-    g_clear_error(&error);
-    g_strfreev(argv);
-    g_free(directory);
-    if (map)
-        g_hash_table_unref(map);
-}
+#include "insight-custom-commands/save-files.inc"
+#include "insight-custom-commands/run.inc"
+
 static void stop(GtkWidget *button,gpointer data) {(void)button;CommandView *v=data;if(v->process && !v->stopped) {v->stopped=TRUE;g_subprocess_force_exit(v->process);g_cancellable_cancel(v->cancel);note(v,"Stopping command");controls(v);}}
 static void link_count(CommandView *v) {
  if(v->closed || !v->links_status) return;guint count=gtk_tree_model_iter_n_children(GTK_TREE_MODEL(v->links),NULL);
@@ -422,10 +347,32 @@ static GtkWidget *button(GtkWidget *row,const gchar *label,const gchar *name,GCa
 static GtkWidget *entry(GtkWidget *page,const gchar *label,const gchar *name,const gchar *tip,CommandView *v) {GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6),*l=gtk_label_new(NULL),*e=gtk_entry_new();insight_i18n_key(G_OBJECT(l),"label",label);gtk_widget_set_name(e,name);insight_ai_ui_entry(e,tip,1);insight_i18n_key(G_OBJECT(e),"tooltip-text",tip);gtk_box_pack_start(GTK_BOX(row),l,FALSE,FALSE,0);gtk_box_pack_start(GTK_BOX(row),e,TRUE,TRUE,0);gtk_box_pack_start(GTK_BOX(page),row,FALSE,FALSE,0);g_ptr_array_add(v->locked,e);return e;}
 static GtkWidget *text_view(GtkWidget *page,const gchar *name,gboolean expand) {GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL),*view=gtk_text_view_new();gtk_widget_set_name(view,name);gtk_text_view_set_editable(GTK_TEXT_VIEW(view),FALSE);gtk_text_view_set_monospace(GTK_TEXT_VIEW(view),TRUE);gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),GTK_WRAP_WORD_CHAR);gtk_container_add(GTK_CONTAINER(scroll),view);gtk_box_pack_start(GTK_BOX(page),scroll,expand,expand,0);return view;}
 #include "insight-custom-commands/diagnostics.inc"
+#include "insight-custom-commands/launch-options.inc"
 #include "insight-custom-commands/quick-actions.inc"
 
-static void locale(gpointer data) {CommandView *v=data;if(!v->closed) {render_context(v);link_count(v);insight_i18n_key(G_OBJECT(v->window),"title","Custom Commands");if(v->title) insight_i18n_key(G_OBJECT(v->title),"label","Custom Commands");}if(!v->closed && v->status_key) {gchar *key=g_strdup(v->status_key);note(v,key);g_free(key);}}
+/* EN: Repaint live labels/context and saved launch choices for view data; closed views retain state without widget access.
+ * RU: Обновляет надписи/контекст и настройки запуска окна data; закрытое окно хранит состояние без обращения к виджетам. */
+static void locale(gpointer data)
+{
+    CommandView *v = data;
+    if (v->closed)
+        return;
+    render_context(v);
+    link_count(v);
+    launch_options_locale(v);
+    insight_i18n_key(G_OBJECT(v->window), "title", "Custom Commands");
+    if (v->title)
+        insight_i18n_key(G_OBJECT(v->title), "label", "Custom Commands");
+    if (v->status_key)
+    {
+        gchar *key = g_strdup(v->status_key);
+        note(v, key);
+        g_free(key);
+    }
+}
+
 #include "insight-custom-commands/output-review.inc"
+#include "insight-custom-commands/completion.inc"
 
 #include "insight-custom-commands/window.inc"
 

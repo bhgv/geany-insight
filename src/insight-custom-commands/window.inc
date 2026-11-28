@@ -64,6 +64,7 @@ static void show(GtkMenuItem *item, gpointer unused)
     v->command = entry(commands, "Command", "insight-custom-command-template", "Executable and quoted arguments; context variables expand inside each argument", v);
     v->directory = entry(commands, "Working directory", "insight-custom-command-directory", "Absolute working directory; empty uses the current project or file directory", v);
     shortcut_options(v, commands);
+    launch_options(v, commands);
     GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     gtk_box_pack_start(GTK_BOX(commands), row, FALSE, FALSE, 0);
     const gchar *labels[] =

@@ -3637,3 +3637,21 @@ Discard draft edits	Отменить изменения черновика
 Use a valid GTK accelerator with Ctrl, Alt or Super, or a function key	Укажите корректное сочетание GTK с Ctrl, Alt или Super либо функциональную клавишу
 Shortcut is already assigned to another editor, plugin or saved command	Сочетание уже назначено команде редактора, плагина либо сохранённой команде
 Saved commands	Сохранённые команды
+Save before launch	Сохранение перед запуском
+Do not save files	Не сохранять файлы
+Save modified current file	Сохранить изменённый текущий файл
+Save all modified files	Сохранить все изменённые файлы
+Open successful stdout in a new buffer on completion	Открывать успешный stdout в новом буфере при завершении
+Beep when command finishes	Звуковой сигнал при завершении команды
+Run only: preflight writable absolute filenames, then use normal editor saving. Preview never saves.	Только Run: проверяются доступные для записи абсолютные имена, затем используется обычное сохранение. Предпросмотр не сохраняет.
+Complete nonempty UTF-8 stdout up to 1 MiB, exit 0 only. Stop, Clear and closing the tool suppress automatic buffers.	Полный непустой stdout UTF-8 до 1 MiB, только при коде 0. Stop, Clear и закрытие окна отменяют автоматический буфер.
+Invalid custom command save policy	Неверный режим сохранения пользовательской команды
+Save targets changed. Run the command again.	Файлы для сохранения изменились. Запустите команду снова.
+Save modified untitled buffers with Save As before running this command	Перед запуском сохраните изменённые буферы без абсолютного имени через «Сохранить как»
+A modified save target is read-only. No command was started.	Изменённый файл для сохранения доступен только для чтения. Команда не запущена.
+Could not save every selected document. No command was started; earlier saves remain.	Не удалось сохранить все выбранные документы. Команда не запущена; ранее сохранённые файлы остаются записанными.
+Source or project changed while saving. Run the command again.	При сохранении сменился исходник или проект. Запустите команду снова.
+A saved document changed again. Run the command again.	Сохранённый документ снова изменился. Запустите команду снова.
+Command preparation cancelled	Подготовка команды отменена
+Also supports %r, %n, %b and %e. Files use disk paths; saving follows the launch policy.	Также доступны %r, %n, %b и %e. Используются пути на диске; сохранение определяется режимом запуска.
+Any completed saves remain on disk.	Уже выполненные сохранения остаются на диске.

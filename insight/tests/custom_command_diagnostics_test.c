@@ -15,8 +15,8 @@ static void invalid_pattern(const gchar *pattern)
     g_clear_error(&error);
 }
 
-/* EN: Verify custom parsing and persisted backward-compatible diagnostic and shortcut settings without accessing source files.
- * RU: Проверяет свой разбор и сохраняемые совместимые настройки диагностики и клавиш без чтения исходников. */
+/* EN: Verify custom parsing and persisted backward-compatible diagnostic, shortcut and launch settings without accessing source files.
+ * RU: Проверяет свой разбор и сохраняемые совместимые настройки диагностики, клавиш и запуска без чтения исходников. */
 int main(void)
 {
     GError *error = NULL;
@@ -81,12 +81,21 @@ int main(void)
     g_assert_false(command->parse_on_finish);
     g_assert_null(command->diagnostic_pattern);
     g_assert_null(command->shortcut);
+    g_assert_cmpint(command->save_mode, ==, INSIGHT_COMMAND_SAVE_NONE);
+    g_assert_false(command->open_stdout);
+    g_assert_false(command->beep);
+    command->save_mode = INSIGHT_COMMAND_SAVE_ALL;
+    command->open_stdout = TRUE;
+    command->beep = TRUE;
     command->shortcut = g_strdup("<Control><Shift>F9");
     command->diagnostic_pattern = g_strdup(pattern);
     command->parse_on_finish = TRUE;
     InsightCustomCommand *copy = insight_custom_command_copy(command);
     g_assert_cmpstr(copy->diagnostic_pattern, ==, pattern);
     g_assert_true(copy->parse_on_finish);
+    g_assert_cmpint(copy->save_mode, ==, INSIGHT_COMMAND_SAVE_ALL);
+    g_assert_true(copy->open_stdout);
+    g_assert_true(copy->beep);
     g_assert_cmpstr(copy->shortcut, ==, "<Control><Shift>F9");
     insight_custom_command_free(copy);
     g_assert_true(insight_custom_commands_save(path, list, &error));
@@ -96,10 +105,22 @@ int main(void)
     copy = g_ptr_array_index(loaded, 0);
     g_assert_cmpstr(copy->diagnostic_pattern, ==, pattern);
     g_assert_true(copy->parse_on_finish);
+    g_assert_cmpint(copy->save_mode, ==, INSIGHT_COMMAND_SAVE_ALL);
+    g_assert_true(copy->open_stdout);
+    g_assert_true(copy->beep);
     g_assert_cmpstr(copy->shortcut, ==, "<Control><Shift>F9");
     g_ptr_array_unref(loaded);
     gchar *before = NULL;
     g_assert_true(g_file_get_contents(path, &before, NULL, NULL));
+    command->save_mode = 99;
+    g_assert_false(insight_custom_commands_save(path, list, &error));
+    g_assert_nonnull(error);
+    g_clear_error(&error);
+    gchar *unchanged = NULL;
+    g_assert_true(g_file_get_contents(path, &unchanged, NULL, NULL));
+    g_assert_cmpstr(before, ==, unchanged);
+    g_free(unchanged);
+    command->save_mode = INSIGHT_COMMAND_SAVE_ALL;
     g_free(command->diagnostic_pattern);
     command->diagnostic_pattern = g_strdup("(");
     g_assert_false(insight_custom_commands_save(path, list, &error));
@@ -116,6 +137,16 @@ int main(void)
     g_assert_null(insight_custom_commands_load(path, &error));
     g_assert_nonnull(error);
     g_clear_error(&error);
+    const gchar *invalid_options[] = {"save-mode=-1", "save-mode=3", "save-mode=bad", "open-stdout=bad", "beep=bad"};
+    for (guint i = 0; i < G_N_ELEMENTS(invalid_options); i++)
+    {
+        gchar *text = g_strdup_printf("[commands]\ncount=1\n[command-0]\nname=bad\ncommand=tool\ndirectory=\n%s\n", invalid_options[i]);
+        g_assert_true(g_file_set_contents(path, text, -1, NULL));
+        g_assert_null(insight_custom_commands_load(path, &error));
+        g_assert_nonnull(error);
+        g_clear_error(&error);
+        g_free(text);
+    }
     g_remove(path);
     g_rmdir(directory);
     g_free(path);

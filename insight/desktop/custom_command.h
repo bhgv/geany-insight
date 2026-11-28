@@ -4,9 +4,15 @@
 #ifndef INSIGHT_CUSTOM_COMMAND_H
 #define INSIGHT_CUSTOM_COMMAND_H
 #include <gio/gio.h>
+typedef enum {
+    INSIGHT_COMMAND_SAVE_NONE,
+    INSIGHT_COMMAND_SAVE_CURRENT,
+    INSIGHT_COMMAND_SAVE_ALL
+} InsightCustomSaveMode;
 typedef struct {
     gchar *name, *command, *directory, *diagnostic_pattern, *shortcut;
-    gboolean parse_on_finish;
+    gboolean parse_on_finish, open_stdout, beep;
+    InsightCustomSaveMode save_mode;
 } InsightCustomCommand;
 void insight_custom_command_free(gpointer);
 InsightCustomCommand *insight_custom_command_copy(const InsightCustomCommand *);

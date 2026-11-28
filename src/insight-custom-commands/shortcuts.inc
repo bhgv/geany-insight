@@ -18,7 +18,8 @@ typedef struct {
 static gboolean quick_equal(const InsightCustomCommand *a, const InsightCustomCommand *b)
 {
     return a && b && !g_strcmp0(a->name, b->name) && !g_strcmp0(a->command, b->command) &&
-        !g_strcmp0(a->directory, b->directory) && a->parse_on_finish == b->parse_on_finish &&
+        !g_strcmp0(a->directory, b->directory) && a->parse_on_finish == b->parse_on_finish && a->save_mode == b->save_mode &&
+        a->open_stdout == b->open_stdout && a->beep == b->beep &&
         !strcmp(a->diagnostic_pattern ? a->diagnostic_pattern : "", b->diagnostic_pattern ? b->diagnostic_pattern : "") &&
         !strcmp(a->shortcut ? a->shortcut : "", b->shortcut ? b->shortcut : "");
 }
@@ -113,8 +114,11 @@ static gboolean quick_clean(CommandView *v)
     draft.diagnostic_pattern = (gchar *)gtk_entry_get_text(GTK_ENTRY(v->diagnostic_pattern));
     draft.shortcut = (gchar *)gtk_entry_get_text(GTK_ENTRY(v->shortcut));
     draft.parse_on_finish = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(v->parse_on_finish));
+    draft.save_mode = gtk_combo_box_get_active(GTK_COMBO_BOX(v->save_mode));
+    draft.open_stdout = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(v->open_stdout));
+    draft.beep = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(v->beep));
     if (at < 0)
-        return !*draft.name && !*draft.command && !*draft.diagnostic_pattern && !*draft.shortcut && !draft.parse_on_finish &&
+        return !*draft.name && !*draft.command && !*draft.diagnostic_pattern && !*draft.shortcut && !draft.parse_on_finish && !draft.save_mode && !draft.open_stdout && !draft.beep &&
             (!*draft.directory || !strcmp(draft.directory, "%j"));
     return at < (gint)v->commands->len && quick_equal(&draft, g_ptr_array_index(v->commands, at));
 }

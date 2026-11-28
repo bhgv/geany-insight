@@ -37,12 +37,32 @@ static InsightCustomFile *command_file(GeanyDocument *doc, const gchar *root)
     return file;
 }
 
+/* EN: Capture bounded named open/modified file records relative to context; caller owns the list, no writes occur.
+ * RU: Фиксирует ограниченные именованные открытые/изменённые файлы относительно context; список собственный, без записи. */
+static GPtrArray *command_files(GHashTable *context)
+{
+    GPtrArray *files = g_ptr_array_new_with_free_func(insight_custom_file_free);
+    const gchar *root = g_hash_table_lookup(context, "j");
+    guint clean = 0;
+    guint modified = 0;
+    for (guint i = 0; documents_array && i < documents_array->len; i++)
+    {
+        GeanyDocument *doc = g_ptr_array_index(documents_array, i);
+        if (!DOC_VALID(doc) || !doc->file_name)
+            continue;
+        guint *count = doc->changed ? &modified : &clean;
+        if ((*count)++ < 129)
+            g_ptr_array_add(files, command_file(doc, root));
+    }
+    return files;
+}
+
 /* EN: Prepare v's current command into owned argv/directory/context, even when later validation fails.
- * Rebuild file/selection snapshots into selection and validate diagnostics into regex for every call; no processes or file creation occur. Return FALSE/error on invalid input.
+ * Use frozen_files when supplied, otherwise capture open files. Rebuild selection snapshots into selection and validate diagnostics into regex for every call; no processes or file creation occur. Return FALSE/error on invalid input.
  * RU: Готовит текущую команду v в собственные argv/directory/context, даже при последующей ошибке проверки.
- * Каждый вызов фиксирует файлы/выделение в selection и проверяет диагностику в regex; без запусков и создания файлов. FALSE/error при неверном вводе. */
-static gboolean prepare(CommandView *v, gchar ***argv, gchar **directory,
-    GHashTable **context, InsightCustomSelection **selection, GRegex **regex, GError **error)
+ * Использует frozen_files при наличии, иначе текущие файлы; фиксирует выделение в selection и проверяет диагностику в regex; без запусков и создания файлов. FALSE/error при неверном вводе. */
+static gboolean prepare_using_files(CommandView *v, gchar ***argv, gchar **directory,
+    GHashTable **context, InsightCustomSelection **selection, GRegex **regex, GPtrArray *frozen_files, GError **error)
 {
     *context = context_values();
     for (guint i = 0; i < 9; i++)
@@ -67,19 +87,7 @@ static gboolean prepare(CommandView *v, gchar ***argv, gchar **directory,
         value(*context, "s", path);
         g_free(path);
     }
-    GPtrArray *files = g_ptr_array_new_with_free_func(insight_custom_file_free);
-    const gchar *root = g_hash_table_lookup(*context, "j");
-    guint clean = 0;
-    guint modified = 0;
-    for (guint i = 0; documents_array && i < documents_array->len; i++)
-    {
-        GeanyDocument *doc = g_ptr_array_index(documents_array, i);
-        if (!DOC_VALID(doc) || !doc->file_name)
-            continue;
-        guint *count = doc->changed ? &modified : &clean;
-        if ((*count)++ < 129)
-            g_ptr_array_add(files, command_file(doc, root));
-    }
+    GPtrArray *files = frozen_files ? g_ptr_array_ref(frozen_files) : command_files(*context);
     *argv = insight_custom_argv_files(gtk_entry_get_text(GTK_ENTRY(v->command)), *context, files, error);
     g_ptr_array_unref(files);
     if (!*argv)
@@ -108,4 +116,12 @@ static gboolean prepare(CommandView *v, gchar ***argv, gchar **directory,
         return FALSE;
     }
     return TRUE;
+}
+
+/* EN: Prepare v with live file context into owned argv/directory/context/selection/regex; FALSE/error for invalid input.
+ * RU: Готовит v с текущими файлами в собственные argv/directory/context/selection/regex; FALSE/error при ошибке ввода. */
+static gboolean prepare(CommandView *v, gchar ***argv, gchar **directory,
+    GHashTable **context, InsightCustomSelection **selection, GRegex **regex, GError **error)
+{
+    return prepare_using_files(v, argv, directory, context, selection, regex, NULL, error);
 }

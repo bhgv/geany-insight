@@ -39,7 +39,7 @@ git -C %j diff -- %r
 python3 %1 %f
 ```
 
-Filename variables use on-disk files; `%s` captures selected buffer text. It does not save buffers, replace source text, clear Undo or silently apply output as code. External tools have their normal filesystem permissions and may modify files themselves. The working directory must exist and be absolute after expansion; blank uses `%j`. File timestamps, source parsing and project membership are unaffected by merely opening or previewing this window.
+Filename variables use on-disk files; `%s` captures selected buffer text. Without an enabled save policy it does not save buffers; it never replaces source text, clear Undo or silently apply output as code. External tools have their normal filesystem permissions and may modify files themselves. The working directory must exist and be absolute after expansion; blank uses `%j`. File timestamps, source parsing and project membership are unaffected by merely opening or previewing this window.
 
 ## Bounds and platform scope
 
@@ -81,7 +81,7 @@ For example, `cc -fsyntax-only %f%o` checks named open sources in one launch. `p
 
 Preview displays the complete expanded argv. Run rebuilds the snapshot, so subsequent opens, closes and modified-state changes are included. Snapshot order follows the editor's internal document array; reordering visible tabs does not promise to change it. Read-only sources are included; unnamed buffers are skipped. `%m` uses the open buffer's modified flag, rather than Git status or disk timestamps.
 
-Commands receive on-disk paths. Buffers are not automatically saved and their text/Undo are untouched. An empty selected set, multiple bulk markers in an argument, a bulk executable or the combined 128-argument / 256-KiB bounds reject the entire launch. Bulk modifiers work in command arguments only, not the working directory. Standalone `%o` still means the project name; `%%` produces a literal percent. Saved profiles retain the template, not a file list.
+Commands receive on-disk paths. Buffers are not saved by default; an enabled save policy uses normal editor saving. An empty selected set, multiple bulk markers in an argument, a bulk executable or the combined 128-argument / 256-KiB bounds reject the entire launch. Bulk modifiers work in command arguments only, not the working directory. Standalone `%o` still means the project name; `%%` produces a literal percent. Saved profiles retain the template, not a file list.
 
 ## Selected text in a temporary file: `%s`
 
@@ -153,3 +153,25 @@ Quick launch preserves an edited draft: save it or choose **Discard draft edits*
 Menus refresh after saving, reordering or deleting. After external settings edits, use **Tools → Reload saved commands**. Each launch rereads and verifies the saved profile: an old item after edits, reorder, deletion or malformed settings cannot launch a different command. A busy tool refuses a new launch without queuing it. Editor startup and menu reload never execute tools.
 
 **Command Browser** shows saved commands, availability and active shortcuts; **Create Key List** includes these bindings. Configure profile shortcuts in the Custom Commands tool; they are saved with profiles. Profile names remain literal data during interface language changes.
+
+## Saving before builds and completion actions
+
+![Preflight, save, launch and result](../media/custom-command-launch.svg)
+
+Choose **Custom Commands → Commands → Save before launch**, then save the profile:
+
+| Mode | Action at Run |
+| --- | --- |
+| Do not save files | Legacy behavior: pass on-disk paths without writing buffers. |
+| Save modified current file | Save only the modified source active at launch. |
+| Save all modified files | Save every modified open document. |
+
+All chosen documents are checked before the first write. Modified buffers without absolute filenames require ordinary **Save As** first; a modified read-only target blocks launch. Preview never writes files. Invalid variables, diagnostic patterns and working directories are rejected before saving. Writes use normal editor encoding and whitespace/end-of-file policies, retaining Undo history.
+
+Bulk arguments are frozen **before** saving: `%f%m` still passes the original modified-file set after those buffers become clean. Current context and `%s` are recaptured **after** saving, including ordinary save-hook transformations. A source/project switch, tool closure, failed save or subsequent re-edit of an already saved member cancels launch. Reentrant launches during preparation are refused. Successful writes before a later save or process-launch failure remain on disk; the error explains this limit.
+
+**Open successful stdout in a new buffer on completion** creates and activates a separate unsaved tab named from the profile. It contains only stdout, without stderr or the displayed launch command. Eligibility requires exit 0, complete nonempty UTF-8 stdout up to 1 MiB and no NUL. Failure, binary/incomplete or empty output, Stop, Clear and tool closure do not create a tab. Existing source text is not replaced. Manual stdout opening and reviewed source replacement remain available under their existing rules.
+
+**Beep when command finishes** requests a desktop bell after ordinary completion, including nonzero exit status. Stop, output limits/read errors and tool closure suppress it; audibility depends on desktop sound settings. Completion options and the profile name are captured at launch.
+
+These options are saved with profiles, participate in dirty/stale-profile guards, and apply to Run, quick launch and repeat. Legacy profiles default to no saving, automatic tab or bell.

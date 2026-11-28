@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="390" viewBox="0 0 840 390">
+<title>Command launch policies / Настройки запуска команд</title>
+<desc>Frozen modified-file set, preflight all save targets, normal saves, refreshed selection and optional completion buffer. Preview never saves.</desc>
+<rect width="840" height="390" rx="14" fill="#f2f6fc"/>
+<g font-family="sans-serif" fill="#203854">
+<text x="25" y="35" font-size="22" font-weight="bold">Build command / Команда сборки</text>
+<rect x="25" y="60" width="240" height="100" rx="10" fill="#deebff" stroke="#6b91c5"/>
+<text x="41" y="88" font-size="17">1. Validate / Проверить</text><text x="41" y="114" font-size="16">%f%m: freeze file set</text><text x="41" y="140" font-size="15">зафиксировать набор файлов</text>
+<path d="M273 110h28l-8-7m8 7-8 7" fill="none" stroke="#5077aa" stroke-width="3"/>
+<rect x="310" y="60" width="222" height="100" rx="10" fill="#fff0cd" stroke="#bd9641"/>
+<text x="326" y="88" font-size="17">2. Save / Сохранить</text><text x="326" y="114" font-size="15">none • current • all</text><text x="326" y="140" font-size="15">нет • текущий • все</text>
+<path d="M541 110h28l-8-7m8 7-8 7" fill="none" stroke="#5077aa" stroke-width="3"/>
+<rect x="578" y="60" width="237" height="100" rx="10" fill="#dcefe2" stroke="#609974"/>
+<text x="594" y="88" font-size="17">3. Run / Запустить</text><text x="594" y="114" font-size="16">%s: fresh selection</text><text x="594" y="140" font-size="15">свежее выделение</text>
+<path d="M696 169v25l-7-8m7 8 7-8" fill="none" stroke="#5077aa" stroke-width="3"/>
+<rect x="25" y="205" width="790" height="78" rx="10" fill="#fff" stroke="#adc0d9"/>
+<text x="42" y="235" font-size="17">Exit 0 + valid stdout → new unsaved buffer / новый несохранённый буфер</text>
+<text x="42" y="261" font-size="16">Optional bell / Сигнал • stderr stays in log / stderr остаётся в журнале</text>
+<text x="28" y="318" font-size="16">Preview / Предпросмотр: no writes / без записи</text>
+<text x="28" y="347" font-size="16">Save failure / Ошибка записи: no launch / без запуска</text>
+<text x="28" y="374" font-size="15">Stop • Clear • Close / Закрытие → no automatic buffer / без автоматической вкладки</text>
+</g></svg>

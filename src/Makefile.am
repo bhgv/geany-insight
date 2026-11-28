@@ -745,3 +745,5 @@ libgeany_la_SOURCES += insight-custom-commands/profiles.inc insight-custom-comma
 libgeany_la_SOURCES += insight-custom-commands/shortcuts.inc insight-custom-commands/quick-actions.inc insight-custom-commands/quick-menu.inc
 
 libgeany_la_SOURCES += insight-custom-commands/window.inc
+
+libgeany_la_SOURCES += insight-custom-commands/run.inc insight-custom-commands/save-files.inc insight-custom-commands/launch-options.inc insight-custom-commands/completion.inc
