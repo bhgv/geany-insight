@@ -55,7 +55,9 @@ static gboolean save_before_run(CommandView *v, InsightCustomSaveMode mode, GErr
     for (guint i = 0; documents_array && i < documents_array->len; i++)
     {
         GeanyDocument *doc = g_ptr_array_index(documents_array, i);
-        if (!DOC_VALID(doc) || !doc->changed || (mode == INSIGHT_COMMAND_SAVE_CURRENT && doc != source))
+        if (!DOC_VALID(doc) || !doc->changed ||
+            (mode == INSIGHT_COMMAND_SAVE_CURRENT && doc != source) ||
+            (mode == INSIGHT_COMMAND_SAVE_ALL && command_transient_output(doc)))
             continue;
         CommandSaveFile *file = g_new0(CommandSaveFile, 1);
         file->id = doc->id;

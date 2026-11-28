@@ -37,6 +37,14 @@ static InsightCustomFile *command_file(GeanyDocument *doc, const gchar *root)
     return file;
 }
 
+/* EN: Identify an unsaved generated output doc; Save As turns it into an ordinary file despite retaining its origin tag.
+ * RU: Определяет несохранённый созданный вывод doc; Save As превращает его в обычный файл, несмотря на сохранение метки происхождения. */
+static gboolean command_transient_output(GeanyDocument *doc)
+{
+    return DOC_VALID(doc) && document_need_save_as(doc) &&
+        g_object_get_data(G_OBJECT(doc->editor->sci), "insight-command-output");
+}
+
 /* EN: Capture bounded named open/modified file records relative to context; caller owns the list, no writes occur.
  * RU: Фиксирует ограниченные именованные открытые/изменённые файлы относительно context; список собственный, без записи. */
 static GPtrArray *command_files(GHashTable *context)
@@ -48,7 +56,7 @@ static GPtrArray *command_files(GHashTable *context)
     for (guint i = 0; documents_array && i < documents_array->len; i++)
     {
         GeanyDocument *doc = g_ptr_array_index(documents_array, i);
-        if (!DOC_VALID(doc) || !doc->file_name)
+        if (!DOC_VALID(doc) || !doc->file_name || command_transient_output(doc))
             continue;
         guint *count = doc->changed ? &modified : &clean;
         if ((*count)++ < 129)

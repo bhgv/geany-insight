@@ -18,6 +18,7 @@ static void completion_buffer(CommandView *v)
     GeanyDocument *doc = document_new_file(filename, NULL, payload);
     if (doc)
     {
+        g_object_set_data(G_OBJECT(doc->editor->sci), "insight-command-output", GINT_TO_POINTER(1));
         SEND(doc->editor->sci, SCI_EMPTYUNDOBUFFER, 0, 0);
         document_set_text_changed(doc, TRUE);
     }

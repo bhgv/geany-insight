@@ -166,6 +166,8 @@ Choose **Custom Commands → Commands → Save before launch**, then save the pr
 | Save modified current file | Save only the modified source active at launch. |
 | Save all modified files | Save every modified open document. |
 
+Unsaved generated stdout buffers are excluded from bulk arguments and the all-modified save policy. Explicit Save As turns them into ordinary eligible files. Edited output remains unsaved and retains the normal close prompt.
+
 All chosen documents are checked before the first write. Modified buffers without absolute filenames require ordinary **Save As** first; a modified read-only target blocks launch. Preview never writes files. Invalid variables, diagnostic patterns and working directories are rejected before saving. Writes use normal editor encoding and whitespace/end-of-file policies, retaining Undo history.
 
 Bulk arguments are frozen **before** saving: `%f%m` still passes the original modified-file set after those buffers become clean. Current context and `%s` are recaptured **after** saving, including ordinary save-hook transformations. A source/project switch, tool closure, failed save or subsequent re-edit of an already saved member cancels launch. Reentrant launches during preparation are refused. Successful writes before a later save or process-launch failure remain on disk; the error explains this limit.

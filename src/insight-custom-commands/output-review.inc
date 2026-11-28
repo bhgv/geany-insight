@@ -32,6 +32,7 @@ static void output_open(GtkWidget *button, gpointer data)
     GeanyDocument *doc = document_new_file(NULL, NULL, NULL);
     if (doc)
     {
+        g_object_set_data(G_OBJECT(doc->editor->sci), "insight-command-output", GINT_TO_POINTER(1));
         sci_set_text(doc->editor->sci, payload);
         SEND(doc->editor->sci, SCI_EMPTYUNDOBUFFER, 0, 0);
         document_set_text_changed(doc, TRUE);

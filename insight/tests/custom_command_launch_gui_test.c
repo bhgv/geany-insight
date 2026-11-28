@@ -10,7 +10,7 @@
 #include <string.h>
 #define SEND(s,m,w,l) scintilla_send_message(s,m,w,l)
 static GtkWidget *window, *tool, *notebook;
-static GeanyDocument *first, *second;
+static GeanyDocument *first, *second, *generated;
 static gchar *directory, *path_a, *path_b, *counter, *mode_file, *report;
 static guint phase, ticks, hook_mode;
 
@@ -131,7 +131,9 @@ static void save_mode(gint mode)
 }
 
 /* EN: Verify one automatic stdout buffer for count, close it unsaved, and restore source focus; source text is never replaced.
- * RU: Проверяет автоматический буфер stdout запуска count, закрывает без записи и возвращает исходник; его текст не заменяется. */
+ * Keep the first generated output open to verify its exclusion from later save/bulk plans.
+ * RU: Проверяет автоматический буфер stdout запуска count, закрывает без записи и возвращает исходник; его текст не заменяется.
+ * Первый созданный вывод остаётся открытым для проверки исключения из последующих наборов записи/массовых аргументов. */
 static void output(guint count)
 {
     GeanyDocument *doc = document_get_current();
@@ -143,11 +145,16 @@ static void output(guint count)
     g_assert_cmpstr(text, ==, expected);
     g_assert_true(doc->changed);
     g_assert_false(SEND(doc->editor->sci, SCI_CANUNDO, 0, 0));
-    g_assert_cmpint(gtk_notebook_get_n_pages(GTK_NOTEBOOK(notebook)), ==, 3);
+    g_assert_cmpint(gtk_notebook_get_n_pages(GTK_NOTEBOOK(notebook)), ==, generated ? 4 : 3);
     g_free(expected);
     g_free(text);
-    document_set_text_changed(doc, FALSE);
-    g_assert_true(document_close(doc));
+    if (count == 1)
+        generated = doc;
+    else
+    {
+        document_set_text_changed(doc, FALSE);
+        g_assert_true(document_close(doc));
+    }
     focus(first);
 }
 
@@ -293,7 +300,7 @@ static gboolean step(gpointer data)
     {
         g_assert_true(document_get_current() == first);
         g_assert_cmpuint(calls(), ==, phase - 1);
-        g_assert_cmpint(gtk_notebook_get_n_pages(GTK_NOTEBOOK(notebook)), ==, 2);
+        g_assert_cmpint(gtk_notebook_get_n_pages(GTK_NOTEBOOK(notebook)), ==, 3);
         behavior(phase == 5 ? "binary" : phase == 6 ? "empty" : "slow");
         click("insight-custom-command-run");
         if (phase == 7)
@@ -329,7 +336,7 @@ static gboolean step(gpointer data)
     else if (phase == 18)
     {
         g_assert_cmpuint(calls(), ==, 9);
-        g_assert_cmpint(gtk_notebook_get_n_pages(GTK_NOTEBOOK(notebook)), ==, 2);
+        g_assert_cmpint(gtk_notebook_get_n_pages(GTK_NOTEBOOK(notebook)), ==, 3);
         gtk_menu_item_activate(GTK_MENU_ITEM(required(window, "insight-custom-commands-menu")));
         tool = top();
         g_assert_cmpint(gtk_combo_box_get_active(GTK_COMBO_BOX(required(tool, "insight-custom-save-mode"))), ==, 0);
@@ -337,15 +344,21 @@ static gboolean step(gpointer data)
         g_assert_true(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(required(tool, "insight-custom-beep"))));
         save_mode(2);
         hooked_run("document-before-save", 2);
+        g_assert_true(document_get_current() == second);
         g_assert_cmpuint(calls(), ==, 9);
         focus(first);
         edit(first, "again A\n");
         edit(second, "again B\n");
         hooked_run("document-save", 3);
+        disk(path_a, "again A\n");
+        disk(path_b, "again B\n");
         g_assert_true(first->changed);
         g_assert_cmpuint(calls(), ==, 9);
         hooked_run("document-before-save", 4);
         g_assert_cmpuint(calls(), ==, 9);
+        document_set_text_changed(generated, FALSE);
+        g_assert_true(document_close(generated));
+        generated = NULL;
         document_set_text_changed(first, FALSE);
         document_set_text_changed(second, FALSE);
         g_print("Launch policies GUI: preflight/preview no-writes, save current/all/none, frozen modified files, post-save selection, retained Undo, reentrant refusal, snapshotted automatic stdout, failure/binary/empty/Clear/Stop/close guards, reload and save-hook invalidation passed\n");
