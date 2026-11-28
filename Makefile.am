@@ -1024,3 +1024,9 @@ dist_insightdocmedia_DATA += insight/docs/media/custom-command-shortcuts.svg
 EXTRA_DIST += insight/tests/custom_command_launch_gui_test.c
 
 dist_insightdocmedia_DATA += insight/docs/media/custom-command-launch.svg
+
+EXTRA_DIST += insight/tests/verilog_structure_test.c insight/tests/verilog_structure_mask_test.c
+
+EXTRA_DIST += insight/tests/verilog_structure_gui_test.c
+
+dist_insightdocmedia_DATA += insight/docs/media/hdl-structure.svg

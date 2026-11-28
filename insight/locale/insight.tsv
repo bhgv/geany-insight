@@ -3655,3 +3655,5 @@ A saved document changed again. Run the command again.	Сохранённый д
 Command preparation cancelled	Подготовка команды отменена
 Also supports %r, %n, %b and %e. Files use disk paths; saving follows the launch policy.	Также доступны %r, %n, %b и %e. Используются пути на диске; сохранение определяется режимом запуска.
 Any completed saves remain on disk.	Уже выполненные сохранения остаются на диске.
+Select Function supports parsed brace, Python, Lua and HDL functions/tasks in files up to 2 MiB	Выделение функции поддерживает функции со скобками, Python, Lua и функции/задачи HDL в файлах до 2 МиБ
+No further function definition	Больше определений функций нет

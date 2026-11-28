@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Exercise shared function boundaries in the actual editor with Overview explicitly enabled.
+ * RU: Проверяет общие границы функций в настоящем редакторе с явно включённым обзором. */
 #include "geany.h"
 #include "document.h"
 #include "editor.h"
@@ -39,11 +41,36 @@ static gboolean step(gpointer data) {
  return G_SOURCE_CONTINUE;
 }
 static gboolean timeout(gpointer data) { (void)data;g_error("Indented/end functions GUI timeout phase %u",phase);return G_SOURCE_REMOVE; }
-int main(void) {
- if(!g_getenv("GEANY_RUN_GUI_TESTS") || !g_getenv("DISPLAY")) return 77;
- gchar *cwd=g_get_current_dir(),*name=g_strdup_printf("indented-gui-%u",g_random_int()),*directory=g_build_filename(cwd,name,NULL),*profile=g_build_filename(directory,"profile",NULL),*sd=g_build_filename(profile,"insight",NULL),*settings=g_build_filename(sd,"workbench.conf",NULL);g_assert_cmpint(g_mkdir_with_parents(sd,0700),==,0);python=g_build_filename(directory,"functions.py",NULL);lua=g_build_filename(directory,"functions.lua",NULL);
- g_assert_true(g_file_set_contents(settings,"[workbench]\nversion=1\nfollow=false\nrelation-follow=false\nproject-visible=true\noverview-selection=false\noverview-viewport=false\noverview-bookmarks=false\noverview-changes=false\noverview-function=true\noverview-all-functions=false\noverview-scale=50\n",-1,NULL));
- g_assert_true(g_file_set_contents(python,"async def outer(\n    value,\n):\n    text = \"\"\"ignored()\"\"\"\n    def inner():\n        nested()\n    return invoke(value)\n\ndef next_one():\n    outside()\n",-1,NULL));
- g_assert_true(g_file_set_contents(lua,"local function outer(value)\n local text = [[end ignored()]]\n while value do\n  if value then invoke() end\n  repeat value=value-1 until value==0\n end\n return nested(value)\nend\nfunction next_one() outside() end\n",-1,NULL));gchar *config=g_build_filename(profile,"geany.conf",NULL);g_assert_true(g_file_set_contents(config,"[geany]\nconfirm_exit=false\n",-1,NULL));
- gchar *argv[]={"indented-gui","--new-instance","--no-session","--config",profile,NULL};g_timeout_add(300,step,NULL);g_timeout_add_seconds(35,timeout,NULL);g_log_set_always_fatal(G_LOG_FATAL_MASK|G_LOG_LEVEL_CRITICAL);gint result=main_lib(5,argv);g_free(cwd);g_free(name);g_free(directory);g_free(profile);g_free(sd);g_free(settings);g_free(config);g_free(python);g_free(lua);return result;
+/* EN: Seed an isolated profile with visible Overview and run the native regression, returning application status.
+ * RU: Создаёт отдельный профиль с видимым обзором и запускает нативную проверку, возвращая код приложения. */
+int main(void)
+{
+    if (!g_getenv("GEANY_RUN_GUI_TESTS") || !g_getenv("DISPLAY")) return 77;
+    gchar *cwd = g_get_current_dir(), *name = g_strdup_printf("indented-gui-%u", g_random_int()), *directory = g_build_filename(cwd, name, NULL), *profile = g_build_filename(directory, "profile", NULL), *sd = g_build_filename(profile, "insight", NULL), *settings = g_build_filename(sd, "workbench.conf", NULL);
+    g_assert_cmpint(g_mkdir_with_parents(sd, 0700), ==, 0);
+    python = g_build_filename(directory, "functions.py", NULL);
+    lua = g_build_filename(directory, "functions.lua", NULL);
+    g_assert_true(g_file_set_contents(settings, "[workbench]\noverview-visibility-policy=1\noverview-visible=true\nversion=1\nfollow=false\nrelation-follow=false\nproject-visible=true\noverview-selection=false\noverview-viewport=false\noverview-bookmarks=false\noverview-changes=false\noverview-function=true\noverview-all-functions=false\noverview-scale=50\n", -1, NULL));
+    g_assert_true(g_file_set_contents(python, "async def outer(\n    value,\n):\n    text = \"\"\"ignored()\"\"\"\n    def inner():\n        nested()\n    return invoke(value)\n\ndef next_one():\n    outside()\n", -1, NULL));
+    g_assert_true(g_file_set_contents(lua, "local function outer(value)\n local text = [[end ignored()]]\n while value do\n  if value then invoke() end\n  repeat value=value-1 until value==0\n end\n return nested(value)\nend\nfunction next_one() outside() end\n", -1, NULL));
+    gchar *config = g_build_filename(profile, "geany.conf", NULL);
+    g_assert_true(g_file_set_contents(config, "[geany]\nconfirm_exit=false\n", -1, NULL));
+    gchar *argv[] =
+    {
+        "indented-gui", "--new-instance", "--no-session", "--config", profile, NULL
+    };
+    g_timeout_add(300, step, NULL);
+    g_timeout_add_seconds(35, timeout, NULL);
+    g_log_set_always_fatal(G_LOG_FATAL_MASK|G_LOG_LEVEL_CRITICAL);
+    gint result = main_lib(5, argv);
+    g_free(cwd);
+    g_free(name);
+    g_free(directory);
+    g_free(profile);
+    g_free(sd);
+    g_free(settings);
+    g_free(config);
+    g_free(python);
+    g_free(lua);
+    return result;
 }

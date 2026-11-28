@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Exercise shared function boundaries in the actual editor with Overview explicitly enabled.
+ * RU: Проверяет общие границы функций в настоящем редакторе с явно включённым обзором. */
 #include "geany.h"
 #include "document.h"
 #include "editor.h"
@@ -59,11 +61,42 @@ static gboolean step(gpointer data) {
  phase++; return G_SOURCE_CONTINUE;
 }
 static gboolean timeout(gpointer data) { (void)data; g_error("Overview function GUI timeout at phase %u",phase); return G_SOURCE_REMOVE; }
-int main(void) {
- if(!g_getenv("GEANY_RUN_GUI_TESTS") || !g_getenv("DISPLAY")) return 77;
- gchar *cwd=g_get_current_dir(),*name=g_strdup_printf("overview-functions-%u",g_random_int()); profile=g_build_filename(cwd,name,NULL); g_free(cwd); g_free(name); g_mkdir_with_parents(profile,0700);
- gchar *config=g_build_filename(profile,"geany.conf",NULL); g_file_set_contents(config,"[geany]\nconfirm_exit=false\n",-1,NULL); g_free(config); gchar *folder=g_build_filename(profile,"insight",NULL); g_mkdir_with_parents(folder,0700); settings=g_build_filename(folder,"workbench.conf",NULL); g_file_set_contents(settings,"[workbench]\nversion=1\noverview-selection=false\noverview-viewport=false\noverview-bookmarks=false\noverview-changes=false\noverview-scale=50\n",-1,NULL); g_free(folder);
- gchar *path=g_build_filename(profile,"functions.c",NULL); g_file_set_contents(path,"int first(void)\n{\n  const char *text = \"}\";\n  /* } */\n  return 1;\n}\n\nint prototype(void);\nint second(void)\n{\n  return 2;\n}\nint outside = 0;\n",-1,NULL);
- gchar *argv[]={"overview-functions","--new-instance","--no-session","--config",profile,path,NULL}; g_timeout_add(250,step,NULL); g_timeout_add_seconds(20,timeout,NULL); g_log_set_always_fatal(G_LOG_FATAL_MASK|G_LOG_LEVEL_CRITICAL); gint result=main_lib(6,argv);
- GKeyFile *key=g_key_file_new(); g_assert_true(g_key_file_load_from_file(key,settings,G_KEY_FILE_NONE,NULL)); g_assert_true(g_key_file_get_boolean(key,"workbench","overview-function",NULL)); g_assert_true(g_key_file_get_boolean(key,"workbench","overview-all-functions",NULL)); g_key_file_unref(key); g_free(settings); g_free(profile); g_free(path); g_print("Overview function GUI passed: caret tracking, comments/strings, prototypes, all functions, edits, incomplete function, close and persistent options\n"); return result;
+/* EN: Seed an isolated profile with visible Overview and run the native regression, returning application status.
+ * RU: Создаёт отдельный профиль с видимым обзором и запускает нативную проверку, возвращая код приложения. */
+int main(void)
+{
+    if (!g_getenv("GEANY_RUN_GUI_TESTS") || !g_getenv("DISPLAY")) return 77;
+    gchar *cwd = g_get_current_dir(), *name = g_strdup_printf("overview-functions-%u", g_random_int());
+    profile = g_build_filename(cwd, name, NULL);
+    g_free(cwd);
+    g_free(name);
+    g_mkdir_with_parents(profile, 0700);
+    gchar *config = g_build_filename(profile, "geany.conf", NULL);
+    g_file_set_contents(config, "[geany]\nconfirm_exit=false\n", -1, NULL);
+    g_free(config);
+    gchar *folder = g_build_filename(profile, "insight", NULL);
+    g_mkdir_with_parents(folder, 0700);
+    settings = g_build_filename(folder, "workbench.conf", NULL);
+    g_file_set_contents(settings, "[workbench]\noverview-visibility-policy=1\noverview-visible=true\nversion=1\noverview-selection=false\noverview-viewport=false\noverview-bookmarks=false\noverview-changes=false\noverview-scale=50\n", -1, NULL);
+    g_free(folder);
+    gchar *path = g_build_filename(profile, "functions.c", NULL);
+    g_file_set_contents(path, "int first(void)\n{\n  const char *text = \"}\";\n  /* } */\n  return 1;\n}\n\nint prototype(void);\nint second(void)\n{\n  return 2;\n}\nint outside = 0;\n", -1, NULL);
+    gchar *argv[] =
+    {
+        "overview-functions", "--new-instance", "--no-session", "--config", profile, path, NULL
+    };
+    g_timeout_add(250, step, NULL);
+    g_timeout_add_seconds(20, timeout, NULL);
+    g_log_set_always_fatal(G_LOG_FATAL_MASK|G_LOG_LEVEL_CRITICAL);
+    gint result = main_lib(6, argv);
+    GKeyFile *key = g_key_file_new();
+    g_assert_true(g_key_file_load_from_file(key, settings, G_KEY_FILE_NONE, NULL));
+    g_assert_true(g_key_file_get_boolean(key, "workbench", "overview-function", NULL));
+    g_assert_true(g_key_file_get_boolean(key, "workbench", "overview-all-functions", NULL));
+    g_key_file_unref(key);
+    g_free(settings);
+    g_free(profile);
+    g_free(path);
+    g_print("Overview function GUI passed: caret tracking, comments/strings, prototypes, all functions, edits, incomplete function, close and persistent options\n");
+    return result;
 }

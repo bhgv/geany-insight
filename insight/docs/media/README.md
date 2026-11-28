@@ -85,3 +85,5 @@ metadata stripped. It is a native test fixture running the complete application.
 - `custom-command-shortcuts.svg`: original explanatory diagram of saved menu/key dispatch, current-profile validation and draft/busy guards; not a screenshot.
 
 - `custom-command-launch.svg`: original explanatory diagram of frozen bulk inputs, preflighted saving, fresh selections and optional completion buffers; not a screenshot.
+
+- `hdl-structure.svg`: original explanatory diagram of nested HDL keyword ranges shared by structural editing, size metrics and Overview; not a screenshot.

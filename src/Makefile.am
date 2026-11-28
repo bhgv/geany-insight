@@ -747,3 +747,6 @@ libgeany_la_SOURCES += insight-custom-commands/shortcuts.inc insight-custom-comm
 libgeany_la_SOURCES += insight-custom-commands/window.inc
 
 libgeany_la_SOURCES += insight-custom-commands/run.inc insight-custom-commands/save-files.inc insight-custom-commands/launch-options.inc insight-custom-commands/completion.inc
+
+libgeany_la_SOURCES += ../insight/core/structure_legacy.inc ../insight/core/structure-verilog/tokens.inc ../insight/core/structure-verilog/ranges.inc
+libgeany_la_SOURCES += insight-workbench/symbols/hdl-edit.inc insight-workbench/symbols/symbol-edit.inc insight-workbench/panels/hdl-info.inc

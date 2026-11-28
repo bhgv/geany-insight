@@ -1068,3 +1068,11 @@ test('Insight native saved command menus and shortcuts GUI', custom_command_quic
 
 custom_command_launch_gui_test = executable('test_insight_custom_command_launch_gui', '../insight/tests/custom_command_launch_gui_test.c', dependencies: test_deps)
 test('Insight native command save and completion policies GUI', custom_command_launch_gui_test, timeout: 100, is_parallel: false)
+
+verilog_structure_test = executable('test_insight_verilog_structure', '../insight/tests/verilog_structure_test.c', '../insight/core/structure_select.c', c_args: ['-UNDEBUG'])
+test('Insight HDL structural ranges', verilog_structure_test)
+verilog_structure_mask_test = executable('test_insight_verilog_structure_mask', '../insight/tests/verilog_structure_mask_test.c', '../insight/core/structure_select.c', '../insight/desktop/source_mask.c', dependencies: glib)
+test('Insight HDL masked structural ranges', verilog_structure_mask_test)
+
+verilog_structure_gui_test = executable('test_insight_verilog_structure_gui', '../insight/tests/verilog_structure_gui_test.c', dependencies: test_deps)
+test('Insight native HDL structural editing GUI', verilog_structure_gui_test, timeout: 75, is_parallel: false)

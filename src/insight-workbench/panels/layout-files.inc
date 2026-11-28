@@ -130,65 +130,164 @@ static gchar *info_candidate_identity(const gchar *path,gulong line,const gchar 
  GVariant *value=g_variant_ref_sink(g_variant_new("(stssss)",path,(guint64)line,name,kind,scope,signature));gchar *key=g_variant_print(value,TRUE);g_variant_unref(value);return key;
 }
 static gboolean info_center(gpointer data) { SymbolInfo *info=data;info->center=0;SSM(SCINTILLA(info->code),SCI_VERTICALCENTRECARET,0,0);return G_SOURCE_REMOVE; }
-static void info_choice(GtkComboBox *combo,gpointer data) {
- SymbolInfo *info=data;if(info->filling) return;GtkTreeIter iter;
- g_clear_pointer(&info->path,g_free);g_clear_pointer(&info->digest,g_free);g_clear_pointer(&info->name,g_free);info->line=0;
- g_clear_pointer(&info->base_name,g_free);g_clear_pointer(&info->base_path,g_free);info->base_line=0;gtk_widget_set_sensitive(info->prototype,FALSE);gtk_widget_set_sensitive(info->implementation,FALSE);gtk_widget_set_sensitive(info->base,FALSE);
- gtk_widget_set_sensitive(info->jump,FALSE);gtk_widget_set_sensitive(info->references,FALSE);gtk_widget_set_sensitive(info->leave,FALSE);
- if(!gtk_combo_box_get_active_iter(combo,&iter)) { info_navigation_update(info);return; }
- gchar *kind,*scope,*signature,*type,*inheritance;
- gtk_tree_model_get(GTK_TREE_MODEL(info->model),&iter,INFO_NAME,&info->name,INFO_PATH,&info->path,INFO_LINE,&info->line,INFO_KIND,&kind,INFO_SCOPE,&scope,INFO_SIGNATURE,&signature,INFO_TYPE,&type,INFO_INHERITANCE,&inheritance,-1);
- gchar *details=g_strdup_printf("%s%s\nKind: %s    Type: %s\nScope: %s\nLocation: %s:%lu\nInheritance: %s",info->name,signature,kind,type,scope,g_str_has_prefix(info->path,"@buffer:") ? "untitled" : info->path,info->line,inheritance);
- GString *description=g_string_new(details);g_free(details);
- g_free(info->preferred);info->preferred=g_strdup(info->path);info->preferred_line=info->line;g_free(info->preferred_candidate);info->preferred_candidate=info_candidate_identity(info->path,info->line,info->name,kind,scope,signature);
- GeanyFiletype *filetype=NULL;gchar *text=info_source(info->path,&filetype);ScintillaObject *code=SCINTILLA(info->code);
- guint callable_type=insight_symbol_kind_type(info->path,kind,filetype);gboolean function=(callable_type&(tm_tag_function_t|tm_tag_method_t|tm_tag_prototype_t))!=0;gtk_widget_set_sensitive(info->prototype,function);gtk_widget_set_sensitive(info->implementation,function);
- if(info->index && *type) {
-  ScopeLanguage language={info->path,filetype};InsightSymbol declaration={info->name,info->path,scope,kind,info->line,signature,type,inheritance};
-  gboolean callable=!strcmp(kind,"f") || !strcmp(kind,"p") || (!strcmp(kind,"m") && *signature);
-  InsightTypeResult resolved=callable && member_calls_language(filetype) ? insight_type_resolve_return(info->index,&declaration,scope_language_eligible,&language) : insight_type_resolve(info->index,type,scope,info->path,scope_language_eligible,&language);
-  if(resolved.status==INSIGHT_TYPE_FOUND) { gchar *line=insight_i18n_printf("\nNominal type: %s (alias hops: %u)",resolved.owner,resolved.aliases);g_string_append(description,line);g_free(line); }
-  if(resolved.status==INSIGHT_TYPE_FOUND && resolved.symbol && info->sources && g_hash_table_contains(info->sources,resolved.symbol->path)) { info->base_name=g_strdup(resolved.owner);info->base_path=g_strdup(resolved.symbol->path);info->base_line=resolved.symbol->line;gtk_widget_set_sensitive(info->base,TRUE); }
-  insight_type_result_clear(&resolved);
- }
- highlighting_set_styles(code,filetype ? filetype : filetypes[GEANY_FILETYPES_NONE]);sci_set_readonly(code,FALSE);sci_set_text(code,text ? text : "");sci_set_line_numbers(code,TRUE);SSM(code,SCI_EMPTYUNDOBUFFER,0,0);sci_set_readonly(code,TRUE);
- if(text && info->line && info->line<=(gulong)sci_get_line_count(code)) {
-  InsightCodeDialect dialect;
-  if((!strcmp(kind,"f") || (!strcmp(kind,"m") && *signature)) && source_dialect(filetype,&dialect)) {
-   gsize length=strlen(text),start=(gsize)sci_get_position_from_line(code,info->line-1),body=0,end=0;
-   gchar *mask=insight_source_code_mask(text,length,dialect,NULL);
-   if(mask && insight_function_range(text,mask,length,start,function_style(dialect),&body,&end)==1 && end>start) {
-    /* An inline line may contain several symbols: never measure the first
-     * function's body for a different name on that same parser line. */
-    gboolean named=FALSE;gsize size=strlen(info->name);
-    for(gsize at=start;size && at+size<=body;at++) {
-     if(mask[at]=='(' || mask[at]=='[') { size_t first=0,last=0;if(insight_select_match(mask,length,at,&first,&last)!=1 || last>body) break;at=last-1;continue; }
-     if(!memcmp(mask+at,info->name,size) && (at==start || !(g_ascii_isalnum(mask[at-1]) || mask[at-1]=='_' || (guchar)mask[at-1]>=128)) && (at+size==length || !(g_ascii_isalnum(mask[at+size]) || mask[at+size]=='_' || (guchar)mask[at+size]>=128))) {
-      gsize after=at+size;while(after<body && g_ascii_isspace(mask[after])) after++;
-      if(after<body && mask[after]=='(') { named=TRUE;break; }
-     }
+#include "hdl-info.inc"
+
+/* EN: Render the selected symbol from combo into view data, including fresh source/size metrics and navigation state.
+ * RU: Показывает выбранный символ combo в окне data, включая свежий исходник/размеры и состояние навигации. */
+static void info_choice(GtkComboBox *combo, gpointer data)
+{
+    SymbolInfo *info = data;
+    if (info->filling) return;
+    GtkTreeIter iter;
+    g_clear_pointer(&info->path, g_free);
+    g_clear_pointer(&info->digest, g_free);
+    g_clear_pointer(&info->name, g_free);
+    info->line = 0;
+    g_clear_pointer(&info->base_name, g_free);
+    g_clear_pointer(&info->base_path, g_free);
+    info->base_line = 0;
+    gtk_widget_set_sensitive(info->prototype, FALSE);
+    gtk_widget_set_sensitive(info->implementation, FALSE);
+    gtk_widget_set_sensitive(info->base, FALSE);
+    gtk_widget_set_sensitive(info->jump, FALSE);
+    gtk_widget_set_sensitive(info->references, FALSE);
+    gtk_widget_set_sensitive(info->leave, FALSE);
+    if (!gtk_combo_box_get_active_iter(combo, &iter))
+    {
+        info_navigation_update(info);
+        return;
     }
-    if(named) { gulong last=(gulong)sci_get_line_from_position(code,(gint)end-1)+1;gchar *metrics=insight_i18n_printf("\nFunction size (lines): %lu (range %lu-%lu; lexical body)",last-info->line+1,info->line,last);g_string_append(description,metrics);g_free(metrics); }
-   }
-   g_free(mask);
-  }
-  guint tag_type=insight_symbol_kind_type(info->path,kind,filetype);
-  const gchar *nominal=tag_type&tm_tag_class_t ? "class" : tag_type&tm_tag_struct_t ? "struct" : tag_type&tm_tag_union_t ? "union" : tag_type&tm_tag_enum_t ? "enum" : tag_type&tm_tag_namespace_t ? "namespace" : tag_type&tm_tag_interface_t ? "interface" : NULL;
-  if(nominal && source_dialect(filetype,&dialect) && (dialect==INSIGHT_CODE_C || dialect==INSIGHT_CODE_PYTHON)) {
-   gsize length=strlen(text),start=(gsize)sci_get_position_from_line(code,info->line-1),body=0,end=0;gchar *mask=insight_source_code_mask(text,length,dialect,NULL);
-   if(mask && insight_nominal_range(text,mask,length,start,info->name,nominal,function_style(dialect),&body,&end)==1 && end>start) {
-    gulong last=(gulong)sci_get_line_from_position(code,(gint)end-1)+1;gchar *metrics=insight_i18n_printf("\nDefinition size (lines): %lu (range %lu-%lu; lexical body)",last-info->line+1,info->line,last);g_string_append(description,metrics);g_free(metrics);
-   }
-   g_free(mask);
-  }
-  info->digest=source_digest(text);SSM(code,SCI_GOTOLINE,info->line-1,0);gtk_widget_set_sensitive(info->jump,TRUE);gtk_widget_set_sensitive(info->leave,info_document(info->path)==NULL && !g_str_has_prefix(info->path,"@buffer:"));
-  gchar *status=g_strdup_printf("%d candidates • tag-based information • source snapshot",gtk_tree_model_iter_n_children(GTK_TREE_MODEL(info->model),NULL));gtk_label_set_text(GTK_LABEL(info->status),status);g_free(status);
-  if(info->center) g_source_remove(info->center);
-  info->center=g_idle_add(info_center,info);
- } else gtk_label_set_text(GTK_LABEL(info->status),"Source unavailable, larger than 2 MiB, or tag line out of range");
- gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(info->details)),description->str,-1);g_string_free(description,TRUE);
- g_free(kind);g_free(scope);g_free(signature);g_free(type);g_free(inheritance);
- gtk_widget_set_sensitive(info->references,TRUE);g_free(text);info_visit_selection(info);info_navigation_update(info);
+    gchar *kind, *scope, *signature, *type, *inheritance;
+    gtk_tree_model_get(GTK_TREE_MODEL(info->model), &iter, INFO_NAME, &info->name, INFO_PATH, &info->path, INFO_LINE, &info->line, INFO_KIND, &kind, INFO_SCOPE, &scope, INFO_SIGNATURE, &signature, INFO_TYPE, &type, INFO_INHERITANCE, &inheritance, -1);
+    gchar *details = g_strdup_printf("%s%s\nKind: %s    Type: %s\nScope: %s\nLocation: %s:%lu\nInheritance: %s", info->name, signature, kind, type, scope, g_str_has_prefix(info->path, "@buffer:") ? "untitled" : info->path, info->line, inheritance);
+    GString *description = g_string_new(details);
+    g_free(details);
+    g_free(info->preferred);
+    info->preferred = g_strdup(info->path);
+    info->preferred_line = info->line;
+    g_free(info->preferred_candidate);
+    info->preferred_candidate = info_candidate_identity(info->path, info->line, info->name, kind, scope, signature);
+    GeanyFiletype *filetype = NULL;
+    gchar *text = info_source(info->path, &filetype);
+    ScintillaObject *code = SCINTILLA(info->code);
+    guint callable_type = insight_symbol_kind_type(info->path, kind, filetype);
+    gboolean function = (callable_type&(tm_tag_function_t|tm_tag_method_t|tm_tag_prototype_t))!=0;
+    gtk_widget_set_sensitive(info->prototype, function);
+    gtk_widget_set_sensitive(info->implementation, function);
+    if (info->index && *type)
+    {
+        ScopeLanguage language =
+        {
+            info->path, filetype
+        };
+        InsightSymbol declaration =
+        {
+            info->name, info->path, scope, kind, info->line, signature, type, inheritance
+        };
+        gboolean callable = !strcmp(kind, "f") || !strcmp(kind, "p") || (!strcmp(kind, "m") && *signature);
+        InsightTypeResult resolved = callable && member_calls_language(filetype) ? insight_type_resolve_return(info->index, &declaration, scope_language_eligible, &language) : insight_type_resolve(info->index, type, scope, info->path, scope_language_eligible, &language);
+        if (resolved.status==INSIGHT_TYPE_FOUND)
+        {
+            gchar *line = insight_i18n_printf("\nNominal type: %s (alias hops: %u)", resolved.owner, resolved.aliases);
+            g_string_append(description, line);
+            g_free(line);
+        }
+        if (resolved.status==INSIGHT_TYPE_FOUND && resolved.symbol && info->sources && g_hash_table_contains(info->sources, resolved.symbol->path))
+        {
+            info->base_name = g_strdup(resolved.owner);
+            info->base_path = g_strdup(resolved.symbol->path);
+            info->base_line = resolved.symbol->line;
+            gtk_widget_set_sensitive(info->base, TRUE);
+        }
+        insight_type_result_clear(&resolved);
+    }
+    highlighting_set_styles(code, filetype ? filetype : filetypes[GEANY_FILETYPES_NONE]);
+    sci_set_readonly(code, FALSE);
+    sci_set_text(code, text ? text : "");
+    sci_set_line_numbers(code, TRUE);
+    SSM(code, SCI_EMPTYUNDOBUFFER, 0, 0);
+    sci_set_readonly(code, TRUE);
+    if (text && info->line && info->line<=(gulong)sci_get_line_count(code))
+    {
+        info_hdl_metrics(info, filetype, text, kind, description);
+        InsightCodeDialect dialect;
+        if ((!strcmp(kind, "f") || (!strcmp(kind, "m") && *signature)) && source_dialect(filetype, &dialect))
+        {
+            gsize length = strlen(text), start = (gsize)sci_get_position_from_line(code, info->line-1), body = 0, end = 0;
+            gchar *mask = insight_source_code_mask(text, length, dialect, NULL);
+            if (mask && insight_function_range(text, mask, length, start, function_style(dialect), &body, &end)==1 && end>start)
+            {
+                /* An inline line may contain several symbols: never measure the first
+     * function's body for a different name on that same parser line. */
+    gboolean named = FALSE;
+                gsize size = strlen(info->name);
+                for (gsize at = start; size && at+size<=body; at++)
+                {
+                    if (mask[at]=='(' || mask[at]=='[')
+                    {
+                        size_t first = 0, last = 0;
+                        if (insight_select_match(mask, length, at, &first, &last)!=1 || last>body) break;
+                        at = last-1;
+                        continue;
+                    }
+                    if (!memcmp(mask+at, info->name, size) && (at==start || !(g_ascii_isalnum(mask[at-1]) || mask[at-1]=='_' || (guchar)mask[at-1]>=128)) && (at+size==length || !(g_ascii_isalnum(mask[at+size]) || mask[at+size]=='_' || (guchar)mask[at+size]>=128)))
+                    {
+                        gsize after = at+size;
+                        while (after<body && g_ascii_isspace(mask[after])) after++;
+                        if (after<body && mask[after]=='(')
+                        {
+                            named = TRUE;
+                            break;
+                        }
+                    }
+                }
+                if (named)
+                {
+                    gulong last = (gulong)sci_get_line_from_position(code, (gint)end-1)+1;
+                    gchar *metrics = insight_i18n_printf("\nFunction size (lines): %lu (range %lu-%lu; lexical body)", last-info->line+1, info->line, last);
+                    g_string_append(description, metrics);
+                    g_free(metrics);
+                }
+            }
+            g_free(mask);
+        }
+        guint tag_type = insight_symbol_kind_type(info->path, kind, filetype);
+        const gchar *nominal = tag_type&tm_tag_class_t ? "class" : tag_type&tm_tag_struct_t ? "struct" : tag_type&tm_tag_union_t ? "union" : tag_type&tm_tag_enum_t ? "enum" : tag_type&tm_tag_namespace_t ? "namespace" : tag_type&tm_tag_interface_t ? "interface" : NULL;
+        if (nominal && source_dialect(filetype, &dialect) && (dialect==INSIGHT_CODE_C || dialect==INSIGHT_CODE_PYTHON))
+        {
+            gsize length = strlen(text), start = (gsize)sci_get_position_from_line(code, info->line-1), body = 0, end = 0;
+            gchar *mask = insight_source_code_mask(text, length, dialect, NULL);
+            if (mask && insight_nominal_range(text, mask, length, start, info->name, nominal, function_style(dialect), &body, &end)==1 && end>start)
+            {
+                gulong last = (gulong)sci_get_line_from_position(code, (gint)end-1)+1;
+                gchar *metrics = insight_i18n_printf("\nDefinition size (lines): %lu (range %lu-%lu; lexical body)", last-info->line+1, info->line, last);
+                g_string_append(description, metrics);
+                g_free(metrics);
+            }
+            g_free(mask);
+        }
+        info->digest = source_digest(text);
+        SSM(code, SCI_GOTOLINE, info->line-1, 0);
+        gtk_widget_set_sensitive(info->jump, TRUE);
+        gtk_widget_set_sensitive(info->leave, info_document(info->path)==NULL && !g_str_has_prefix(info->path, "@buffer:"));
+        gchar *status = g_strdup_printf("%d candidates • tag-based information • source snapshot", gtk_tree_model_iter_n_children(GTK_TREE_MODEL(info->model), NULL));
+        gtk_label_set_text(GTK_LABEL(info->status), status);
+        g_free(status);
+        if (info->center) g_source_remove(info->center);
+        info->center = g_idle_add(info_center, info);
+    }
+    else gtk_label_set_text(GTK_LABEL(info->status), "Source unavailable, larger than 2 MiB, or tag line out of range");
+    gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(info->details)), description->str, -1);
+    g_string_free(description, TRUE);
+    g_free(kind);
+    g_free(scope);
+    g_free(signature);
+    g_free(type);
+    g_free(inheritance);
+    gtk_widget_set_sensitive(info->references, TRUE);
+    g_free(text);
+    info_visit_selection(info);
+    info_navigation_update(info);
 }
 static gboolean info_kind_matches(const InsightSymbol *symbol,gint category,GeanyFiletype *fallback) {
  if(!category) return TRUE;guint type=insight_symbol_kind_type(symbol->path,symbol->kind,fallback);

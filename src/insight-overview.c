@@ -1,6 +1,8 @@
 #define INSIGHT_LOCALIZE_FORMATS
 #include "insight-i18n.h"
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Render source miniatures and asynchronous lexical function ranges, including HDL keyword bodies.
+ * RU: Отображает миниатюры исходников и асинхронные лексические диапазоны функций, включая тела HDL. */
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -20,7 +22,7 @@
 #include "../insight/core/structure_select.h"
 #include <gio/gio.h>
 #include <string.h>
-typedef struct { gsize begin,end; gint first,last; gchar *name; } FunctionRange;
+typedef struct { gsize begin,end; gint first,last; gchar *name, *plain; } FunctionRange;
 typedef struct {
  guint id,timer; GtkWidget *pane,*host,*shade; ScintillaObject *map;
  gboolean dirty,style_dirty,dragging,positioned; GeanyFiletype *filetype; gint last_top,last_line,last_scale,drag_offset; gdouble drag_y;
@@ -38,7 +40,15 @@ static GeanyDocument *owner(Overview *o) { return document_find_by_id(o->id); }
 static gint first_document_line(ScintillaObject *sci) { return (gint)SSM(sci,SCI_DOCLINEFROMVISIBLE,SSM(sci,SCI_GETFIRSTVISIBLELINE,0,0),0); }
 static gint last_document_line(ScintillaObject *sci) { gint first=(gint)SSM(sci,SCI_GETFIRSTVISIBLELINE,0,0),last=(gint)SSM(sci,SCI_VISIBLEFROMDOCLINE,MAX(0,sci_get_line_count(sci)-1),0); return (gint)SSM(sci,SCI_DOCLINEFROMVISIBLE,MIN(last,first+MAX(1,SSM(sci,SCI_LINESONSCREEN,0,0))-1),0); }
 static void queue_sync(Overview *);
-static void function_range_free(gpointer data) { FunctionRange *range=data; g_free(range->name); g_free(range); }
+/* EN: Release owned range data and both qualified/plain symbol names.
+ * RU: Освобождает собственный диапазон data и оба имени символа: полное и простое. */
+static void function_range_free(gpointer data)
+{
+    FunctionRange *range = data;
+    g_free(range->name);
+    g_free(range->plain);
+    g_free(range);
+}
 static void functions_invalidate(Overview *o) {
  o->functions_generation++; if(o->functions_cancel) g_cancellable_cancel(o->functions_cancel); g_clear_object(&o->functions_cancel); g_clear_pointer(&o->functions,g_ptr_array_unref);
 }
@@ -48,14 +58,33 @@ void insight_overview_tags_changed(GeanyDocument *doc) {
 }
 typedef struct { GWeakRef pane; guint id; guint64 generation; gchar *text; InsightCodeDialect dialect; GPtrArray *ranges; } FunctionJob;
 static void function_job_free(gpointer data) { FunctionJob *j=data; g_weak_ref_clear(&j->pane); g_free(j->text); g_ptr_array_unref(j->ranges); g_free(j); }
-static void functions_run(GTask *task,gpointer source,gpointer data,GCancellable *cancel) {
- (void)source; FunctionJob *j=data; gsize length=strlen(j->text); gchar *mask=insight_source_code_mask(j->text,length,j->dialect,NULL);
- if(mask) for(guint i=0;i<j->ranges->len && !g_cancellable_is_cancelled(cancel);i++) {
-  FunctionRange *r=g_ptr_array_index(j->ranges,i); size_t finish=0,body=0;
-  InsightFunctionStyle style=j->dialect==INSIGHT_CODE_PYTHON ? INSIGHT_FUNCTION_PYTHON : (j->dialect==INSIGHT_CODE_LUA ? INSIGHT_FUNCTION_LUA : INSIGHT_FUNCTION_BRACES);
-  if(insight_function_range(j->text,mask,length,r->begin,style,&body,&finish)==1) { r->end=finish; r->last=r->first; for(gsize n=r->begin;n+1<finish;n++) if(j->text[n]=='\n') r->last++; }
- }
- g_free(mask); g_task_return_boolean(task,!g_cancellable_is_cancelled(cancel));
+/* EN: Compute function ranges for task data from its immutable mask; source is unused, cancel stops between definitions.
+ * RU: Вычисляет диапазоны функций для data задачи task по неизменяемой маске; source не используется, cancel останавливает между определениями. */
+static void functions_run(GTask *task, gpointer source, gpointer data, GCancellable *cancel)
+{
+    (void)source;
+    FunctionJob *job = data;
+    gsize length = strlen(job->text);
+    gchar *mask = insight_source_code_mask(job->text, length, job->dialect, NULL);
+    InsightFunctionStyle style = job->dialect == INSIGHT_CODE_PYTHON ? INSIGHT_FUNCTION_PYTHON :
+        job->dialect == INSIGHT_CODE_LUA ? INSIGHT_FUNCTION_LUA : INSIGHT_FUNCTION_BRACES;
+    for (guint i = 0; mask && i < job->ranges->len && !g_cancellable_is_cancelled(cancel); i++)
+    {
+        FunctionRange *range = g_ptr_array_index(job->ranges, i);
+        size_t finish = 0, body = 0;
+        int found = job->dialect == INSIGHT_CODE_VERILOG ?
+            insight_verilog_definition(mask, length, range->begin, range->plain, NULL, &body, &finish) :
+            insight_function_range(job->text, mask, length, range->begin, style, &body, &finish);
+        if (found != 1)
+            continue;
+        range->end = finish;
+        range->last = range->first;
+        for (gsize at = range->begin; at + 1 < finish; at++)
+            if (job->text[at] == '\n')
+                range->last++;
+    }
+    g_free(mask);
+    g_task_return_boolean(task, !g_cancellable_is_cancelled(cancel));
 }
 static void functions_done(GObject *source,GAsyncResult *result,gpointer data) {
  (void)source; (void)data; GTask *task=G_TASK(result); FunctionJob *j=g_task_get_task_data(task); gboolean ok=g_task_propagate_boolean(task,NULL);
@@ -65,25 +94,63 @@ static void functions_done(GObject *source,GAsyncResult *result,gpointer data) {
  }
  g_object_unref(pane);
 }
-static void functions_start(Overview *o,GeanyDocument *doc) {
- if(!o->functions_dirty || o->functions_cancel) return;
- o->functions_dirty=FALSE;
- if(!show_function && !show_all_functions && !show_tips) { o->functions_dirty=TRUE; return; }
- const char *name=doc->file_type ? doc->file_type->name : ""; InsightCodeDialect dialect;
- if(!strcmp(name,"Python")) dialect=INSIGHT_CODE_PYTHON;
- else if(!strcmp(name,"Lua")) dialect=INSIGHT_CODE_LUA;
- else if(!strcmp(name,"JavaScript") || !strcmp(name,"TypeScript")) dialect=INSIGHT_CODE_JS;
- else if(!strcmp(name,"C") || !strcmp(name,"C++") || !strcmp(name,"C#") || !strcmp(name,"Java")) dialect=INSIGHT_CODE_C;
- else return;
- if(!doc->tm_file || !doc->tm_file->tags_array) return;
- ScintillaObject *sci=doc->editor->sci; gint length=sci_get_length(sci); if(length<0 || length>2*1024*1024) return;
- FunctionJob *j=g_new0(FunctionJob,1); g_weak_ref_init(&j->pane,o->pane); j->id=o->id; j->generation=o->functions_generation; j->dialect=dialect; j->ranges=g_ptr_array_new_with_free_func(function_range_free); j->text=sci_get_contents(sci,length+1);
- gint lines=sci_get_line_count(sci);
- for(guint i=0;i<doc->tm_file->tags_array->len;i++) {
-  TMTag *tag=g_ptr_array_index(doc->tm_file->tags_array,i); if(!tag->line || tag->line>(gulong)lines || !(tag->type&(tm_tag_function_t|tm_tag_method_t))) continue;
-  FunctionRange *r=g_new0(FunctionRange,1); r->first=(gint)tag->line-1; r->begin=(gsize)sci_get_position_from_line(sci,r->first); r->name=tag->scope && *tag->scope ? g_strconcat(tag->scope,"::",tag->name,NULL) : g_strdup(tag->name); g_ptr_array_add(j->ranges,r);
- }
- o->functions_cancel=g_cancellable_new(); GTask *task=g_task_new(NULL,o->functions_cancel,functions_done,NULL); g_task_set_task_data(task,j,function_job_free); g_task_run_in_thread(task,functions_run); g_object_unref(task);
+/* EN: Start an immutable, generation-checked range job for doc's parsed functions in overview o; unsupported/large files are omitted.
+ * RU: Запускает неизменяемую задачу диапазонов функций doc с проверкой поколения для обзора o; неподдерживаемые/большие файлы пропускаются. */
+static void functions_start(Overview *o, GeanyDocument *doc)
+{
+    if (!o->functions_dirty || o->functions_cancel)
+        return;
+    o->functions_dirty = FALSE;
+    if (!show_function && !show_all_functions && !show_tips)
+    {
+        o->functions_dirty = TRUE;
+        return;
+    }
+    const char *name = doc->file_type ? doc->file_type->name : "";
+    InsightCodeDialect dialect;
+    if (!strcmp(name, "Verilog") || !strcmp(name, "SystemVerilog"))
+        dialect = INSIGHT_CODE_VERILOG;
+    else if (!strcmp(name, "Python"))
+        dialect = INSIGHT_CODE_PYTHON;
+    else if (!strcmp(name, "Lua"))
+        dialect = INSIGHT_CODE_LUA;
+    else if (!strcmp(name, "JavaScript") || !strcmp(name, "TypeScript"))
+        dialect = INSIGHT_CODE_JS;
+    else if (!strcmp(name, "C") || !strcmp(name, "C++") || !strcmp(name, "C#") || !strcmp(name, "Java"))
+        dialect = INSIGHT_CODE_C;
+    else
+        return;
+    if (!doc->tm_file || !doc->tm_file->tags_array)
+        return;
+    ScintillaObject *sci = doc->editor->sci;
+    gint length = sci_get_length(sci);
+    if (length < 0 || length > 2 * 1024 * 1024)
+        return;
+    FunctionJob *job = g_new0(FunctionJob, 1);
+    g_weak_ref_init(&job->pane, o->pane);
+    job->id = o->id;
+    job->generation = o->functions_generation;
+    job->dialect = dialect;
+    job->ranges = g_ptr_array_new_with_free_func(function_range_free);
+    job->text = sci_get_contents(sci, length + 1);
+    gint lines = sci_get_line_count(sci);
+    for (guint i = 0; i < doc->tm_file->tags_array->len; i++)
+    {
+        TMTag *tag = g_ptr_array_index(doc->tm_file->tags_array, i);
+        if (!tag || !tag->line || tag->line > (gulong)lines || !(tag->type & (tm_tag_function_t | tm_tag_method_t)))
+            continue;
+        FunctionRange *range = g_new0(FunctionRange, 1);
+        range->first = (gint)tag->line - 1;
+        range->begin = sci_get_position_from_line(sci, range->first);
+        range->plain = g_strdup(tag->name);
+        range->name = tag->scope && *tag->scope ? g_strconcat(tag->scope, "::", tag->name, NULL) : g_strdup(tag->name);
+        g_ptr_array_add(job->ranges, range);
+    }
+    o->functions_cancel = g_cancellable_new();
+    GTask *task = g_task_new(NULL, o->functions_cancel, functions_done, NULL);
+    g_task_set_task_data(task, job, function_job_free);
+    g_task_run_in_thread(task, functions_run);
+    g_object_unref(task);
 }
 static FunctionRange *function_at(Overview *o,gsize begin,gsize end) {
  FunctionRange *best=NULL; if(!o->functions) return NULL;

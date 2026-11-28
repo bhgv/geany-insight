@@ -37,3 +37,5 @@ does not yet cover all regular-expression literals.
 
 
 [Function targets and Symbol Info categories](function-targets.md): filtering before the row limit, counts and nominal-type links.
+
+Complete Verilog/SystemVerilog functions, tasks and supported containers also receive parser-name-checked lexical line counts. Prototypes and ambiguous ranges are omitted. See [HDL structural ranges](structural-selection.md).

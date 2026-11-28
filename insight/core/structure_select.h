@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Lexical structural selection and bounded definition ranges shared by editing, navigation and previews.
+ * RU: Общие лексические выделения и ограниченные диапазоны определений для редактирования, навигации и просмотра. */
 #ifndef INSIGHT_STRUCTURE_SELECT_H
 #define INSIGHT_STRUCTURE_SELECT_H
 #include <stddef.h>
@@ -13,8 +15,15 @@ int insight_select_match(const char *,size_t,size_t,size_t *,size_t *);
 int insight_function_extent(const char *,size_t,size_t,size_t *);
 /* Function range from a parser definition line. Text and lexical mask must
  * retain identical byte offsets. Python uses indentation (tabs: 8 columns);
- * Lua balances block keywords. Unfinished bodies return 0. */
-typedef enum { INSIGHT_FUNCTION_BRACES,INSIGHT_FUNCTION_PYTHON,INSIGHT_FUNCTION_LUA } InsightFunctionStyle;
+ * Lua and Verilog balance block keywords. Unfinished bodies return 0. */
+typedef enum {
+    INSIGHT_FUNCTION_BRACES,
+    INSIGHT_FUNCTION_PYTHON,
+    INSIGHT_FUNCTION_LUA,
+    INSIGHT_FUNCTION_VERILOG
+} InsightFunctionStyle;
+/* HDL definitions: name/kind optionally restrict the declaration; neither means functions/tasks only. */
+int insight_verilog_definition(const char *,size_t,size_t,const char *,const char *,size_t *,size_t *);
 int insight_function_range(const char *,const char *,size_t,size_t,InsightFunctionStyle,size_t *,size_t *);
 int insight_suite_range(const char *,const char *,size_t,size_t,InsightFunctionStyle,size_t *,size_t *);
 int insight_select_suite(const char *,const char *,size_t,size_t,size_t,InsightFunctionStyle,size_t *,size_t *);

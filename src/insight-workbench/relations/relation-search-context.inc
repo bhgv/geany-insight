@@ -53,11 +53,27 @@ static gboolean source_dialect(GeanyFiletype *ft, InsightCodeDialect *out)
     return TRUE;
 }
 
-/* EN: Return the function syntax style for dialect.
- * RU: Возвращает стиль синтаксиса функций для dialect. */
+/* EN: Resolve structural ft into out, adding HDL without changing relation-search language eligibility.
+ * RU: Определяет структурный диалект ft в out, добавляя HDL без изменения допустимых языков поиска связей. */
+static gboolean structural_dialect(GeanyFiletype *ft, InsightCodeDialect *out)
+{
+    if (ft && (!g_strcmp0(ft->name, "Verilog") || !g_strcmp0(ft->name, "SystemVerilog")))
+    {
+        *out = INSIGHT_CODE_VERILOG;
+        return TRUE;
+    }
+    return source_dialect(ft, out);
+}
+
+/* EN: Return the shared lexical function syntax style for dialect.
+ * RU: Возвращает общий стиль лексических границ функций для dialect. */
 static InsightFunctionStyle function_style(InsightCodeDialect dialect)
 {
-    return dialect == INSIGHT_CODE_PYTHON ? INSIGHT_FUNCTION_PYTHON : (dialect == INSIGHT_CODE_LUA ? INSIGHT_FUNCTION_LUA : INSIGHT_FUNCTION_BRACES);
+    if (dialect == INSIGHT_CODE_VERILOG)
+        return INSIGHT_FUNCTION_VERILOG;
+    if (dialect == INSIGHT_CODE_PYTHON)
+        return INSIGHT_FUNCTION_PYTHON;
+    return dialect == INSIGHT_CODE_LUA ? INSIGHT_FUNCTION_LUA : INSIGHT_FUNCTION_BRACES;
 }
 
 /* EN: Extract the line around offset at in text.

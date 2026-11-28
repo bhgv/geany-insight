@@ -1,6 +1,6 @@
 # Structural selection and symbol editing
 
-Edit → Structural selection offers enclosing-block expansion (Ctrl+Alt+B), matching brackets (Ctrl+Alt+M), line selection (Ctrl+Alt+L) and Select Function (Ctrl+Alt+F). Function Up/Down use Ctrl+Alt+PageUp/PageDown. Lexical masks exclude comments and strings; brace, Python indentation and Lua end blocks are supported. This is lexical structure, not semantic analysis.
+Edit → Structural selection offers enclosing-block expansion (Ctrl+Alt+B), matching brackets (Ctrl+Alt+M), line selection (Ctrl+Alt+L) and Select Function (Ctrl+Alt+F). Function Up/Down use Ctrl+Alt+PageUp/PageDown. Lexical masks exclude comments and strings; brace, Python indentation, Lua end blocks and HDL keyword blocks are supported. This is lexical structure, not semantic analysis.
 
 ## Copy Symbol / Cut Symbol / Duplicate Symbol / Paste Symbol
 
@@ -68,3 +68,19 @@ Reference: [Source Insight Select Match](https://www.sourceinsight.com/doc/v4/us
 **Shrink structural selection** restores the previous exact anchor and caret, including reversed selections. For example, select a string, expand to its argument parentheses, expand to the enclosing block, then shrink through the same ranges back to the original caret. Line and Function selections participate in the same history. A repeated command that leaves the range unchanged adds no duplicate entry. This reversible selection history is an editor extension; it is not a claim of a corresponding Source Insight command.
 
 Each editor owns up to 128 prior ranges. Switching documents preserves each independent stack; closing a document discards it. Text modifications, including Undo/Redo, clear the stack even if the original bytes are restored. Mouse clicks, observed manual selection moves and source file-type changes invalidate it as well. A complex/multiple/virtual-space selection is refused; no source mutation, clipboard operation or text Undo entry is introduced. The stack is transient and is not saved in project settings. Restoring an empty/invalidated stack leaves the current selection untouched.
+
+## Verilog and SystemVerilog structural editing
+
+![Shared HDL ranges for commands and Overview](../media/hdl-structure.svg)
+
+**Select enclosing block / expand** (`Ctrl+Alt+B`) recognizes `begin/end`, `case/casex/casez/randcase/endcase`, `fork/join/join_any/join_none`, `generate/endgenerate`, full functions/tasks, modules, interfaces, packages, classes, programs and supported declaration containers. Repeat expands to the next parent; ordinary bracket pairs participate too. Selection starts at the keyword and includes an optional closing label such as `end : name`. **Shrink structural selection** restores the previous range.
+
+**Select Function** (`Ctrl+Alt+F`) selects a complete function/task from its native parser line through `endfunction`/`endtask`, including an optional closing label. Ordinary and ANSI headers, `automatic`/`static`, methods and bodies without `begin` are supported. **Function Up/Down** (`Ctrl+Alt+PageUp/PageDown`) omit HDL prototypes and incomplete bodies.
+
+**Copy/Cut/Duplicate/Paste Symbol** use the same range checked against fresh parser names/lines. HDL also supports complete modules, programs, interfaces, packages and classes. The smallest eligible definition containing the caret/selection wins; File Symbols can specify its row directly. Copies include declaration indentation, closing label, trailing comment and final line ending. Other code on the closing line refuses editing. Copy allows read-only; mutation requires a writable buffer. Existing one Undo/Redo and stale-preview guards apply. Source files are not written to disk.
+
+**Symbol Info** reports confirmed HDL function/task and container line counts. **Overview** marks the current and optionally all complete functions/tasks; prototypes and incomplete bodies are omitted. Computation stays asynchronous, and stale results after edits or closure are discarded.
+
+Comments/strings are masked; HDL numeric literals and escaped identifiers are not mistaken for quote delimiters or block keywords. Closing labels must match. `extern`, `pure virtual`, DPI import/export and `typedef class` do not create bodies; `disable fork` and `wait fork` do not create blocks. Definitions crossing macro/directive lines are conservatively refused: preprocessing and `ifdef` branch choice are not performed. Complete local definitions inside a branch may still be recognized independently.
+
+Bounds: 2 MiB source, 1 MiB editable definition, 16 KiB header and 256 nested HDL blocks. Eligibility uses the active filetype and parser tags: `.inc` participates when assigned Verilog/SystemVerilog. These lexical ranges add no HDL compilation or semantic call resolution.

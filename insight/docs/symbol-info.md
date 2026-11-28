@@ -33,3 +33,5 @@ does not yet cover all regular-expression literals.
 
 
 [Function targets and Symbol Info categories](function-targets.md): filtering before the row limit, counts and nominal-type links.
+
+Для полных определений Verilog/SystemVerilog размер функций, задач и поддержанных контейнеров также вычисляется по проверенному имени и лексическим end-границам. Прототипы и неоднозначные диапазоны не получают размер. См. [структурные диапазоны HDL](structural-selection.md).

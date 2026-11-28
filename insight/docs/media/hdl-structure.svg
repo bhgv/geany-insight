@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="365" viewBox="0 0 840 365">
+<title>Shared HDL structural ranges / Общие структурные диапазоны HDL</title>
+<desc>Nested module, function and begin blocks share checked keyword ranges for selection, editing, line counts and Overview. Prototypes and macro-crossing ranges are omitted.</desc>
+<rect width="840" height="365" rx="14" fill="#f2f6fc"/>
+<g font-family="sans-serif" fill="#213852">
+<text x="26" y="34" font-size="22" font-weight="bold">HDL structure / Структура HDL</text>
+<rect x="26" y="58" width="365" height="230" rx="10" fill="#dce9fa" stroke="#648cc0"/>
+<text x="42" y="87" font-family="monospace" font-size="17">module M;</text>
+<rect x="48" y="103" width="319" height="139" rx="8" fill="#d9eee2" stroke="#589671"/>
+<text x="62" y="130" font-family="monospace" font-size="16">function int f(input int x);</text>
+<rect x="70" y="143" width="274" height="50" rx="7" fill="#fff1ce" stroke="#be9a4a"/>
+<text x="82" y="173" font-family="monospace" font-size="16">begin : body ... end : body</text>
+<text x="62" y="222" font-family="monospace" font-size="16">endfunction : f</text>
+<text x="42" y="271" font-family="monospace" font-size="17">endmodule : M</text>
+<path d="M402 170h30l-9-7m9 7-9 7" fill="none" stroke="#4b75a9" stroke-width="3"/>
+<rect x="445" y="58" width="369" height="230" rx="10" fill="#fff" stroke="#aabdd7"/>
+<text x="462" y="89" font-size="18" font-weight="bold">One checked range / Общие границы</text>
+<text x="462" y="126" font-size="16">Select • Expand • Shrink</text><text x="462" y="154" font-size="16">Выделение • Расширение • Сужение</text>
+<text x="462" y="194" font-size="16">Copy / Cut / Duplicate / Paste Symbol</text>
+<text x="462" y="223" font-size="16">Symbol Info: line count / число строк</text>
+<text x="462" y="260" font-size="16">Overview: functions / функции</text>
+<text x="28" y="320" font-size="16">Comments and strings masked / Комментарии и строки исключены</text>
+<text x="28" y="348" font-size="15">Prototypes • incomplete bodies • macros → refuse / отказ</text>
+</g></svg>
