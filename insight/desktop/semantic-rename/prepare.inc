@@ -74,6 +74,19 @@ static gboolean rename_analyze(InsightRenameBatch *batch, InsightRenameFile *fil
             file->path, file->analysis->diagnostics ? file->analysis->diagnostics : "");
         return FALSE;
     }
+    gsize retained = 0;
+    for (guint n = 0; n < batch->files->len; n++)
+    {
+        InsightRenameFile *input = g_ptr_array_index(batch->files, n);
+        if (input->analysis)
+            retained += insight_index_count(input->analysis->relations) +
+                insight_index_count(input->analysis->symbols) + input->analysis->tokens->len;
+    }
+    if (retained > 500000)
+    {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE, "Rename compiler proofs exceed 500,000 retained records");
+        return FALSE;
+    }
     for (gsize n = 0; n < insight_index_count(file->analysis->relations); n++)
     {
         const InsightSymbol *row = insight_index_at(file->analysis->relations, n);
@@ -210,6 +223,13 @@ gboolean insight_rename_prepare(InsightRenameBatch *batch, GCancellable *cancel,
             goto done;
     valid = rename_verify(batch, new_usr, error);
 done:
+    if (valid)
+        for (guint n = 0; n < batch->files->len; n++)
+        {
+            InsightRenameFile *file = g_ptr_array_index(batch->files, n);
+            insight_clang_result_free(file->analysis);
+            file->analysis = NULL;
+        }
     g_hash_table_unref(overlays);
     g_free(new_usr);
     return valid;

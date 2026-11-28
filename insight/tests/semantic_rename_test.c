@@ -112,13 +112,17 @@ static void refusal_cases(void)
  * RU: Проверяет объявления, определения и ссылки в двух TU/заголовке с буферами, закрытым BOM/CRLF-входом и зависимостями. */
 static void project_sources(void)
 {
-    gchar *header = g_build_filename(root, "api.hpp", NULL);
+    gchar *header = g_build_filename(root, "api.h", NULL);
     gchar *a = g_build_filename(root, "a.cpp", NULL);
     gchar *b = g_build_filename(root, "b.cpp", NULL);
     const gchar *api = "#pragma once\nint compute(int);\n";
-    const gchar *one = "#include \"api.hpp\"\nint compute(int x){return x+1;}\n";
-    const gchar *two = "#include \"api.hpp\"\r\nint use(){return compute(2);}\r\n";
+    const gchar *one = "#include \"api.h\"\nint compute(int x){return x+1;}\n";
+    const gchar *two = "#include \"api.h\"\r\nint use(){return compute(2);}\r\n";
     gchar *bom = g_strconcat("\357\273\277", two, NULL);
+    gchar *database = g_build_filename(root, "compile_commands.json", NULL);
+    gchar *commands = g_strdup_printf("[{\"directory\":\"%s\",\"file\":\"a.cpp\",\"arguments\":[\"clang++\",\"-std=c++17\",\"-c\",\"a.cpp\"]},{\"directory\":\"%s\",\"file\":\"b.cpp\",\"arguments\":[\"clang++\",\"-std=c++17\",\"-c\",\"b.cpp\"]}]", root, root);
+    g_assert_true(g_file_set_contents(database, commands, -1, NULL));
+    g_free(commands);
     g_assert_true(g_file_set_contents(header, api, -1, NULL));
     g_assert_true(g_file_set_contents(b, bom, -1, NULL));
     GError *error = NULL;
@@ -157,6 +161,8 @@ static void project_sources(void)
     g_assert_nonnull(normal);
     g_assert_cmpuint(insight_index_query(normal->relations, "@renamefile", TRUE, NULL, "@renamefile", a, 0, NULL, 0), ==, 0);
     insight_clang_result_free(normal);
+    g_remove(database);
+    g_free(database);
     g_remove(header);
     g_remove(b);
     g_free(bom);

@@ -1099,7 +1099,7 @@ rename_name_test = executable('test_insight_rename_name', '../insight/tests/rena
 test('Insight rename identifiers', rename_name_test)
 semantic_rename_test = executable('test_insight_semantic_rename', '../insight/tests/semantic_rename_test.c',
  '../insight/desktop/semantic_rename.c', '../insight/desktop/replace_files.c', '../insight/core/rename_name.c',
- '../insight/core/occurrences.c', '../insight/desktop/clang_backend.c', '../insight/desktop/clang_calls.cpp',
+ '../insight/core/occurrences.c', '../insight/core/document.c', '../insight/desktop/clang_backend.c', '../insight/desktop/clang_calls.cpp',
  '../insight/desktop/source_mask.c', '../insight/core/structure_select.c', '../insight/core/index.c',
  dependencies: deps, c_args: basic_cflags, cpp_args: basic_cflags + (clang_cpp_enabled ? cxx.get_supported_arguments(['-fno-rtti']) : []), include_directories: '..')
 test('Insight compiler-bound rename plans', semantic_rename_test, timeout: 120)

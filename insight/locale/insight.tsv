@@ -3715,3 +3715,4 @@ The renamed origin no longer binds inside this scope	Переименованн�
 Rename scope requires up to 256 named UTF-8 files, 1 MiB each	Область переименования: до 256 именованных UTF-8 файлов по 1 МиБ
 Duplicate rename source path	Повторяющийся путь исходника переименования
 A compiler configuration or header dependency changed. Preview again.	Настройки компилятора либо заголовочная зависимость изменились. Повторите предпросмотр.
+Rename compiler proofs exceed 500,000 retained records	Доказательства компилятора превышают предел 500 000 сохраняемых записей
