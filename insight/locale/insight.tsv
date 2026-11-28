@@ -3675,3 +3675,43 @@ HDL call snapshot limit reached	Достигнут предел снимка HDL
 HDL call graph limit or invalid query	Достигнут предел графа HDL-вызовов или неверный запрос
 Browse callers of selected function	Показать вызывающих выбранную функцию/задачу
 Browse callees of selected function	Показать вызовы выбранной функции/задачи
+Rename C/C++ Symbol…	Переименовать символ C/C++…
+Rename C/C++ Symbol	Переименование символа C/C++
+Named open C/C++ files	Именованные открытые файлы C/C++
+New identifier	Новое имя
+Apply complete rename	Применить полное переименование
+Choose a fresh identifier, then Preview the complete rename.	Введите свободное имя и запустите предпросмотр полного переименования.
+Rename cancelled. Nothing changed.	Переименование отменено. Ничего не изменено.
+Rename preview superseded. Preview again.	Предпросмотр переименования устарел. Запустите его заново.
+Cannot capture rename scope.	Не удалось захватить область переименования.
+Checking compiler bindings before and after rename…	Проверка привязок компилятора до и после переименования…
+Rename %s → %s: %u tokens in %u files. Apply changes buffers; use Undo per file.	Переименование %s → %s: %u токенов в %u файлах. Применение меняет буферы; Undo доступен в каждом файле.
+Renamed in %u of %u buffers. Disk files were not saved. Undo is available in each file.	Изменено буферов: %u из %u. Файлы на диск не сохранялись. Undo доступен в каждом файле.
+Rename source or workspace changed. Reopen Rename Symbol.	Исходник или рабочая область изменились. Откройте переименование заново.
+Rename requires a complete stable project or named open-file workspace.	Переименование требует полного стабильного проекта либо области именованных открытых файлов.
+Rename source scope changed. Preview again.	Область исходников изменилась. Запустите предпросмотр заново.
+Rename source changed, closed or became read-only. Preview again.	Исходник изменился, закрылся либо стал доступен только для чтения. Запустите предпросмотр заново.
+An open dependency outside the rename scope has unsaved changes. Save it and Preview again.	Открытая зависимость вне области переименования содержит несохранённые изменения. Сохраните её и повторите предпросмотр.
+Cannot open every required rename target. Nothing changed.	Не удалось открыть все цели переименования. Ничего не изменено.
+Choose one fresh, nonreserved C/C++ identifier	Введите одно свободное незарезервированное имя C/C++
+Rename supports plain variables, parameters, fields and nonvirtual nontemplate functions at literal identifier tokens	Поддержаны обычные переменные, параметры, поля и невиртуальные нешаблонные функции с буквальным написанием имени
+No unambiguous compiler-bound identifier at the captured caret	Под захваченным курсором нет однозначного идентификатора с привязкой компилятора
+A bound reference lies outside the captured source scope	Связанная ссылка находится вне захваченной области исходников
+The selected identity has different spellings across declarations	Выбранная идентичность имеет разные написания в объявлениях
+A selected reference uses a macro, nonliteral or unsupported spelling	Выбранная ссылка использует макрос, небуквальное либо неподдержанное написание
+Compiler rename positions do not match the captured source	Позиции переименования компилятора не совпадают со снимком исходника
+The new identifier already occurs in source code. Choose a fresh name.	Новое имя уже встречается в коде. Выберите свободное имя.
+Rename token coverage exceeds the per-file limit	Покрытие токенов переименования превышает предел на файл
+Same-name source tokens have unresolved, inactive, macro or conflicting bindings. Nothing changed.	Одноимённые токены имеют неразрешённые, неактивные, макросные либо конфликтующие привязки. Ничего не изменено.
+A source required by the complete rename is read-only	Нужный для полного переименования исходник доступен только для чтения
+Rename snapshots exceed 16 MiB	Снимки переименования превышают 16 МиБ
+Compiler dependencies changed or exceeded the rename limit	Зависимости компилятора изменились либо превысили предел переименования
+A proposed rename changes or loses a compiler binding	Предполагаемое переименование меняет либо теряет привязку компилятора
+The captured caret is outside the source scope	Захваченный курсор находится вне области исходников
+Choose a different nonreserved name for a definition inside this source scope	Выберите другое незарезервированное имя для определения в этой области исходников
+The selected symbol has no definition in this source scope	Выбранный символ не имеет определения в этой области исходников
+Rename requires a complete plan within 128 changed files and 100,000 tokens	Требуется полный план в пределах 128 изменяемых файлов и 100 000 токенов
+The renamed origin no longer binds inside this scope	Переименованная исходная позиция больше не имеет привязки в этой области
+Rename scope requires up to 256 named UTF-8 files, 1 MiB each	Область переименования: до 256 именованных UTF-8 файлов по 1 МиБ
+Duplicate rename source path	Повторяющийся путь исходника переименования
+A compiler configuration or header dependency changed. Preview again.	Настройки компилятора либо заголовочная зависимость изменились. Повторите предпросмотр.

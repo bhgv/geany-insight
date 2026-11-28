@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Expose immutable compiler analysis and opt-in rename proof requests.
+ * RU: Объявляет неизменяемый анализ компилятора и явные запросы доказательств переименования. */
 #ifndef INSIGHT_CLANG_BACKEND_H
 #define INSIGHT_CLANG_BACKEND_H
 #include <gio/gio.h>
@@ -16,6 +18,13 @@ gboolean insight_clang_dependencies_fresh(const InsightIndex *,const gchar *path
 /* Worker-only: UTF-8 sources, including optional named unsaved overlays. No
  * compilation/linking or execution of compilation database command strings. */
 InsightClangResult *insight_clang_parse(const gchar *path,const gchar *text,const gchar *root,const gchar *resources,GHashTable *overlays,GCancellable *,GError **);
+typedef struct {
+    const gchar *usr, *name, *include_language;
+} InsightClangRenameOptions;
+/* Explicit rename analysis: adds identifier declaration/reference proofs and blockers without changing normal parser caches.
+ * include_language is required for .inc; usr/name optionally select outside-file references to audit. */
+InsightClangResult *insight_clang_rename_parse(const gchar *, const gchar *, const gchar *, const gchar *,
+    GHashTable *, const InsightClangRenameOptions *, GCancellable *, GError **);
 static inline gchar *insight_clang_attribute_key(const InsightSymbol *s) {return g_strdup_printf("%lu:%s:%s:%s",s->line,s->name,s->scope,s->signature);}
 static inline guint insight_clang_attributes(const InsightClangResult *r,const InsightSymbol *s) {if(!r || !r->attributes) return 0;gchar *key=insight_clang_attribute_key(s);guint flags=GPOINTER_TO_UINT(g_hash_table_lookup(r->attributes,key));g_free(key);return flags;}
 gchar *insight_clang_symbol_at(InsightIndex *,const gchar *path,guint offset,guint line,const gchar *name);

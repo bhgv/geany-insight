@@ -289,3 +289,5 @@ Autotools and Meson editors against the internal SDK and checks unresolved symbo
 On Windows, the internal SDK build automatically adds the missing `<cstdint>` include to the pinned LLVM headers `SmallVector.h` and `X86MCTargetDesc.h` before configuring CMake.
 
 Windows x64 tools and build commands: [guide and automatic bootstrap](windows-build.md).
+
+[Rename a C/C++ symbol with complete semantic preview](semantic-rename.md).

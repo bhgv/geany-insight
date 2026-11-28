@@ -1027,7 +1027,7 @@ libgeany = shared_library('geany',
 	'src/insight-text-print.h',
 	'src/insight-list-tools.c',
 	'src/insight-list-tools.h',
-	'src/insight-source-routes.c', 'src/insight-source-routes.h', 'insight/core/control_flow.c', 'insight/core/control_flow.h', 'insight/desktop/call_paths.c', 'insight/desktop/call_paths.h', 'insight/desktop/slang_completion.c', 'insight/desktop/slang_completion.h', 'insight/desktop/clang_backend.c', 'insight/desktop/clang_backend.h', 'insight/desktop/clang_calls.cpp', 'insight/desktop/clang_calls.h', 'src/insight-clang.c', 'src/insight-clang.h',
+	'src/insight-source-routes.c', 'src/insight-source-routes.h', 'insight/core/control_flow.c', 'insight/core/control_flow.h', 'insight/desktop/call_paths.c', 'insight/desktop/call_paths.h', 'insight/desktop/slang_completion.c', 'insight/desktop/slang_completion.h', 'insight/desktop/clang_backend.c', 'insight/desktop/clang_backend.h', 'insight/desktop/clang_calls.cpp', 'insight/desktop/clang_calls.h', 'src/insight-clang.c', 'src/insight-clang.h', 'src/insight-rename.c', 'src/insight-rename.h', 'insight/desktop/semantic_rename.c', 'insight/desktop/semantic_rename.h', 'insight/core/rename_name.c', 'insight/core/rename_name.h',
 	'src/insight-relation-graph.c',
 	'src/insight-relation-graph.h',
 	'src/insight-help.c',
@@ -1329,3 +1329,5 @@ install_data(
   'insight/docs/media/ssh-command-console.svg',
   'insight/docs/media/literal-selection.svg',
   install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'docs' / 'media')
+
+install_data('insight/docs/semantic-rename.md', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'docs')

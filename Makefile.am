@@ -1036,3 +1036,7 @@ dist_insightdocmedia_DATA += insight/docs/media/hdl-calls.svg
 
 EXTRA_DIST += insight/tests/hdl_call_graph_test.c insight/tests/hdl_call_tree_gui_test.c
 dist_insightdocmedia_DATA += insight/docs/media/hdl-call-tree.svg
+
+insightdoc_DATA += insight/docs/semantic-rename.md
+dist_insightdocmedia_DATA += insight/docs/media/semantic-rename.svg
+EXTRA_DIST += insight/tests/rename_name_test.c insight/tests/semantic_rename_test.c insight/tests/semantic_rename_gui_test.c

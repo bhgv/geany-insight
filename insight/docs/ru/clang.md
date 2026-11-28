@@ -291,3 +291,5 @@ Autotools and Meson editors against the internal SDK and checks unresolved symbo
 При сборке внутреннего SDK на Windows скрипт автоматически добавляет недостающий `#include <cstdint>` в заголовки `SmallVector.h` и `X86MCTargetDesc.h` закреплённой версии LLVM перед настройкой CMake.
 
 Инструменты и сборка Windows x64: [инструкция и автоматическая подготовка](windows-build.md).
+
+[Переименование символа C/C++ с полным предпросмотром](semantic-rename.md).

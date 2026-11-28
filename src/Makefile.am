@@ -756,3 +756,7 @@ libgeany_la_SOURCES += ../insight/desktop/call_scan.c ../insight/desktop/call_sc
 libgeany_la_SOURCES += ../insight/desktop/hdl_calls.c ../insight/desktop/hdl_calls.h ../insight/desktop/hdl-calls/index.inc ../insight/desktop/hdl-calls/branches.inc
 libgeany_la_SOURCES += insight-workbench/workspace/hdl-call-rows.inc insight-workbench/relations/hdl-call-tree.inc
 libgeany_la_SOURCES += insight-relation-tree/branches.inc insight-relation-tree/calls.inc insight-relation-graph/snapshot.inc
+
+libgeany_la_SOURCES += insight-rename.c insight-rename.h insight-rename/capture.inc insight-rename/review.inc insight-rename/jobs.inc insight-rename/apply.inc insight-rename/window.inc
+libgeany_la_SOURCES += ../insight/desktop/semantic_rename.c ../insight/desktop/semantic_rename.h ../insight/desktop/semantic-rename/bindings.inc ../insight/desktop/semantic-rename/prepare.inc
+libgeany_la_SOURCES += ../insight/core/rename_name.c ../insight/core/rename_name.h ../insight/desktop/clang-cpp/parse.inc ../insight/desktop/clang-cpp/rename.inc

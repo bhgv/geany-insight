@@ -94,6 +94,12 @@ on:
       - src/insight-clang.*
       - insight/desktop/clang_backend.*
       - insight/desktop/clang_calls.*
+      - insight/desktop/clang-cpp/**
+      - insight/desktop/semantic_rename.*
+      - insight/desktop/semantic-rename/**
+      - insight/core/rename_name.*
+      - src/insight-rename.*
+      - src/insight-rename/**
       - src/insight-source-routes.*
       - insight/desktop/call_paths.*
       - insight/core/control_flow.*
@@ -235,6 +241,18 @@ jobs:
               assert rows and all(str(root / 'lib/geany/clang') in line for line in rows), (name, output)
           subprocess.run([str(root / 'bin/geany'), '--version'], check=True)
           PY
+      - name: Verify compiler-bound rename plans and native review
+        if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
+        run: |
+          GEANY_INSIGHT_PREFIX="$PWD/_native-install" GEANY_RUN_GUI_TESTS=1 GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 xvfb-run -a -s '-screen 0 1600x1200x24' meson test -C _native --print-errorlogs 'Insight rename identifiers' 'Insight compiler-bound rename plans' 'Insight native semantic rename GUI' 'Insight Clang semantic frontend' 'Insight native Replace Files preview and guarded buffers GUI'
+      - name: Publish semantic rename evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: semantic-rename-evidence
+          path: _native/meson-logs/testlog.txt
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Verify HDL caller callee trees and shared relation regressions
         if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
         run: |

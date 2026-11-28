@@ -1,9 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Schedule native compiler analysis, paint semantic colors and expose C/C++ navigation commands.
+ * RU: Планирует анализ компилятора, рисует семантические цвета и предоставляет команды навигации C/C++. */
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
 #include "geany.h"
 #include "insight-clang.h"
+#include "insight-rename.h"
 #include "insight-i18n.h"
 #include "insight-workbench.h"
 #include "insight-help.h"
@@ -83,11 +86,59 @@ static void toggle(GtkCheckMenuItem *item,gpointer unused) {
  for(guint i=0;i<documents_array->len;i++) {GeanyDocument *doc=g_ptr_array_index(documents_array,i);if(DOC_VALID(doc)) clear_paint(doc->editor->sci);}
  if(enabled) analyze(GINT_TO_POINTER(1));
 }
-GtkWidget *insight_clang_ui_init(GtkWidget *parent) {
- if(alive) return clang_menu;alive=TRUE;GtkWidget *group=gtk_menu_item_new_with_label(insight_tr("Clang C/C++"));insight_i18n_key(G_OBJECT(group),"label","Clang C/C++");clang_menu=gtk_menu_new();gtk_menu_item_set_submenu(GTK_MENU_ITEM(group),clang_menu);gtk_menu_shell_append(GTK_MENU_SHELL(parent),group);gtk_widget_show(group);GtkWidget *menu=clang_menu;enabled=insight_clang_available();gchar *path=g_build_filename(app->configdir,"insight-clang.conf",NULL);GKeyFile *key=g_key_file_new();if(g_key_file_load_from_file(key,path,G_KEY_FILE_NONE,NULL) && g_key_file_has_key(key,"clang","semantic-colors",NULL)) enabled=insight_clang_available() && g_key_file_get_boolean(key,"clang","semantic-colors",NULL);g_key_file_unref(key);g_free(path);GtkWidget *item=gtk_check_menu_item_new_with_label(insight_tr("Clang C/C++ semantic colors"));insight_i18n_key(G_OBJECT(item),"label","Clang C/C++ semantic colors");gtk_widget_set_name(item,"insight-clang-colors");gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(item),enabled);gtk_widget_set_sensitive(item,insight_clang_available());if(!insight_clang_available()) insight_i18n_key(G_OBJECT(item),"tooltip-text","This build has no bundled Clang backend");g_signal_connect(item,"toggled",G_CALLBACK(toggle),NULL);gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);gtk_widget_show(item);
- item=gtk_menu_item_new_with_label(insight_tr("Reanalyze C/C++ buffer with Clang"));insight_i18n_key(G_OBJECT(item),"label","Reanalyze C/C++ buffer with Clang");gtk_widget_set_name(item,"insight-clang-reanalyze");g_signal_connect(item,"activate",G_CALLBACK(reanalyze),NULL);gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);gtk_widget_show(item);
- item=gtk_menu_item_new_with_label(insight_tr("Clang analysis details…"));insight_i18n_key(G_OBJECT(item),"label","Clang analysis details…");gtk_widget_set_name(item,"insight-clang-details-command");g_signal_connect(item,"activate",G_CALLBACK(details),NULL);gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);gtk_widget_show(item);
- item=gtk_menu_item_new_with_label(insight_tr("Clang C/C++ help…"));insight_i18n_key(G_OBJECT(item),"label","Clang C/C++ help…");g_signal_connect(item,"activate",G_CALLBACK(insight_help_show),"clang.md");gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);gtk_widget_show(item);
- handlers[0]=g_signal_connect_after(geany_object,"document-open",G_CALLBACK(document_event),NULL);handlers[1]=g_signal_connect_after(geany_object,"document-activate",G_CALLBACK(document_event),NULL);timer=g_timeout_add(2000,analyze,NULL);analyze(NULL);return clang_menu;
+/* EN: Add translated label/name/action/data to menu and return the borrowed command widget.
+ * RU: Добавляет переведённую команду label/name/action/data в menu и возвращает заимствованный виджет. */
+static GtkWidget *clang_action(GtkWidget *menu, const gchar *label, const gchar *name, GCallback action, gpointer data)
+{
+    GtkWidget *item = gtk_menu_item_new_with_label(insight_tr(label));
+    insight_i18n_key(G_OBJECT(item), "label", label);
+    if (name)
+        gtk_widget_set_name(item, name);
+    g_signal_connect(item, "activate", action, data);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+    gtk_widget_show(item);
+    return item;
+}
+
+/* EN: Install compiler commands beneath parent once, restore color settings and start analysis monitoring; returns the borrowed submenu.
+ * RU: Однократно устанавливает команды в parent, восстанавливает цвета и запускает наблюдение анализа; возвращает заимствованное подменю. */
+GtkWidget *insight_clang_ui_init(GtkWidget *parent)
+{
+    if (alive)
+        return clang_menu;
+    alive = TRUE;
+    GtkWidget *group = gtk_menu_item_new_with_label(insight_tr("Clang C/C++"));
+    insight_i18n_key(G_OBJECT(group), "label", "Clang C/C++");
+    clang_menu = gtk_menu_new();
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(group), clang_menu);
+    gtk_menu_shell_append(GTK_MENU_SHELL(parent), group);
+    gtk_widget_show(group);
+    enabled = insight_clang_available();
+    gchar *path = g_build_filename(app->configdir, "insight-clang.conf", NULL);
+    GKeyFile *key = g_key_file_new();
+    if (g_key_file_load_from_file(key, path, G_KEY_FILE_NONE, NULL) &&
+        g_key_file_has_key(key, "clang", "semantic-colors", NULL))
+        enabled = insight_clang_available() && g_key_file_get_boolean(key, "clang", "semantic-colors", NULL);
+    g_key_file_unref(key);
+    g_free(path);
+    GtkWidget *item = gtk_check_menu_item_new_with_label(insight_tr("Clang C/C++ semantic colors"));
+    insight_i18n_key(G_OBJECT(item), "label", "Clang C/C++ semantic colors");
+    gtk_widget_set_name(item, "insight-clang-colors");
+    gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(item), enabled);
+    gtk_widget_set_sensitive(item, insight_clang_available());
+    if (!insight_clang_available())
+        insight_i18n_key(G_OBJECT(item), "tooltip-text", "This build has no bundled Clang backend");
+    g_signal_connect(item, "toggled", G_CALLBACK(toggle), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(clang_menu), item);
+    gtk_widget_show(item);
+    clang_action(clang_menu, "Reanalyze C/C++ buffer with Clang", "insight-clang-reanalyze", G_CALLBACK(reanalyze), NULL);
+    clang_action(clang_menu, "Clang analysis details…", "insight-clang-details-command", G_CALLBACK(details), NULL);
+    insight_rename_init(clang_menu);
+    clang_action(clang_menu, "Clang C/C++ help…", NULL, G_CALLBACK(insight_help_show), "clang.md");
+    handlers[0] = g_signal_connect_after(geany_object, "document-open", G_CALLBACK(document_event), NULL);
+    handlers[1] = g_signal_connect_after(geany_object, "document-activate", G_CALLBACK(document_event), NULL);
+    timer = g_timeout_add(2000, analyze, NULL);
+    analyze(NULL);
+    return clang_menu;
 }
 void insight_clang_ui_finalize(void) {alive=FALSE;serial++;if(timer) g_source_remove(timer);timer=0;if(paint_source) g_source_remove(paint_source);paint_source=0;if(pending) {g_cancellable_cancel(pending);g_clear_object(&pending);}for(guint i=0;i<2;i++) if(handlers[i]) g_signal_handler_disconnect(geany_object,handlers[i]);}

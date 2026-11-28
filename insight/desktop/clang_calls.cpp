@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Adapt Clang AST analysis, calls and completion; explicit rename proofs use an isolated opt-in visitor.
+ * RU: Адаптирует анализ AST Clang, вызовы и дополнение; доказательства переименования строит отдельный явный посетитель. */
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -9,6 +11,7 @@ extern "C" {
 }
 #include <clang/AST/RecursiveASTVisitor.h>
 #include <clang/AST/ExprCXX.h>
+#include <clang/AST/DeclTemplate.h>
 #include <clang/Frontend/CompilerInstance.h>
 #include <clang/Frontend/FrontendActions.h>
 #include <clang/Lex/PreprocessingRecord.h>
@@ -289,8 +292,13 @@ static gint command_path_compare(const gchar *a,const gchar *b) {
  return g_strcmp0(a,b);
 #endif
 }
-static gboolean header_source(const gchar *path) {
- const gchar *ext=strrchr(path,'.');return ext && (!g_ascii_strcasecmp(ext,".h") || !g_ascii_strcasecmp(ext,".hpp") || !g_ascii_strcasecmp(ext,".hh") || !g_ascii_strcasecmp(ext,".hxx"));
+/* EN: Classify path as a header-like input for command inference, including explicitly typed rename .inc inputs.
+ * RU: Определяет path как заголовочный вход для выбора команды, включая явно типизированные .inc переименования. */
+static gboolean header_source(const gchar *path)
+{
+    const gchar *ext = strrchr(path, '.');
+    return ext && (!g_ascii_strcasecmp(ext, ".h") || !g_ascii_strcasecmp(ext, ".hpp") ||
+        !g_ascii_strcasecmp(ext, ".hh") || !g_ascii_strcasecmp(ext, ".hxx") || !g_ascii_strcasecmp(ext, ".inc"));
 }
 static gboolean cpp_header(const gchar *path) {
  const gchar *ext=strrchr(path,'.');return ext && (strcmp(ext,".h") && (!g_ascii_strcasecmp(ext,".h") || !g_ascii_strcasecmp(ext,".hpp") || !g_ascii_strcasecmp(ext,".hh") || !g_ascii_strcasecmp(ext,".hxx")));
@@ -416,6 +424,7 @@ static void preprocessing(clang::ASTUnit &ast,Calls &data,const gchar *path,cons
 }
 static void completion_free(gpointer value) {auto *c=(InsightClangCompletion *)value;g_free(c->name);g_free(c->signature);g_free(c->type);g_free(c->comment);g_ptr_array_unref(c->parameters);g_free(c);}
 static gint completion_order(gconstpointer a,gconstpointer b) {auto *x=*(InsightClangCompletion *const *)a,*y=*(InsightClangCompletion *const *)b;if(x->priority!=y->priority) return x->priority<y->priority ? -1:1;return g_strcmp0(x->name,y->name);}
+#include "clang-cpp/rename.inc"
 class Completions : public clang::CodeCompleteConsumer {
  clang::CodeCompletionTUInfo info{std::make_shared<clang::GlobalCodeCompletionAllocator>()};
  GPtrArray *out;GCancellable *cancel;gsize bytes=0;
@@ -440,22 +449,7 @@ public:
  bool BeginSourceFileAction(clang::CompilerInstance &compiler) override {clang::CodeCompleteOptions options;options.IncludeMacros=true;options.IncludeBriefComments=true;options.IncludeCodePatterns=false;compiler.setCodeCompletionConsumer(new Completions(options,out,cancel));return clang::SyntaxOnlyAction::BeginSourceFileAction(compiler);}
 };
 }
-extern "C" InsightClangResult *insight_clang_cpp_parse(const gchar *path,const gchar *text,const gchar *root,const gchar *resources,GHashTable *overlays,GCancellable *cancel,GError **error) {
- if(!path || !text || !insight_clang_source(path) || strlen(text)>2u*1024u*1024u || !g_utf8_validate(text,-1,nullptr)) {g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_INVALID_ARGUMENT,"Clang requires a C/C++ UTF-8 source up to 2 MiB");return nullptr;}if(cancel && g_cancellable_set_error_if_cancelled(cancel,error)) return nullptr;
- auto *r=g_new0(InsightClangResult,1);r->symbols=insight_index_new();r->relations=insight_index_new();r->tokens=g_array_new(FALSE,FALSE,sizeof(InsightClangToken));r->attributes=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,nullptr);r->digest=g_compute_checksum_for_string(G_CHECKSUM_SHA256,text,-1);
- auto flags=flags_for(path,root,resources,r);flags.emplace_back("-Xclang");flags.emplace_back("-detailed-preprocessing-record");Diagnostics diagnostics;
- // Tooling keeps non-owning MemoryBuffers for mapped headers: retain their
- // backing strings until after ASTUnit and SourceManager are destroyed.
- auto captured=mappings(path,overlays);
- auto ast=clang::tooling::buildASTFromCodeWithArgs(text,flags,path,"clang-tool",std::make_shared<clang::PCHContainerOperations>(),clang::tooling::getClangStripDependencyFileAdjuster(),captured,&diagnostics);
- r->diagnostics=g_utf8_make_valid(diagnostics.text.c_str(),diagnostics.text.size());r->errors=diagnostics.errors;
- if(!ast) {insight_clang_result_free(r);g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_FAILED,"Clang could not parse the translation unit");return nullptr;}
- GArray *empty=g_array_new(FALSE,FALSE,sizeof(InsightSymbol));Calls data(ast->getASTContext(),path,text,cancel,empty,r);g_array_unref(empty);if(!data.TraverseDecl(ast->getASTContext().getTranslationUnitDecl())) r->limited=TRUE;r->internal_calls=TRUE;preprocessing(*ast,data,path,text,r,cancel);
- if(root) for(const auto *relative:{"compile_commands.json","build/compile_commands.json"}) {gchar *name=g_build_filename(root,relative,nullptr),*stamp=g_strdup(file_stamp(name).c_str());g_ptr_array_add(data.strings,name);g_ptr_array_add(data.strings,stamp);InsightSymbol row={name,path,"","@clanginclude",1,stamp,"",""};g_array_append_val(data.rows,row);}
- InsightSymbol coverage={"@file",path,"","@file",1,"","",r->digest};g_array_append_val(data.rows,coverage);InsightSymbol compiler={"@clangfile",path,"","@clangfile",1,"",(r->errors || r->ambiguous_command || r->limited) ? "partial":"complete",r->digest};g_array_append_val(data.rows,compiler);
- if(!insight_index_update(r->symbols,path,(InsightSymbol *)data.symbols->data,data.symbols->len) || !insight_index_update(r->relations,path,(InsightSymbol *)data.rows->data,data.rows->len)) r->limited=TRUE;
- if(cancel && g_cancellable_set_error_if_cancelled(cancel,error)) {insight_clang_result_free(r);return nullptr;}return r;
-}
+#include "clang-cpp/parse.inc"
 extern "C" GPtrArray *insight_clang_cpp_complete(const gchar *path,const gchar *text,guint offset,const gchar *root,const gchar *resources,GHashTable *overlays,GCancellable *cancel,GError **error) {
  if(!path || !text || !insight_clang_source(path) || strlen(text)>2u*1024u*1024u || offset>strlen(text) || !g_utf8_validate(text,-1,nullptr) || !g_utf8_validate(text,offset,nullptr)) {g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_INVALID_ARGUMENT,"Invalid C/C++ completion source or offset");return nullptr;}if(cancel && g_cancellable_set_error_if_cancelled(cancel,error)) return nullptr;
  InsightClangResult command={};auto flags=flags_for(path,root,resources,&command);g_free(command.command_source);g_free(command.parse_language);if(command.ambiguous_command) {g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_NOT_SUPPORTED,"Ambiguous C/C++ header compilation settings");return nullptr;}

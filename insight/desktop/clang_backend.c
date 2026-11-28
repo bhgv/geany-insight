@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Expose optional compiler analysis and explicit rename proofs with portable unavailable-backend errors.
+ * RU: Предоставляет необязательный анализ компилятора и явные доказательства переименования с переносимыми ошибками отсутствующего backend. */
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -13,6 +15,27 @@ gboolean insight_clang_cpp_available(void) {
  return TRUE;
 #else
  return FALSE;
+#endif
+}
+
+/* EN: Analyze rename metadata for path/text using root/resources/overlays/options; cancel/error return NULL without modifying input.
+ * RU: Анализирует метаданные переименования path/text с root/resources/overlays/options; cancel/error возвращают NULL без изменения входа. */
+InsightClangResult *insight_clang_rename_parse(const gchar *path, const gchar *text, const gchar *root,
+    const gchar *resources, GHashTable *overlays, const InsightClangRenameOptions *options,
+    GCancellable *cancel, GError **error)
+{
+#ifdef HAVE_CLANG_CPP
+    return insight_clang_cpp_rename_parse(path, text, root, resources, overlays, options, cancel, error);
+#else
+    (void)path;
+    (void)text;
+    (void)root;
+    (void)resources;
+    (void)overlays;
+    (void)options;
+    (void)cancel;
+    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "This build has no bundled Clang backend");
+    return NULL;
 #endif
 }
 gboolean insight_clang_source(const gchar *path) {

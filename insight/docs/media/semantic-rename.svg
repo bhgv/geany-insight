@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470" role="img" aria-labelledby="title desc">
+<!-- EN: Original diagram of compiler-bound rename selection and guarded buffer application.
+     RU: Оригинальная схема выбора переименования по компилятору и защищённых правок буферов. -->
+<title id="title">Compiler-bound rename / Переименование по привязкам</title>
+<desc id="desc">The selected outer value becomes count_new. A shadowed local value and comment stay unchanged. Complete before/after compiler checks precede buffer-only Apply and per-file Undo.</desc>
+<rect width="960" height="470" rx="16" fill="#f2f5f9"/>
+<g font-family="sans-serif" fill="#1c2d45">
+<text x="30" y="42" font-size="24" font-weight="bold">Rename Symbol · Переименование символа</text>
+<text x="30" y="72" font-size="15">One compiler identity · Одна идентичность компилятора</text>
+<rect x="25" y="92" width="442" height="226" rx="10" fill="white" stroke="#ccd6e3"/>
+<rect x="492" y="92" width="442" height="226" rx="10" fill="white" stroke="#ccd6e3"/>
+<text x="43" y="119" font-size="17" font-weight="bold">Before / До</text>
+<text x="510" y="119" font-size="17" font-weight="bold">After / После</text>
+<rect x="145" y="139" width="51" height="24" rx="4" fill="#ffe5a1"/>
+<rect x="135" y="244" width="51" height="24" rx="4" fill="#ffe5a1"/>
+<rect x="612" y="139" width="92" height="24" rx="4" fill="#b9efd7"/>
+<rect x="602" y="244" width="92" height="24" rx="4" fill="#b9efd7"/>
+<g font-family="monospace" font-size="17">
+<text x="43" y="157">int f(int value) {</text>
+<text x="43" y="192">  { int value = 2;</text>
+<text x="43" y="227">    use(value); }</text>
+<text x="43" y="262">  return value;</text>
+<text x="43" y="297" fill="#687e76">} // value stays</text>
+<text x="510" y="157">int f(int count_new) {</text>
+<text x="510" y="192">  { int value = 2;</text>
+<text x="510" y="227">    use(value); }</text>
+<text x="510" y="262">  return count_new;</text>
+<text x="510" y="297" fill="#687e76">} // value stays</text>
+</g>
+<rect x="25" y="337" width="442" height="104" rx="10" fill="#e1eaf8"/>
+<rect x="492" y="337" width="442" height="104" rx="10" fill="#d8f0e6"/>
+<text x="43" y="366" font-size="17" font-weight="bold">Preview / Предпросмотр</text>
+<text x="43" y="393" font-size="15">All captured sources: parse before + after</text>
+<text x="43" y="418" font-size="15">Все захваченные исходники: разбор до + после</text>
+<text x="510" y="366" font-size="17" font-weight="bold">Apply / Применить</text>
+<text x="510" y="393" font-size="15">Fresh inputs → buffers → Undo per file</text>
+<text x="510" y="418" font-size="15">Актуальный вход → буферы → Undo на файл</text>
+</g>
+</svg>
