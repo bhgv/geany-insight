@@ -1040,3 +1040,7 @@ dist_insightdocmedia_DATA += insight/docs/media/hdl-call-tree.svg
 insightdoc_DATA += insight/docs/semantic-rename.md
 dist_insightdocmedia_DATA += insight/docs/media/semantic-rename.svg
 EXTRA_DIST += insight/tests/rename_name_test.c insight/tests/semantic_rename_test.c insight/tests/semantic_rename_gui_test.c
+
+insightdoc_DATA += insight/docs/class-inspector.md
+dist_insightdocmedia_DATA += insight/docs/media/class-inspector.svg
+EXTRA_DIST += insight/tests/class_mro_test.c insight/tests/class_mro_oracle_test.py insight/tests/class_cpp_test.c insight/tests/class_python_test.c insight/tests/class_inspector_gui_test.c

@@ -982,10 +982,10 @@ source_routes_gui_test = executable('test_insight_source_routes_gui', '../insigh
 test('Insight native source routes and flow GUI', source_routes_gui_test, timeout: 80, is_parallel: false)
 test('Insight temporary open-file workspace GUI', source_routes_gui_test, args: ['--temporary'], timeout: 75, is_parallel: false)
 
-call_paths_test = executable('test_insight_call_paths', '../insight/tests/call_paths_test.c', '../insight/desktop/call_paths.c', '../insight/desktop/clang_backend.c', '../insight/desktop/clang_calls.cpp', '../insight/desktop/source_mask.c', '../insight/core/structure_select.c', '../insight/core/index.c', dependencies: deps)
+call_paths_test = executable('test_insight_call_paths', '../insight/tests/call_paths_test.c', '../insight/desktop/call_paths.c', '../insight/desktop/clang_backend.c', '../insight/desktop/clang_calls.cpp', '../insight/desktop/class_report.c', '../insight/desktop/source_mask.c', '../insight/core/structure_select.c', '../insight/core/index.c', dependencies: deps)
 test('Insight bounded project call paths', call_paths_test)
 
-clang_backend_test = executable('test_insight_clang_backend', '../insight/tests/clang_backend_test.c', '../insight/desktop/clang_backend.c', '../insight/desktop/clang_calls.cpp', '../insight/desktop/call_paths.c', '../insight/desktop/source_mask.c', '../insight/core/structure_select.c', '../insight/core/index.c', dependencies: deps, c_args: basic_cflags, cpp_args: basic_cflags + (clang_cpp_enabled ? cxx.get_supported_arguments(['-fno-rtti']) : []), include_directories: '..')
+clang_backend_test = executable('test_insight_clang_backend', '../insight/tests/clang_backend_test.c', '../insight/desktop/clang_backend.c', '../insight/desktop/clang_calls.cpp', '../insight/desktop/class_report.c', '../insight/desktop/call_paths.c', '../insight/desktop/source_mask.c', '../insight/core/structure_select.c', '../insight/core/index.c', dependencies: deps, c_args: basic_cflags, cpp_args: basic_cflags + (clang_cpp_enabled ? cxx.get_supported_arguments(['-fno-rtti']) : []), include_directories: '..')
 test('Insight Clang semantic frontend', clang_backend_test, timeout: 60)
 project_membership_gui_test = executable('test_insight_project_membership_gui', '../insight/tests/project_membership_gui_test.c', dependencies: test_deps)
 test('Insight project membership browser GUI', project_membership_gui_test, timeout: 60)
@@ -1099,9 +1099,27 @@ rename_name_test = executable('test_insight_rename_name', '../insight/tests/rena
 test('Insight rename identifiers', rename_name_test)
 semantic_rename_test = executable('test_insight_semantic_rename', '../insight/tests/semantic_rename_test.c',
  '../insight/desktop/semantic_rename.c', '../insight/desktop/replace_files.c', '../insight/core/rename_name.c',
- '../insight/core/occurrences.c', '../insight/core/document.c', '../insight/desktop/clang_backend.c', '../insight/desktop/clang_calls.cpp',
+ '../insight/core/occurrences.c', '../insight/core/document.c', '../insight/desktop/clang_backend.c', '../insight/desktop/clang_calls.cpp', '../insight/desktop/class_report.c',
  '../insight/desktop/source_mask.c', '../insight/core/structure_select.c', '../insight/core/index.c',
  dependencies: deps, c_args: basic_cflags, cpp_args: basic_cflags + (clang_cpp_enabled ? cxx.get_supported_arguments(['-fno-rtti']) : []), include_directories: '..')
 test('Insight compiler-bound rename plans', semantic_rename_test, timeout: 120)
 semantic_rename_gui_test = executable('test_insight_semantic_rename_gui', '../insight/tests/semantic_rename_gui_test.c', dependencies: test_deps)
 test('Insight native semantic rename GUI', semantic_rename_gui_test, timeout: 90, is_parallel: false)
+
+class_mro_test = executable('test_insight_class_mro', '../insight/tests/class_mro_test.c', '../insight/core/class_mro.c', c_args: ['-UNDEBUG'])
+test('Insight complete C3 class order', class_mro_test)
+if host_machine.system() != 'windows'
+ test('Insight C3 CPython oracle', find_program('python3'), args: files('../insight/tests/class_mro_oracle_test.py'), timeout: 45)
+endif
+class_python_test = executable('test_insight_class_python', '../insight/tests/class_python_test.c',
+ '../insight/desktop/class_python.c', '../insight/desktop/class_report.c', '../insight/core/class_mro.c', '../insight/core/structure_select.c',
+ link_with: insight_native, c_args: geany_cflags + ['-UNDEBUG'], dependencies: deps + [dep_tagmanager, dep_ctags])
+test('Insight static Python class provenance', class_python_test, timeout: 60)
+class_cpp_test = executable('test_insight_class_cpp', '../insight/tests/class_cpp_test.c',
+ '../insight/desktop/clang_backend.c', '../insight/desktop/clang_calls.cpp', '../insight/desktop/class_report.c',
+ '../insight/desktop/source_mask.c', '../insight/core/structure_select.c', '../insight/core/index.c',
+ dependencies: deps, c_args: basic_cflags, cpp_args: basic_cflags + (clang_cpp_enabled ? cxx.get_supported_arguments(['-fno-rtti']) : []), include_directories: '..')
+test('Insight compiler class provenance', class_cpp_test, timeout: 90)
+class_inspector_gui_test = executable('test_insight_class_inspector_gui', '../insight/tests/class_inspector_gui_test.c', dependencies: test_deps)
+test('Insight native C++ class inspector GUI', class_inspector_gui_test, timeout: 95, is_parallel: false)
+test('Insight native Python class inspector GUI', class_inspector_gui_test, args: ['--python'], timeout: 95, is_parallel: false)

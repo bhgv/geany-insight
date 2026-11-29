@@ -3718,3 +3718,82 @@ A compiler configuration or header dependency changed. Preview again.	Настр
 Rename compiler proofs exceed 500,000 retained records	Доказательства компилятора превышают предел 500 000 сохраняемых записей
 Proposed rename sources exceed the complete 32 MiB compiler overlay limit	Предполагаемые исходники превышают полный предел буферов компилятора 32 МиБ
 Included declarations or references lack matching source-context proofs. Configure compile_commands.json and Preview again.	Для включённых объявлений или ссылок нет совпадающих доказательств в исходниках. Настройте compile_commands.json и повторите предпросмотр.
+Inspect C++ / Python Class…	Исследовать класс C++ / Python…
+Class Inspector — C++ / Python	Инспектор классов — C++ / Python
+Enter a class name or leave it empty for the captured caret, then Inspect / Refresh.	Введите имя класса либо оставьте его пустым для захваченного курсора и нажмите «Исследовать / Обновить».
+Class inspection cancelled. Sources are unchanged.	Исследование класса отменено. Исходники не изменены.
+Class inspection source snapshots are inconsistent or exceed 1 MiB per file / 16 MiB total	Снимки инспектора противоречивы либо превышают 1 МиБ на файл / 16 МиБ всего
+Class inspection dependencies changed. Refresh the inspector.	Зависимости изменились. Обновите инспектор классов.
+Class inspection supports up to 256 captured sources	Инспектор поддерживает до 256 захваченных исходников
+Cannot index a captured Python source	Не удалось индексировать захваченный исходник Python
+Python class inspection exceeds 511 captured class declarations	Область содержит более 511 захваченных объявлений классов Python
+Enter one unambiguous Python class name, or put the caret inside its class definition	Введите однозначное имя класса Python либо поставьте курсор внутри его определения
+Class inspector requires a named UTF-8 source up to 1 MiB	Инспектору нужен именованный UTF-8 исходник до 1 МиБ
+Enter one unambiguous concrete C++ class name, or put the caret inside its class/method definition	Введите однозначное имя конкретного класса C++ либо поставьте курсор внутри определения класса/метода
+Selected class	Выбранный класс
+Base class	Базовый класс
+Own method	Собственный метод
+Own special member	Собственный специальный метод
+Ambiguous lookup	Неоднозначный поиск
+Overridden declaration	Переопределённое объявление
+Hidden by name	Скрыто одноимённым членом
+Inherited lookup candidate	Унаследованный кандидат поиска
+Inherited method	Унаследованный метод
+Overrides	Переопределяет
+Friend declaration	Объявление friend
+Friend function	Дружественная функция
+Friend template or type	Дружественный шаблон или тип
+Friend class	Дружественный класс
+Unresolved friend type	Неопределённый дружественный тип
+Grant belongs to this class only; not inherited or transitive	Доступ предоставлен только этим классом; не наследуется и не транзитивен
+Clang class lookup; declared access and base paths are shown separately. Friendship belongs only to its granting class.	Поиск класса Clang; доступ объявления и пути баз показаны раздельно. Дружба принадлежит только выдающему классу.
+Built-in base	Встроенная база
+Unresolved base	Неопределённая база
+Descriptor source; getter/setter execution is not inferred	Исходник дескриптора; исполнение getter/setter не определяется
+Decorator can replace the callable at runtime	Декоратор может заменить вызываемый объект во время исполнения
+Class namespace binding; the underlying callable is not inferred	Привязка пространства класса; вызываемый объект не определяется
+Static declaration source	Исходник статического объявления
+Replaced in class body	Заменено в теле класса
+Uncertain lookup	Неопределённый поиск
+Shadowed by earlier MRO binding	Затенено более ранней привязкой MRO
+Class binding (callable unknown)	Привязка класса (вызываемый объект неизвестен)
+Decorated binding (callable unknown)	Декорированная привязка (вызываемый объект неизвестен)
+Descriptor binding	Дескрипторная привязка
+MRO unavailable	MRO недоступен
+Later MRO binding	Последующая привязка MRO
+First MRO binding	Первая привязка MRO
+MRO entry	Элемент MRO
+Static Python C3/MRO from captured declarations; project modules are not executed. Built-in methods and runtime modifications are not expanded.	Статический C3/MRO по захваченным объявлениям Python; модули проекта не исполняются. Встроенные методы и изменения времени исполнения не раскрываются.
+Inconsistent Python C3 precedence; no valid MRO is shown.	Противоречивый порядок C3 Python; допустимый MRO не показан.
+Cyclic Python ancestry; no valid MRO is shown.	Циклические предки Python; допустимый MRO не показан.
+Duplicate Python base identity; no valid MRO is shown.	Повторная идентичность базы Python; допустимый MRO не показан.
+Python MRO unavailable: unresolved, dynamic, decorated or excessive class ancestry. Only declaration candidates are shown.	MRO Python недоступен: неизвестные, динамические, декорированные либо чрезмерные предки. Показаны только кандидаты объявлений.
+Class inspection source or project changed. Reopen the inspector.	Исходник либо проект изменился. Откройте инспектор заново.
+Class inspection source snapshots exceed 16 MiB	Снимки инспектора классов превышают 16 МиБ
+Class inspection needs a complete stable project or named open-file workspace	Инспектору нужна полная стабильная область проекта либо именованных открытых файлов
+Class inspection sources changed. Inspect / Refresh before opening old results.	Исходники изменились. Исследуйте / Обновите отчёт перед открытием старых результатов.
+Class inspection scope changed. Inspect / Refresh again.	Область исследования изменилась. Исследуйте / Обновите её заново.
+Partial inspection — see row states	Неполное исследование — смотрите состояния строк
+Captured declaration analysis	Анализ захваченных объявлений
+Cannot open the captured class source	Не удалось открыть захваченный исходник класса
+Class inspection could not produce a report	Не удалось построить отчёт инспектора классов
+Class inspection superseded. Inspect / Refresh again.	Исследование устарело. Исследуйте / Обновите заново.
+Cannot capture the class source scope	Не удалось захватить область исходников класса
+Indexing captured Python classes and computing C3/MRO…	Индексация захваченных классов Python и расчёт C3/MRO…
+Inspecting C++ bases, member lookup, overrides and friends with Clang…	Исследование баз, поиска членов, override и friend C++ через Clang…
+Ancestry / friends	Предки / друзья
+Methods / origins	Методы / происхождение
+Override / lookup chains	Цепочки override / поиска
+Friend grants	Выдача friend
+Python MRO	Python MRO
+Declared in / granting class	Объявляющий / выдающий класс
+Signature / base edge	Сигнатура / ребро базы
+Open a named C++ or Python source file first.	Сначала откройте именованный исходник C++ либо Python.
+Python: captured project / named open files; static C3; no project execution	Python: захваченный проект / именованные открытые файлы; статический C3; без исполнения проекта
+C++: current translation unit and included headers; named open buffers override disk	C++: текущая единица трансляции и заголовки; именованные открытые буферы имеют приоритет над диском
+Class name; empty means enclosing class at the captured caret	Имя класса; пусто — окружающий класс у захваченного курсора
+Inspect / Refresh	Исследовать / Обновить
+Show friend edges	Показывать связи friend
+Open declaration / definition	Открыть объявление / определение
+Inspect selected class	Исследовать выбранный класс
+Filter methods, classes, signatures and source locations	Фильтр методов, классов, сигнатур и позиций исходников

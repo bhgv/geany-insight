@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* EN: Expose optional compiler analysis and explicit rename proofs with portable unavailable-backend errors.
- * RU: Предоставляет необязательный анализ компилятора и явные доказательства переименования с переносимыми ошибками отсутствующего backend. */
+/* EN: Expose optional compiler analysis, class inspection and explicit rename proofs with portable unavailable-backend errors.
+ * RU: Предоставляет необязательный анализ компилятора, инспектор классов и явные доказательства переименования с переносимыми ошибками отсутствующего backend. */
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
 #include "clang_backend.h"
+#include "class_report.h"
 #include "glib_compat.h"
 #ifdef HAVE_CLANG_CPP
 #include "clang_calls.h"
@@ -69,3 +70,24 @@ GPtrArray *insight_clang_complete(const gchar *path,const gchar *text,guint offs
 gboolean insight_clang_available(void) {return FALSE;}
 InsightClangResult *insight_clang_parse(const gchar *path,const gchar *text,const gchar *root,const gchar *resources,GHashTable *overlays,GCancellable *cancel,GError **error) {(void)path;(void)text;(void)root;(void)resources;(void)overlays;(void)cancel;g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_NOT_SUPPORTED,"This build has no bundled Clang backend");return NULL;}
 #endif
+
+/* EN: Inspect class name/caret in path/text using root/resources/overlays; cancel/error returns NULL without editing or executing sources.
+ * RU: Исследует класс name/caret в path/text с root/resources/overlays; cancel/error даёт NULL без правок или исполнения исходников. */
+InsightClassReport *insight_clang_class_report(const gchar *path, const gchar *text, const gchar *root,
+    const gchar *resources, GHashTable *overlays, const gchar *name, guint caret, GCancellable *cancel, GError **error)
+{
+#ifdef HAVE_CLANG_CPP
+    return insight_clang_cpp_class_report(path, text, root, resources, overlays, name, caret, cancel, error);
+#else
+    (void)path;
+    (void)text;
+    (void)root;
+    (void)resources;
+    (void)overlays;
+    (void)name;
+    (void)caret;
+    (void)cancel;
+    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "This build has no bundled Clang backend");
+    return NULL;
+#endif
+}

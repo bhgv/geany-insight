@@ -6,6 +6,11 @@
 #endif
 #ifdef HAVE_CLANG_CPP
 #include "clang_calls.h"
+#include "class_report.h"
+#include <clang/AST/CXXInheritance.h>
+#include <clang/AST/Attr.h>
+#include <clang/Sema/Lookup.h>
+#include <clang/Sema/Sema.h>
 extern "C" {
 #include "../core/index.h"
 }
@@ -28,6 +33,7 @@ extern "C" {
 #include <clang/Lex/Lexer.h>
 #include <clang/Tooling/Tooling.h>
 #include <llvm/ADT/SmallString.h>
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -450,6 +456,7 @@ public:
 };
 }
 #include "clang-cpp/parse.inc"
+#include "clang-cpp/class-inspector.inc"
 extern "C" GPtrArray *insight_clang_cpp_complete(const gchar *path,const gchar *text,guint offset,const gchar *root,const gchar *resources,GHashTable *overlays,GCancellable *cancel,GError **error) {
  if(!path || !text || !insight_clang_source(path) || strlen(text)>2u*1024u*1024u || offset>strlen(text) || !g_utf8_validate(text,-1,nullptr) || !g_utf8_validate(text,offset,nullptr)) {g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_INVALID_ARGUMENT,"Invalid C/C++ completion source or offset");return nullptr;}if(cancel && g_cancellable_set_error_if_cancelled(cancel,error)) return nullptr;
  InsightClangResult command={};auto flags=flags_for(path,root,resources,&command);g_free(command.command_source);g_free(command.parse_language);if(command.ambiguous_command) {g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_NOT_SUPPORTED,"Ambiguous C/C++ header compilation settings");return nullptr;}

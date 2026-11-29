@@ -1,5 +1,7 @@
 # Geany Insight
 
+[Class Inspector](insight/docs/en/class-inspector.md) shows C++ ancestry, compiler-confirmed override chains and friend grants, plus static Python C3/MRO and method-binding origins.
+
 C/C++ now offers [compiler-bound Rename Symbol](insight/docs/en/semantic-rename.md): complete project/open-file preview, shadowing/overload identities, proposed-source reparsing and guarded buffer-only Apply with Undo.
 
 [Русский](README-ru.md)

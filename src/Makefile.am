@@ -760,3 +760,7 @@ libgeany_la_SOURCES += insight-relation-tree/branches.inc insight-relation-tree/
 libgeany_la_SOURCES += insight-rename.c insight-rename.h insight-rename/capture.inc insight-rename/review.inc insight-rename/jobs.inc insight-rename/apply.inc insight-rename/window.inc
 libgeany_la_SOURCES += ../insight/desktop/semantic_rename.c ../insight/desktop/semantic_rename.h ../insight/desktop/semantic-rename/bindings.inc ../insight/desktop/semantic-rename/prepare.inc
 libgeany_la_SOURCES += ../insight/core/rename_name.c ../insight/core/rename_name.h ../insight/desktop/clang-cpp/parse.inc ../insight/desktop/clang-cpp/rename.inc
+
+libgeany_la_SOURCES += insight-class-inspector.c insight-class-inspector.h insight-class-inspector/sources.inc insight-class-inspector/jobs.inc insight-class-inspector/review.inc insight-class-inspector/window.inc
+libgeany_la_SOURCES += ../insight/desktop/class_report.c ../insight/desktop/class_report.h ../insight/desktop/class_python.c ../insight/desktop/class_python.h ../insight/core/class_mro.c ../insight/core/class_mro.h
+libgeany_la_SOURCES += ../insight/desktop/class-python/declarations.inc ../insight/desktop/class-python/bases.inc ../insight/desktop/class-python/members.inc ../insight/desktop/class-python/report.inc ../insight/desktop/clang-cpp/class-inspector.inc ../insight/desktop/clang-cpp/class-methods.inc

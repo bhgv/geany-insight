@@ -7,6 +7,7 @@
 #include "geany.h"
 #include "insight-clang.h"
 #include "insight-rename.h"
+#include "insight-class-inspector.h"
 #include "insight-i18n.h"
 #include "insight-workbench.h"
 #include "insight-help.h"
@@ -134,6 +135,7 @@ GtkWidget *insight_clang_ui_init(GtkWidget *parent)
     clang_action(clang_menu, "Reanalyze C/C++ buffer with Clang", "insight-clang-reanalyze", G_CALLBACK(reanalyze), NULL);
     clang_action(clang_menu, "Clang analysis details…", "insight-clang-details-command", G_CALLBACK(details), NULL);
     insight_rename_init(clang_menu);
+    insight_class_inspector_init(parent);
     clang_action(clang_menu, "Clang C/C++ help…", NULL, G_CALLBACK(insight_help_show), "clang.md");
     handlers[0] = g_signal_connect_after(geany_object, "document-open", G_CALLBACK(document_event), NULL);
     handlers[1] = g_signal_connect_after(geany_object, "document-activate", G_CALLBACK(document_event), NULL);
