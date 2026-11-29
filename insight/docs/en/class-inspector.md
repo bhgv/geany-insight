@@ -28,7 +28,7 @@ Python uses the editor's bundled native indexer on fresh snapshots of the comple
 
 For ordinary literal base lists, C3 determines the static declaring owner and the later per-name lookup chain. For `D(B, C)` with `B(A)` and `C(A)`, the order is `D, B, C, A, object`: a method from C can win over a method from A even though B is the first parent. Methods overwritten later in the same class body and class attributes shadowing methods remain visible.
 
-This is a static declaration view. Dynamic base expressions, explicit metaclasses, decorated classes, missing modules and excessive ancestry prevent a complete MRO claim. Conditional/complex class bodies and unknown method decorators mark lookup uncertain. Properties remain descriptor bindings; the inspector does not infer the callable returned by an arbitrary descriptor/decorator or alias assignment. Runtime monkey patching, custom metaclass behavior, instance attributes and dynamically modified `__bases__` can differ from these declarations. Built-in method bodies are not expanded. No project code is executed.
+This is a static declaration view. Dynamic base expressions, explicit metaclasses, decorated classes, missing modules and excessive ancestry prevent a complete MRO claim. Conditional/complex class bodies, generated slot bindings and unknown method decorators mark lookup uncertain. Properties remain descriptor bindings; the inspector does not infer the callable returned by an arbitrary descriptor/decorator or alias assignment. Runtime monkey patching, custom metaclass behavior, instance attributes and dynamically modified `__bases__` can differ from these declarations. Built-in method bodies are not expanded. No project code is executed.
 
 ## Refresh and limits
 

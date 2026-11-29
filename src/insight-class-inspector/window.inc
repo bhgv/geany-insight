@@ -69,7 +69,8 @@ static void class_open(GtkWidget *widget, gpointer data)
     gboolean python = DOC_VALID(doc) && doc->file_name && class_python_path(doc->file_name);
     const gchar *dot = DOC_VALID(doc) && doc->file_name ? strrchr(doc->file_name, '.') : NULL;
     gboolean cpp = DOC_VALID(doc) && doc->file_name && (insight_clang_source(doc->file_name) ||
-        (dot && !g_ascii_strcasecmp(dot, ".inc") && doc->file_type->id == GEANY_FILETYPES_CPP));
+        (dot && !g_ascii_strcasecmp(dot, ".inc") && (doc->file_type->id == GEANY_FILETYPES_CPP ||
+            !g_strcmp0(insight_workbench_include_language(doc->file_name), "C++"))));
     if (!python && !cpp)
     {
         ui_set_statusbar(TRUE, "%s", insight_tr("Open a named C++ or Python source file first."));

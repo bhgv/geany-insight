@@ -250,13 +250,19 @@ jobs:
       - name: Verify C++ and Python class provenance and native inspection
         if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
         run: |
-          GEANY_INSIGHT_PREFIX="$PWD/_native-install" GEANY_RUN_GUI_TESTS=1 GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 xvfb-run -a -s '-screen 0 1600x1200x24' meson test -C _native --print-errorlogs 'Insight complete C3 class order' 'Insight C3 CPython oracle' 'Insight static Python class provenance' 'Insight compiler class provenance' 'Insight native C++ class inspector GUI' 'Insight native Python class inspector GUI' 'Insight Clang semantic frontend' 'Insight native semantic rename GUI' 'Insight expandable Relations tree GUI'
+          GEANY_INSIGHT_PREFIX="$PWD/_native-install" GEANY_RUN_GUI_TESTS=1 GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 xvfb-run -a -s '-screen 0 1600x1200x24' meson test -C _native --print-errorlogs 'Insight complete C3 class order' 'Insight C3 CPython oracle' 'Insight static Python class provenance' 'Insight compiler class provenance' 'Insight native C++ class inspector GUI' 'Insight native Python class inspector GUI' 'Insight Clang semantic frontend' 'Insight native semantic rename GUI' 'Insight expandable Relations tree GUI' || {
+            gdb --batch -ex run -ex 'thread apply all bt' --args _native/tests/test_insight_class_python > class-inspector-backtrace.txt 2>&1 || true
+            cat class-inspector-backtrace.txt
+            exit 1
+          }
       - name: Publish class inspector evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: class-inspector-evidence
-          path: _native/meson-logs/testlog.txt
+          path: |
+            _native/meson-logs/testlog.txt
+            class-inspector-backtrace.txt
           if-no-files-found: ignore
           retention-days: 3
       - name: Verify compiler-bound rename plans and native review

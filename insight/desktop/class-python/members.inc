@@ -77,6 +77,8 @@ static void py_member(PyClass *klass, const InsightSymbol *tag)
     member->begin = token;
     member->end = token + size;
     member->method = method;
+    if (!method && (!strcmp(tag->name, "__slots__") || !strcmp(tag->name, "__classcell__")))
+        klass->bindings_unknown = TRUE;
     if (method || nested)
     {
         gsize body = 0;
@@ -129,9 +131,13 @@ static void py_body(PyClass *klass)
                 }
             }
         }
-        if (!covered && source->mask[token] != '@' && !py_keyword(source, token, "pass") &&
-            !(end - token >= 3 && !memcmp(source->mask + token, "...", 3)))
-            klass->bindings_unknown = TRUE;
+        if (!covered)
+        {
+            if (memchr(source->mask + token, ';', end - token) ||
+                (source->mask[token] != '@' && !py_keyword(source, token, "pass") &&
+                !(end - token >= 3 && !memcmp(source->mask + token, "...", 3))))
+                klass->bindings_unknown = TRUE;
+        }
         at = end < source->native.length ? end + 1 : source->native.length;
     }
 }

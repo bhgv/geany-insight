@@ -17,6 +17,12 @@ static InsightClassRow *find(GPtrArray *rows, const gchar *name, const gchar *ow
         if (!strcmp(row->name, name) && (!owner || !strcmp(row->owner, owner)))
             return row;
     }
+    for (guint n = 0; n < rows->len; n++)
+    {
+        InsightClassRow *row = g_ptr_array_index(rows, n);
+        g_printerr("Available class row: %s / %s / %s\n", row->name, row->owner, row->state);
+    }
+    g_error("Missing Python class row: %s / %s", name, owner ? owner : "any");
     return NULL;
 }
 
@@ -116,6 +122,11 @@ static void binding_states(void)
     insight_class_report_free(report);
     report = inspect("if enabled:\n    class A:\n        def run(self): return 1\nclass D(A):\n    pass\n", "D");
     g_assert_cmpuint(report->order->len, ==, 0);
+    g_assert_true(report->partial);
+    insight_class_report_free(report);
+    report = inspect("class A:\n    def run(self): return 1\nclass B(A):\n    __slots__ = ('run',)\nclass D(B):\n    pass\n", "D");
+    g_assert_cmpstr(find(report->methods, "run", "unit.A")->state, ==, "Uncertain lookup");
+    g_assert_cmpstr(find(report->chains, "run", "unit.A")->state, ==, "Uncertain lookup");
     g_assert_true(report->partial);
     insight_class_report_free(report);
 }

@@ -191,6 +191,13 @@ static gboolean step(gpointer data)
             gtk_entry_set_text(GTK_ENTRY(named(view, "insight-class-inspector-filter")), "");
             choose("insight-class-inspector-methods", "run", python ? "bases.C" : "D");
             click("insight-class-inspector-open");
+            if (document_get_current() == origin)
+            {
+                const gchar *message = gtk_label_get_text(GTK_LABEL(named(view, "insight-class-inspector-status")));
+                if (g_str_has_prefix(message, "Project indexing is not ready."))
+                    break;
+                g_error("Source navigation rejected: %s", message);
+            }
             g_assert_cmpstr(document_get_current()->file_name, ==, parent_path);
             {
                 ScintillaObject *sci = document_get_current()->editor->sci;

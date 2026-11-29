@@ -63,7 +63,7 @@ static void py_method_rows(PyWork *work, PyClass *selected, const unsigned *orde
                 if (work->report->chains->len < 4096)
                 {
                     InsightClassRow *chain = py_member_row(work, klass, member,
-                        !complete ? "MRO unavailable" : earlier ? "Later MRO binding" : "First MRO binding");
+                        !complete ? "MRO unavailable" : uncertain ? "Uncertain lookup" : earlier ? "Later MRO binding" : "First MRO binding");
                     g_free(chain->signature);
                     chain->signature = g_strdup_printf("MRO #%" G_GSIZE_FORMAT " %s", n + 1, member->symbol->signature);
                     g_ptr_array_add(work->report->chains, chain);
