@@ -61,6 +61,24 @@ class RenameRecords : public clang::RecursiveASTVisitor<RenameRecords> {
         return false;
     }
 
+    /* EN: Prefer designator's newer field-declaration accessor; priority selects this overload without version assumptions.
+     * RU: Предпочитает новый метод получения объявления поля designator; priority выбирает перегрузку без предположений о версии. */
+    template<typename Designator>
+    static auto field_declaration(const Designator &designator, int priority) -> decltype(designator.getFieldDecl())
+    {
+        (void)priority;
+        return designator.getFieldDecl();
+    }
+
+    /* EN: Fall back to designator's legacy field accessor; priority is an overload tag and the result remains borrowed from the AST.
+     * RU: Использует прежний метод получения поля designator; priority — метка перегрузки, результат остаётся заимствованным из AST. */
+    template<typename Designator>
+    static auto field_declaration(const Designator &designator, long priority) -> decltype(designator.getField())
+    {
+        (void)priority;
+        return designator.getField();
+    }
+
     /* EN: Append one exact/bounded proof for decl at location, marking declaration tokens and noneditable spelling locations explicitly.
      * RU: Добавляет точное ограниченное доказательство decl в location, явно отмечая объявления и нередактируемые позиции написания. */
     void record(const clang::NamedDecl *decl, clang::SourceLocation location, bool declaration)
@@ -213,7 +231,7 @@ public:
     {
         for (const auto &designator : expr->designators())
             if (designator.isFieldDesignator())
-                record(designator.getFieldDecl(), designator.getFieldLoc(), false);
+                record(field_declaration(designator, 0), designator.getFieldLoc(), false);
         return active();
     }
 

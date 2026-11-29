@@ -193,6 +193,17 @@ gboolean insight_rename_prepare(InsightRenameBatch *batch, GCancellable *cancel,
     for (guint n = 0; n < batch->files->len; n++)
         if (!rename_plan_file(batch, g_ptr_array_index(batch->files, n), error))
             goto done;
+    gsize proposed_bytes = 0;
+    for (guint n = 0; n < batch->files->len; n++)
+    {
+        InsightRenameFile *file = g_ptr_array_index(batch->files, n);
+        proposed_bytes += strlen(file->after ? file->after : file->before);
+    }
+    if (proposed_bytes > 32u * 1024u * 1024u)
+    {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE, "Proposed rename sources exceed the complete 32 MiB compiler overlay limit");
+        goto done;
+    }
     if (!origin->plan || batch->affected > 128 || batch->hits > 100000)
     {
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NO_SPACE, "Rename requires a complete plan within 128 changed files and 100,000 tokens");
