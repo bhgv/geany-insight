@@ -120,9 +120,11 @@ static void class_open(GtkWidget *widget, gpointer data)
     GtkWidget *panes = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
     gtk_box_pack_start(GTK_BOX(box), panes, TRUE, TRUE, 0);
     GtkWidget *notebook = gtk_notebook_new();
+    view->tabs = notebook;
     gtk_widget_set_name(notebook, "insight-class-inspector-tabs");
     gtk_widget_set_size_request(notebook, 100, 220);
     class_tables(view, notebook);
+    g_signal_connect_after(notebook, "switch-page", G_CALLBACK(class_page_changed), view);
     gtk_paned_pack1(GTK_PANED(panes), notebook, TRUE, FALSE);
     GtkWidget *preview_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
     view->preview_label = gtk_label_new("");

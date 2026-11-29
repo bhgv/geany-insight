@@ -23,7 +23,7 @@
 #define SEND(s,m,w,l) scintilla_send_message(s,m,w,l)
 enum { CLASS_NAME, CLASS_OWNER, CLASS_SIGNATURE, CLASS_STATUS, CLASS_LOCATION, CLASS_ROW, CLASS_COLUMNS };
 typedef struct {
-    GtkWidget *window, *query, *inspect, *stop, *status, *friends, *open, *drill, *filter, *preview_label;
+    GtkWidget *window, *query, *inspect, *stop, *status, *friends, *open, *drill, *filter, *preview_label, *tabs;
     GtkWidget *tables[5];
     GtkTreeStore *tree;
     GtkListStore *lists[4];

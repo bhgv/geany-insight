@@ -104,11 +104,14 @@ static gboolean row_match(GtkTreeModel *model, GtkTreePath *path, GtkTreeIter *i
     return found;
 }
 
-/* EN: Select exact name/owner row in the production table, expanding ancestors as needed.
- * RU: Выбирает точную строку name/owner в рабочей table, при необходимости раскрывая предков. */
+/* EN: Activate the production table's page and select exact name/owner row, expanding ancestors as needed.
+ * RU: Открывает вкладку рабочей table и выбирает точную строку name/owner, при необходимости раскрывая предков. */
 static void choose(const gchar *table, const gchar *name, const gchar *owner)
 {
     GtkTreeView *tree = GTK_TREE_VIEW(named(view, table));
+    GtkNotebook *tabs = GTK_NOTEBOOK(named(view, "insight-class-inspector-tabs"));
+    GtkWidget *page = gtk_widget_get_parent(GTK_WIDGET(tree));
+    gtk_notebook_set_current_page(tabs, gtk_notebook_page_num(tabs, page));
     FindRow match = {name, owner, NULL};
     gtk_tree_model_foreach(gtk_tree_view_get_model(tree), row_match, &match);
     if (!match.path)
@@ -171,6 +174,22 @@ static gboolean step(gpointer data)
                 g_assert_cmpint(gtk_tree_model_iter_n_children(mro, NULL), ==, python ? 5 : 0);
                 GtkTreeModel *friends = gtk_tree_view_get_model(GTK_TREE_VIEW(named(view, "insight-class-inspector-friends")));
                 g_assert_cmpint(gtk_tree_model_iter_n_children(friends, NULL), ==, python ? 0 : 2);
+            }
+            {
+                GtkNotebook *tabs = GTK_NOTEBOOK(named(view, "insight-class-inspector-tabs"));
+                GtkTreeView *mro = GTK_TREE_VIEW(named(view, "insight-class-inspector-mro"));
+                gtk_tree_selection_unselect_all(gtk_tree_view_get_selection(mro));
+                gtk_notebook_set_current_page(tabs, 4);
+                g_assert_false(gtk_widget_get_sensitive(named(view, "insight-class-inspector-open")));
+                gtk_notebook_set_current_page(tabs, 1);
+                g_assert_true(gtk_widget_get_sensitive(named(view, "insight-class-inspector-open")));
+                if (!python)
+                {
+                    GtkToggleButton *friends = GTK_TOGGLE_BUTTON(named(view, "insight-class-inspector-show-friends"));
+                    gtk_toggle_button_set_active(friends, FALSE);
+                    gtk_toggle_button_set_active(friends, TRUE);
+                    g_assert_true(gtk_widget_get_sensitive(named(view, "insight-class-inspector-open")));
+                }
             }
             g_assert_true(g_file_set_contents(parent_path, python ? "# changed\n" : "// changed\n", -1, NULL));
             click("insight-class-inspector-open");

@@ -131,10 +131,11 @@ static void binding_states(void)
     insight_class_report_free(report);
 }
 
-/* EN: Run immutable production Python class tests with real bundled indexing; source sentinel and cancelled requests remain untouched.
- * RU: Выполняет неизменяемые проверки классов Python настоящим встроенным индексатором; контрольный файл и отменённые запросы остаются нетронутыми. */
+/* EN: Initialize the application's Tag Manager and run immutable Python class checks; source sentinel and cancelled requests remain untouched.
+ * RU: Инициализирует Tag Manager приложения и проверяет неизменяемые классы Python; контрольный файл и отменённые запросы остаются нетронутыми. */
 int main(void)
 {
+    tm_get_workspace();
     root = g_dir_make_tmp("class-python-XXXXXX", NULL);
     unit = g_build_filename(root, "unit.py", NULL);
     g_assert_true(g_file_set_contents(unit, "# disk sentinel\n", -1, NULL));

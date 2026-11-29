@@ -29,12 +29,16 @@ static void class_preview(ClassView *view, InsightClassRow *row)
     g_free(label);
 }
 
-/* EN: Select row from selection for view and update its captured-source preview; model rebuilding never dereferences obsolete report rows.
- * RU: Выбирает строку selection для view и обновляет просмотр снимка; перестроение модели не обращается к старым строкам отчёта. */
+/* EN: Select row from the active page's selection for view and update its captured preview; rebuilding and inactive tables cannot redirect navigation.
+ * RU: Выбирает строку selection активной вкладки view и обновляет снимок; перестроение и скрытые таблицы не перенаправляют навигацию. */
 static void class_selected(GtkTreeSelection *selection, gpointer data)
 {
     ClassView *view = data;
     if (view->setting)
+        return;
+    gint page = gtk_notebook_get_current_page(GTK_NOTEBOOK(view->tabs));
+    if (page < 0 || (guint)page >= G_N_ELEMENTS(view->tables) ||
+        gtk_tree_selection_get_tree_view(selection) != GTK_TREE_VIEW(view->tables[page]))
         return;
     GtkTreeModel *model = NULL;
     GtkTreeIter iter;
@@ -43,6 +47,17 @@ static void class_selected(GtkTreeSelection *selection, gpointer data)
         gtk_tree_model_get(model, &iter, CLASS_ROW, &view->selected, -1);
     class_preview(view, view->selected);
     class_controls(view);
+}
+
+/* EN: Restore the active table's selection after notebook changes to page/number; inactive tabs never keep the source actions pointed elsewhere.
+ * RU: Восстанавливает выбор активной таблицы после смены notebook на page/number; действия исходника не остаются направлены на другую вкладку. */
+static void class_page_changed(GtkNotebook *notebook, GtkWidget *page, guint number, gpointer data)
+{
+    (void)notebook;
+    (void)page;
+    ClassView *view = data;
+    if (number < G_N_ELEMENTS(view->tables))
+        class_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(view->tables[number])), view);
 }
 
 /* EN: Set iter's translated display columns from borrowed report row in store, which may be a tree or list model.
@@ -98,8 +113,8 @@ static void class_tree(ClassView *view)
     class_controls(view);
 }
 
-/* EN: Publish report category rows in view after all previous models have been cleared; no source document is opened.
- * RU: Публикует строки категорий report в view после очистки старых моделей; исходные документы не открываются. */
+/* EN: Publish report categories in view after old models are cleared and select the ancestry page; no source document is opened.
+ * RU: Публикует категории отчёта в view после очистки старых моделей и выбирает вкладку предков; исходные документы не открываются. */
 static void class_populate(ClassView *view)
 {
     GPtrArray *rows[] = {view->report->methods, view->report->chains, view->report->friends, view->report->order};
@@ -110,6 +125,7 @@ static void class_populate(ClassView *view)
             gtk_list_store_append(view->lists[n], &iter);
             class_store_row(view->lists[n], &iter, g_ptr_array_index(rows[n], r));
         }
+    gtk_notebook_set_current_page(GTK_NOTEBOOK(view->tabs), 0);
     class_tree(view);
     gchar *message = g_strdup_printf("%s • %s • %s\n%s", view->report->name, view->report->language,
         insight_tr(view->report->partial ? "Partial inspection — see row states" : "Captured declaration analysis"),
@@ -215,10 +231,14 @@ static void class_drill(GtkWidget *widget, gpointer data)
     class_inspect(NULL, view);
 }
 
-/* EN: Rebuild friendship display after toggle changes; button is unused and compiler analysis is reused unchanged.
- * RU: Перестраивает показ дружбы после переключения; button не используется, анализ компилятора переиспользуется без изменений. */
+/* EN: Rebuild view's friendship display and restore the active table's selection; button is unused and compiler analysis is reused unchanged.
+ * RU: Перестраивает дружбу view и восстанавливает выбор активной таблицы; button не используется, анализ компилятора переиспользуется без изменений. */
 static void class_friends_toggle(GtkToggleButton *button, gpointer data)
 {
     (void)button;
-    class_tree(data);
+    ClassView *view = data;
+    class_tree(view);
+    gint page = gtk_notebook_get_current_page(GTK_NOTEBOOK(view->tabs));
+    if (page >= 0)
+        class_page_changed(GTK_NOTEBOOK(view->tabs), NULL, page, view);
 }
