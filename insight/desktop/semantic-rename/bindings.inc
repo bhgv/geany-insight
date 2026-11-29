@@ -129,6 +129,55 @@ failed:
     return NULL;
 }
 
+/* EN: Require every selected included declaration/reference in batch to have an identical main-file span/name/usr proof; errors reject conflicting contexts.
+ * RU: Требует одинакового доказательства диапазона/имени/usr главного файла для каждого включённого объявления/ссылки batch; error запрещает разные контексты. */
+static gboolean rename_cross_file_proofs(const InsightRenameBatch *batch, const gchar *name, const gchar *usr, GError **error)
+{
+    GHashTable *sources = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, (GDestroyNotify)g_hash_table_unref);
+    for (guint n = 0; n < batch->files->len; n++)
+    {
+        InsightRenameFile *file = g_ptr_array_index(batch->files, n);
+        GHashTable *spans = g_hash_table_new(g_direct_hash, g_direct_equal);
+        g_hash_table_insert(sources, file->path, spans);
+        gsize length = strlen(file->after ? file->after : file->before);
+        for (gsize r = 0; r < insight_index_count(file->analysis->relations); r++)
+        {
+            const InsightSymbol *row = insight_index_at(file->analysis->relations, r);
+            gsize begin = 0, end = 0;
+            if (rename_written_kind(row->kind) && !strcmp(row->name, name) && !strcmp(row->scope, usr) &&
+                g_str_has_prefix(row->type, "eligible") && rename_span(row, length, &begin, &end))
+                g_hash_table_insert(spans, GSIZE_TO_POINTER(begin + 1), GSIZE_TO_POINTER(end + 1));
+        }
+    }
+    gboolean valid = TRUE;
+    for (guint n = 0; valid && n < batch->files->len; n++)
+    {
+        InsightRenameFile *file = g_ptr_array_index(batch->files, n);
+        for (gsize r = 0; r < insight_index_count(file->analysis->relations); r++)
+        {
+            const InsightSymbol *row = insight_index_at(file->analysis->relations, r);
+            if (strcmp(row->kind, "@renameoutside") || strcmp(row->scope, usr))
+                continue;
+            InsightRenameFile *target = rename_file(batch, row->signature);
+            GHashTable *spans = target ? g_hash_table_lookup(sources, target->path) : NULL;
+            InsightSymbol outside = *row;
+            outside.signature = row->type;
+            gsize begin = 0, end = 0;
+            gsize length = target ? strlen(target->after ? target->after : target->before) : 0;
+            if (strcmp(row->name, name) || !spans || !rename_span(&outside, length, &begin, &end) ||
+                g_hash_table_lookup(spans, GSIZE_TO_POINTER(begin + 1)) != GSIZE_TO_POINTER(end + 1))
+            {
+                g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
+                    "Included declarations or references lack matching source-context proofs. Configure compile_commands.json and Preview again.");
+                valid = FALSE;
+                break;
+            }
+        }
+    }
+    g_hash_table_unref(sources);
+    return valid;
+}
+
 /* EN: Build file's exact selected-identity plan, checking all same-name code tokens and requiring a fresh unused new name.
  * RU: Строит точный план выбранной идентичности file, проверяя все одноимённые токены и свободное новое имя. */
 static gboolean rename_plan_file(InsightRenameBatch *batch, InsightRenameFile *file, GError **error)

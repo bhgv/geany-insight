@@ -171,6 +171,43 @@ static void project_sources(void)
     g_free(b);
 }
 
+/* EN: Reject a C-parsed .h declaration that belongs to the C++ identity in a TU, including noncanonical redeclarations in a second header.
+ * RU: Запрещает C-разбор .h-объявления, принадлежащего C++-идентичности в TU, включая неканонические повторные объявления другого заголовка. */
+static void conflicting_header_contexts(void)
+{
+    gchar *cpp = g_build_filename(root, "conflict.cpp", NULL);
+    gchar *first = g_build_filename(root, "first.hpp", NULL);
+    gchar *second = g_build_filename(root, "second.h", NULL);
+    const gchar *declaration = "int compute(int);\n";
+    const gchar *inputs[] = {
+        "#include \"second.h\"\nint compute(int x){return x;} int use(){return compute(1);}\n",
+        "#include \"first.hpp\"\n#include \"second.h\"\nint compute(int x){return x;} int use(){return compute(1);}\n"
+    };
+    g_assert_true(g_file_set_contents(first, declaration, -1, NULL));
+    g_assert_true(g_file_set_contents(second, declaration, -1, NULL));
+    for (guint n = 0; n < G_N_ELEMENTS(inputs); n++)
+    {
+        GError *error = NULL;
+        InsightRenameBatch *batch = insight_rename_batch_new(cpp, strstr(inputs[n], "compute(int x)") - inputs[n],
+            "fresh_function", root, NULL);
+        g_assert_true(insight_rename_batch_add(batch, cpp, inputs[n], NULL, 1, FALSE, &error));
+        if (n)
+            g_assert_true(insight_rename_batch_add(batch, first, declaration, NULL, 2, FALSE, &error));
+        g_assert_true(insight_rename_batch_add(batch, second, declaration, NULL, 3, FALSE, &error));
+        g_assert_false(insight_rename_prepare(batch, NULL, &error));
+        g_assert_error(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
+        g_assert_nonnull(strstr(error->message, "source-context proofs"));
+        g_clear_error(&error);
+        g_assert_false(g_file_test(cpp, G_FILE_TEST_EXISTS));
+        insight_rename_batch_free(batch);
+    }
+    g_remove(first);
+    g_remove(second);
+    g_free(cpp);
+    g_free(first);
+    g_free(second);
+}
+
 /* EN: Run real compiler proof tests when bundled Clang is available; return 77 for an intentionally unavailable backend.
  * RU: Выполняет проверки настоящего компилятора при наличии Clang; возвращает 77 при намеренно отсутствующем backend. */
 int main(void)
@@ -182,6 +219,7 @@ int main(void)
     identities();
     refusal_cases();
     project_sources();
+    conflicting_header_contexts();
     g_rmdir(root);
     g_free(root);
     g_print("Semantic rename: exact identities, shadowing, overloads, members, designated fields, parameters, UTF-8/CRLF/BOM, typed .inc, multi-TU overlays, dependency guards and conservative refusals passed\n");

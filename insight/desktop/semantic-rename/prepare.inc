@@ -124,6 +124,8 @@ static gboolean rename_has_definition(InsightRenameBatch *batch)
  * RU: Проверяет все запланированные новые позиции batch по new_usr; иная/неоднозначная привязка даёт FALSE/error. */
 static gboolean rename_verify(InsightRenameBatch *batch, const gchar *new_usr, GError **error)
 {
+    if (!rename_cross_file_proofs(batch, batch->new_name, new_usr, error))
+        return FALSE;
     for (guint n = 0; n < batch->files->len; n++)
     {
         InsightRenameFile *file = g_ptr_array_index(batch->files, n);
@@ -190,6 +192,8 @@ gboolean insight_rename_prepare(InsightRenameBatch *batch, GCancellable *cancel,
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED, "The selected symbol has no definition in this source scope");
         goto done;
     }
+    if (!rename_cross_file_proofs(batch, batch->old_name, batch->usr, error))
+        goto done;
     for (guint n = 0; n < batch->files->len; n++)
         if (!rename_plan_file(batch, g_ptr_array_index(batch->files, n), error))
             goto done;

@@ -3717,3 +3717,4 @@ Duplicate rename source path	Повторяющийся путь исходни�
 A compiler configuration or header dependency changed. Preview again.	Настройки компилятора либо заголовочная зависимость изменились. Повторите предпросмотр.
 Rename compiler proofs exceed 500,000 retained records	Доказательства компилятора превышают предел 500 000 сохраняемых записей
 Proposed rename sources exceed the complete 32 MiB compiler overlay limit	Предполагаемые исходники превышают полный предел буферов компилятора 32 МиБ
+Included declarations or references lack matching source-context proofs. Configure compile_commands.json and Preview again.	Для включённых объявлений или ссылок нет совпадающих доказательств в исходниках. Настройте compile_commands.json и повторите предпросмотр.

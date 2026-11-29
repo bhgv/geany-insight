@@ -88,7 +88,7 @@ class RenameRecords : public clang::RecursiveASTVisitor<RenameRecords> {
         std::string name = decl->getIdentifier()->getName().str();
         auto expansion = sm.getExpansionLoc(location);
         bool main = sm.isWrittenInMainFile(expansion);
-        if (!main && (declaration || !options.usr || !options.name || name != options.name))
+        if (!main && (!options.usr || !options.name || name != options.name))
             return;
         llvm::SmallString<128> identity;
         if (clang::index::generateUSRForDecl(decl->getCanonicalDecl(), identity) || identity.empty())
@@ -113,6 +113,10 @@ class RenameRecords : public clang::RecursiveASTVisitor<RenameRecords> {
             canonical = file.empty() ? nullptr : insight_canonicalize_filename(file.c_str(), nullptr);
             span = canonical ? canonical : "";
             g_free(canonical);
+            unsigned begin = sm.getFileOffset(expansion);
+            unsigned size = clang::Lexer::MeasureTokenLength(expansion, sm, language);
+            eligibility = own(std::to_string(begin) + ":" + std::to_string(begin + size) + ":1");
+            line = sm.getSpellingLineNumber(expansion);
         }
         else
         {
