@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* EN: Declares the asynchronous Playground runner for Swift, Lua and Python.
- * RU: Объявляет асинхронный запуск Playground для Swift, Lua и Python. */
+/* EN: Declares the asynchronous runner for Playground and native shell tools.
+ * RU: Объявляет асинхронный запуск Playground и инструментов оболочки. */
 
 #ifndef INSIGHT_PLAYGROUND_RUN_H
 #define INSIGHT_PLAYGROUND_RUN_H
@@ -10,6 +10,8 @@
 typedef struct InsightPlaygroundRun InsightPlaygroundRun;
 typedef void (*InsightPlaygroundLocation)(guint line, gpointer data);
 typedef void (*InsightPlaygroundInput)(const gchar *error, gpointer data);
+typedef void (*InsightShellRange)(guint start, guint end, gpointer data);
+typedef void (*InsightShellVariable)(const gchar *value, gboolean truncated, gboolean failed, gpointer data);
 
 typedef enum
 {
@@ -33,6 +35,9 @@ typedef struct
 	InsightPlaygroundInput input_changed;
 	gboolean shell_check;
 	InsightPlaygroundLocation shell_paused;
+	InsightShellRange shell_range;
+	InsightShellVariable shell_variable;
+	const gchar *shell_breakpoints;
 } InsightPlaygroundOptions;
 
 typedef enum
@@ -59,6 +64,9 @@ gboolean insight_playground_run_has_input(const InsightPlaygroundRun *run);
 gboolean insight_playground_run_can_input(const InsightPlaygroundRun *run);
 gboolean insight_playground_run_send(InsightPlaygroundRun *run, const gchar *text);
 gboolean insight_playground_run_end_input(InsightPlaygroundRun *run);
-gboolean insight_script_resume(InsightPlaygroundRun *run, guint line, gboolean continuous, GError **error);
+gboolean insight_script_resume(InsightPlaygroundRun *run, guint line, gboolean continuous,
+	guint target, GError **error);
+gboolean insight_script_breakpoints(InsightPlaygroundRun *run, const gchar *lines, GError **error);
+gboolean insight_script_inspect(InsightPlaygroundRun *run, guint line, const gchar *name, GError **error);
 
 #endif

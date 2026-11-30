@@ -3921,6 +3921,17 @@ Before the first marker	До первого маркера
 Showing the first 4096 Playground cells	Показаны первые 4096 ячеек Playground
 Shell Scripting Help…	Справка по Bash и ash…
 Step Through Current Script…	Выполнить текущий скрипт по шагам…
+Toggle Breakpoint at Cursor	Переключить точку останова под курсором
+Clear Shell Breakpoints	Снять все точки останова в скрипте
+Place the source cursor on a later shell statement	Поставьте курсор в исходнике на команду после текущей
+Variable name	Имя переменной
+Inspect Variable	Посмотреть переменную
+Enter a shell variable name	Введите имя переменной оболочки
+Reading shell variable…	Чтение переменной оболочки…
+Could not read shell variable	Не удалось прочитать переменную оболочки
+Variable is empty	Переменная пуста
+Variable is unset	Переменная не задана
+Variable value truncated	Значение переменной сокращено
 Paused before line {value}	Остановка перед строкой {value}
 Shell syntax check passed	Проверка синтаксиса прошла
 Shell script finished	Скрипт оболочки завершён

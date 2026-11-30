@@ -13,9 +13,15 @@ Choose **Step Through Current Script…** in the language's Tools menu. The debu
 | Action | Result |
 | --- | --- |
 | **Step** | Execute the current unit and wait before the next one. |
-| **Continue** | Execute the remaining units without pauses. |
+| **Continue** | Run to the next breakpoint or the end of the script. |
+| **Run to Cursor** | Run to the later statement under the source caret, pausing early if a breakpoint is hit. |
 | **Go to Source** | Open the current step in the unchanged editor buffer. |
+| **Inspect Variable** | Read a named variable from the paused interpreter. |
 | **Send** / **Send EOF** | Send an input line or close the script's standard input. |
 | **Stop** | Stop the active interpreter. |
+
+Use **Toggle Breakpoint at Cursor** in **Tools → Bash** or **Tools → ash** to add or remove a red marker on the current line. **Clear Shell Breakpoints** removes all the markers in this buffer. You can change them during a debug session while the source is unchanged. A marker or caret inside a multi-line statement selects the start of that statement. Blank lines and standalone comments between statements have no stop of their own. Markers are kept in the open editor buffer for subsequent runs.
+
+At a pause, type a variable name without a leading `$` and press **Inspect Variable** or **Enter**. You can read variables that were never exported. The debugger distinguishes unset variables from empty values and shows up to 4096 bytes of a value, including line breaks. Bash arrays are read as scalar expansions.
 
 Stepping requires a POSIX host and Python 3.8 or later. It accepts snapshots up to 2048 physical lines. The debugger introduces a startup script and a step function, so use a normal run for scripts that depend on the exact value of `$0` or on observing every shell command through a trap. The step function uses names with the `__geany_shell_` prefix.

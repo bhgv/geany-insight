@@ -33,6 +33,7 @@ struct InsightPlaygroundRun
 	gchar *snapshot;
 	gchar *events;
 	gchar *shell_control;
+	guint shell_serial;
 	gint shell_group;
 	GFileInputStream *event_input;
 	GString *pending;
@@ -52,10 +53,14 @@ struct InsightPlaygroundRun
 	InsightPlaygroundValue value;
 	InsightPlaygroundLocation location;
 	InsightPlaygroundLocation shell_paused;
+	InsightShellRange shell_range;
+	InsightShellVariable shell_variable;
 	InsightPlaygroundInput input_changed;
 	InsightPlaygroundFinished finished;
 	gpointer data;
 };
+
+static void interrupt_run(InsightPlaygroundRun *run, InsightPlaygroundRunResult result);
 
 /* EN: Remove the private inputs and compiler files of run. Only immediate
  * files inside the owned directory are removed.
@@ -87,98 +92,7 @@ static void remove_snapshot(InsightPlaygroundRun *run)
 	g_clear_pointer(&run->directory, g_free);
 }
 
-/* EN: Decode one UTF-8 Base64 field from encoded. Return an owned string, or
- * NULL if the bytes are invalid or contain a NUL.
- * RU: Декодирует поле UTF-8 Base64 encoded. Возвращает выделенную строку
- * либо NULL при неверных байтах или NUL. */
-static gchar *event_field(const gchar *encoded)
-{
-	if (!*encoded)
-		return g_strdup("");
-	gsize length = 0;
-	guchar *bytes = g_base64_decode(encoded, &length);
-	gchar *decoded = g_utf8_validate((const gchar *)bytes, length, NULL) ?
-		g_strndup((const gchar *)bytes, length) : NULL;
-	g_free(bytes);
-	return decoded;
-}
-
-/* EN: Deliver complete value and error-location records for run. Keep an incomplete line.
- * RU: Передаёт полные записи значений и позиции ошибки для run. Сохраняет неполную строку. */
-static void dispatch_events(InsightPlaygroundRun *run)
-{
-	GString *pending = run->pending_events;
-	gsize offset = 0;
-	while (offset < pending->len && (run->value || run->location || run->shell_paused))
-	{
-		const gchar *start = pending->str + offset;
-		const gchar *end = memchr(start, '\n', pending->len - offset);
-		if (!end)
-			break;
-		gsize length = end - start;
-		offset += length + 1;
-		if (length > 4096 || memchr(start, '\0', length))
-			continue;
-		gchar *record = g_strndup(start, length);
-		gchar **columns = g_strsplit(record, "\t", 4);
-		guint64 line = 0;
-		guint fields = g_strv_length(columns);
-		if (run->location && fields == 2 && g_str_equal(columns[0], "error") &&
-			g_ascii_string_to_unsigned(columns[1], 10, 1, G_MAXINT, &line, NULL))
-			run->location(line, run->data);
-		else if (run->shell_paused && fields == 2 && g_str_equal(columns[0], "step") &&
-			g_ascii_string_to_unsigned(columns[1], 10, 1, G_MAXINT, &line, NULL))
-			run->shell_paused(line, run->data);
-		else if (run->value && fields == 3 &&
-			g_ascii_string_to_unsigned(columns[0], 10, 1, G_MAXINT, &line, NULL))
-		{
-			gchar *name = event_field(columns[1]);
-			gchar *value = event_field(columns[2]);
-			if (name && value)
-				run->value(line, name, value, run->data);
-			g_free(name);
-			g_free(value);
-		}
-		g_strfreev(columns);
-		g_free(record);
-	}
-	g_string_erase(pending, 0, offset);
-}
-
-/* EN: Read up to budget event bytes for run from the open regular file.
- * EOF can be temporary while the process is writing. A read error stops polling.
- * RU: Читает до budget байтов событий run из открытого обычного файла.
- * EOF бывает временным при работе процесса. Ошибка чтения прекращает опрос. */
-static void publish_values(InsightPlaygroundRun *run, gsize budget)
-{
-	gchar bytes[4096];
-	budget = MIN(budget, PLAYGROUND_EVENT_LIMIT - run->received_events);
-	while (run->event_input && (run->value || run->location || run->shell_paused) && budget)
-	{
-		gssize length = g_input_stream_read(G_INPUT_STREAM(run->event_input), bytes,
-			MIN(budget, sizeof bytes), NULL, NULL);
-		if (length < 0)
-			run->received_events = PLAYGROUND_EVENT_LIMIT;
-		if (length <= 0)
-			break;
-		run->received_events += length;
-		budget -= length;
-		g_string_append_len(run->pending_events, bytes, length);
-		dispatch_events(run);
-	}
-}
-
-/* EN: Display newly written events for run in data and stop at the byte cap.
- * RU: Показывает новые события run из data и прекращает опрос при пределе байтов. */
-static gboolean poll_values(gpointer data)
-{
-	InsightPlaygroundRun *run = data;
-	publish_values(run, 8192);
-	if (run->received_events < PLAYGROUND_EVENT_LIMIT)
-		return G_SOURCE_CONTINUE;
-	run->value_timer = 0;
-	return G_SOURCE_REMOVE;
-}
+#include "playground_events.inc"
 
 /* EN: Release run after asynchronous reads, input and process wait have completed.
  * RU: Освобождает run после завершения асинхронного чтения, ввода и ожидания процесса. */
@@ -428,6 +342,8 @@ InsightPlaygroundRun *insight_playground_run_start(const gchar *source, gsize le
 	run->value = value;
 	run->location = options->location;
 	run->shell_paused = options->shell_paused;
+	run->shell_range = options->shell_range;
+	run->shell_variable = options->shell_variable;
 	run->input_changed = options->input_changed;
 	run->finished = finished;
 	run->data = data;
@@ -477,6 +393,8 @@ void insight_playground_run_close(InsightPlaygroundRun *run)
 	run->value = NULL;
 	run->location = NULL;
 	run->shell_paused = NULL;
+	run->shell_range = NULL;
+	run->shell_variable = NULL;
 	run->input_changed = NULL;
 	run->finished = NULL;
 	insight_playground_run_stop(run);

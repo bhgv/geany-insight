@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* EN: Exercises native shell filetypes, stepping, syntax checking and execution.
- * RU: Проверяет типы файлов оболочки, шаги, синтаксис и запуск в редакторе. */
+/* EN: Exercises shell filetypes, debugger controls, syntax checking and execution.
+ * RU: Проверяет типы файлов оболочки, команды отладки, синтаксис и запуск. */
 
 static const gchar shell_source[] =
 	"# a dirty buffer\n"
-	"value=4\n"
+	"set -uC; value=4; empty=; display=$(printf 'first\\nsecond')\n"
 	"false\n"
 	"seen=$?\n"
 	"speak() {\n"
@@ -44,13 +44,20 @@ static gboolean shell_editor_ready(GeanyDocument *doc)
 	return FALSE;
 }
 
-/* EN: Open action through the editor's shell menu and locate its native window.
- * RU: Запускает action из меню оболочки и находит штатное окно. */
-static void open_shell_action(const gchar *action)
+/* EN: Invoke action in the editor's current shell menu.
+ * RU: Выполняет action в меню текущей оболочки. */
+static void shell_menu_action(const gchar *action)
 {
 	gchar *name = g_strdup_printf("insight-tools-%s-%s", shell_fixture_ash ? "ash" : "bash", action);
 	command(name);
 	g_free(name);
+}
+
+/* EN: Open action through the editor's shell menu and locate its native window.
+ * RU: Запускает action из меню оболочки и находит штатное окно. */
+static void open_shell_action(const gchar *action)
+{
+	shell_menu_action(action);
 	GList *windows = gtk_window_list_toplevels();
 	shell_dialog = NULL;
 	for (GList *item = windows; item && !shell_dialog; item = item->next)
@@ -72,8 +79,66 @@ static void click_shell(const gchar *name)
 	gtk_button_clicked(GTK_BUTTON(button));
 }
 
-/* EN: Drive the editor shell scenario on a timer. data is unused.
- * RU: Выполняет проверку оболочки в редакторе по таймеру. data не используется. */
+/* EN: Place the caret in doc on the one-based line.
+ * RU: Ставит курсор в doc на строку line, считая с единицы. */
+static void shell_caret(GeanyDocument *doc, guint line)
+{
+	ScintillaObject *sci = doc->editor->sci;
+	sci_set_current_position(sci, sci_get_position_from_line(sci, line - 1), FALSE);
+}
+
+/* EN: Request name from the current paused interpreter.
+ * RU: Запрашивает переменную name у приостановленного интерпретатора. */
+static void shell_inspect_name(const gchar *name)
+{
+	GtkWidget *entry = named(shell_dialog, "insight-shell-variable-name");
+	gtk_entry_set_text(GTK_ENTRY(entry), name);
+	click_shell("insight-shell-inspect");
+}
+
+/* EN: Compare the inspector contents to expected once an asynchronous request finishes.
+ * RU: После завершения асинхронного запроса сравнивает результат с expected. */
+static gboolean shell_inspection_ready(const gchar *expected)
+{
+	if (!gtk_widget_get_sensitive(named(shell_dialog, "insight-shell-inspect")))
+		return FALSE;
+	GtkWidget *value = named(shell_dialog, "insight-shell-variable-value");
+	GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(value));
+	GtkTextIter begin, end;
+	gtk_text_buffer_get_bounds(buffer, &begin, &end);
+	gchar *text = gtk_text_buffer_get_text(buffer, &begin, &end, FALSE);
+	g_assert_cmpstr(text, ==, expected);
+	g_free(text);
+	return TRUE;
+}
+
+/* EN: Check editor selection, variable inspection, breakpoint changes and run-to-cursor in doc.
+ * RU: Проверяет курсор, значения, изменение точек останова и выполнение до курсора в doc. */
+static gboolean shell_loop_pause(GeanyDocument *doc)
+{
+	static guint inspection;
+	static const gchar *const names[] = {"value", "display", "empty", "nonexistent", "invalid-name"};
+	static const gchar *const values[] = {"4", "first\nsecond", "Variable is empty",
+		"Variable is unset", "Enter a shell variable name"};
+	if (!inspection || shell_inspection_ready(values[inspection - 1]))
+	{
+		if (inspection == G_N_ELEMENTS(names))
+		{
+			shell_caret(doc, 9);
+			shell_menu_action("breakpoint");
+			shell_caret(doc, 14);
+			shell_menu_action("breakpoint");
+			shell_caret(doc, 12);
+			click_shell("insight-shell-until");
+			return TRUE;
+		}
+		shell_inspect_name(names[inspection++]);
+	}
+	return FALSE;
+}
+
+/* EN: Drive the shell debugger and regular editor actions on a timer. data is unused.
+ * RU: Проверяет отладчик и обычные команды оболочки по таймеру. data не используется. */
 static gboolean shell_test_step(gpointer data)
 {
 	(void)data;
@@ -93,15 +158,21 @@ static gboolean shell_test_step(gpointer data)
 		if (line == 14)
 		{
 			g_assert_true(output_contains("heredoc text"));
+			shell_menu_action("clear-breakpoints");
 			GtkEntry *entry = GTK_ENTRY(named(shell_dialog, "insight-shell-input"));
 			gtk_entry_set_text(entry, "Geany");
 			click_shell("insight-shell-send");
 			click_shell("insight-shell-continue");
 		}
+		else if (line == 8)
+		{
+			if (!shell_loop_pause(doc))
+				return G_SOURCE_CONTINUE;
+		}
 		else
 		{
 			g_assert_false(output_contains("heredoc text"));
-			click_shell("insight-shell-step");
+			click_shell(line == 5 || line == 11 ? "insight-shell-continue" : "insight-shell-step");
 		}
 		phase++;
 		return G_SOURCE_CONTINUE;
@@ -114,6 +185,10 @@ static gboolean shell_test_step(gpointer data)
 			g_assert_cmpstr(doc->file_type->name, ==, shell_fixture_ash ? "Ash" : "Bash");
 			window = gtk_widget_get_toplevel(GTK_WIDGET(doc->editor->sci));
 			edit(shell_source);
+			shell_caret(doc, 9);
+			shell_menu_action("breakpoint");
+			shell_caret(doc, 16);
+			shell_menu_action("breakpoint");
 			open_shell_action("step");
 			break;
 		case 8:

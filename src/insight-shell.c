@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* EN: Runs and steps through Bash and ash buffers in a dedicated editor tool.
- * RU: Запускает буферы Bash и ash и выполняет их по шагам в отдельном окне редактора. */
+/* EN: Runs, checks and debugs Bash and ash buffers in an editor window.
+ * RU: Запускает, проверяет и отлаживает буферы Bash и ash в окне редактора. */
 
 #include "geany.h"
 #include "document.h"
@@ -18,8 +18,16 @@ typedef enum
 {
 	SHELL_RUN,
 	SHELL_CHECK,
-	SHELL_STEP
+	SHELL_STEP,
+	SHELL_BREAKPOINT,
+	SHELL_CLEAR_BREAKPOINTS
 } ShellAction;
+
+typedef struct
+{
+	guint start;
+	guint end;
+} ShellRange;
 
 typedef struct
 {
@@ -31,14 +39,20 @@ typedef struct
 	GtkWidget *eof;
 	GtkWidget *step;
 	GtkWidget *resume;
+	GtkWidget *until;
 	GtkWidget *stop;
 	GtkWidget *source;
+	GtkEntry *variable_name;
+	GtkWidget *inspect;
+	GtkTextBuffer *variable_value;
 	InsightPlaygroundRun *run;
+	GArray *ranges;
 	guint document;
 	guint line;
 	guint lines;
 	gboolean paused;
 	gboolean stopping;
+	gboolean inspect_pending;
 	ShellAction action;
 } ShellView;
 
@@ -50,9 +64,13 @@ static void update_shell_controls(ShellView *view)
 {
 	gboolean active = view->run && !view->stopping;
 	gboolean input = active && view->action != SHELL_CHECK;
+	gboolean ready = active && view->paused && !view->inspect_pending;
 	gtk_widget_set_sensitive(view->stop, active);
-	gtk_widget_set_sensitive(view->step, active && view->paused);
-	gtk_widget_set_sensitive(view->resume, active && view->paused);
+	gtk_widget_set_sensitive(view->step, ready);
+	gtk_widget_set_sensitive(view->resume, ready);
+	gtk_widget_set_sensitive(view->until, ready && view->document);
+	gtk_widget_set_sensitive(view->inspect, ready);
+	gtk_widget_set_sensitive(GTK_WIDGET(view->variable_name), ready);
 	gtk_widget_set_sensitive(view->source, view->document && view->line);
 	gtk_widget_set_sensitive(GTK_WIDGET(view->stdin_entry), input && insight_playground_run_has_input(view->run));
 	gtk_widget_set_sensitive(view->send, input && insight_playground_run_can_input(view->run));
@@ -91,6 +109,9 @@ static void shell_error(ShellView *view, const gchar *error)
 	}
 }
 
+#include "insight-shell-breakpoints.inc"
+#include "insight-shell-inspect.inc"
+
 /* EN: Report a wait before line in shell window data.
  * RU: Сообщает об остановке перед строкой line в окне из data. */
 static void shell_paused(guint line, gpointer data)
@@ -114,6 +135,9 @@ static void shell_finished(InsightPlaygroundRunResult result, gint status, const
 	view->run = NULL;
 	view->paused = FALSE;
 	view->stopping = FALSE;
+	if (view->inspect_pending)
+		shell_variable_text(view, insight_tr("Could not read shell variable"));
+	view->inspect_pending = FALSE;
 	if (result == INSIGHT_PLAYGROUND_EXITED && status)
 	{
 		gchar *number = g_strdup_printf("%d", status);
@@ -140,8 +164,8 @@ static void shell_input_changed(const gchar *error, gpointer data)
 	update_shell_controls(data);
 }
 
-/* EN: Handle widget's action for shell window data.
- * RU: Выполняет действие widget для окна оболочки из data. */
+/* EN: Dispatch widget's source, input or debugger action to the shell window in data.
+ * RU: Выполняет команду widget для исходника, ввода или отладки в окне из data. */
 static void shell_control(GtkWidget *widget, gpointer data)
 {
 	ShellView *view = data;
@@ -171,12 +195,29 @@ static void shell_control(GtkWidget *widget, gpointer data)
 	}
 	else if (widget == view->eof)
 		insight_playground_run_end_input(view->run);
-	else if (view->paused)
+	else if (view->paused && !view->inspect_pending)
 	{
+		if (widget == view->inspect || widget == GTK_WIDGET(view->variable_name))
+		{
+			shell_request_variable(view);
+			update_shell_controls(view);
+			return;
+		}
+		guint target = 0;
+		if (widget == view->until)
+		{
+			target = shell_cursor_target(view);
+			if (!target)
+			{
+				shell_status(view, "Place the source cursor on a later shell statement");
+				return;
+			}
+		}
 		GError *error = NULL;
-		if (insight_script_resume(view->run, view->line, widget == view->resume, &error))
+		if (insight_script_resume(view->run, view->line, widget == view->resume, target, &error))
 		{
 			view->paused = FALSE;
+			shell_variable_text(view, "");
 			shell_status(view, "Shell script running…");
 		}
 		if (error)
@@ -218,6 +259,7 @@ static void shell_destroyed(GtkWidget *window, gpointer data)
 	shell_view = NULL;
 	g_signal_handlers_disconnect_by_data(geany_object, view);
 	insight_playground_run_close(view->run);
+	g_array_unref(view->ranges);
 	g_free(view);
 }
 
@@ -233,12 +275,13 @@ static GtkWidget *shell_button(ShellView *view, GtkWidget *box, const gchar *nam
 	return button;
 }
 
-/* EN: Create the window and controls for ash or Bash and the requested action.
- * RU: Создаёт окно и команды для ash или Bash согласно action. */
+/* EN: Create the window and controls for ash (or Bash) and the requested action.
+ * RU: Создаёт окно и команды для ash (или Bash) согласно action. */
 static ShellView *shell_window(gboolean ash, ShellAction action)
 {
 	ShellView *view = g_new0(ShellView, 1);
 	view->action = action;
+	view->ranges = g_array_new(FALSE, FALSE, sizeof(ShellRange));
 	view->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
 	gtk_widget_set_name(view->window, "insight-shell-window");
 	gtk_window_set_transient_for(GTK_WINDOW(view->window), GTK_WINDOW(main_widgets.window));
@@ -252,6 +295,7 @@ static ShellView *shell_window(gboolean ash, ShellAction action)
 	gtk_box_pack_start(GTK_BOX(box), actions, FALSE, FALSE, 0);
 	view->step = shell_button(view, actions, "insight-shell-step", "Step");
 	view->resume = shell_button(view, actions, "insight-shell-continue", "Continue");
+	view->until = shell_button(view, actions, "insight-shell-until", "Run to Cursor");
 	view->stop = shell_button(view, actions, "insight-shell-stop", "Stop");
 	view->source = shell_button(view, actions, "insight-shell-source", "Go to Source");
 	view->status = GTK_LABEL(gtk_label_new(NULL));
@@ -265,6 +309,26 @@ static ShellView *shell_window(gboolean ash, ShellAction action)
 	gtk_text_view_set_monospace(view->output, TRUE);
 	gtk_container_add(GTK_CONTAINER(scroll), GTK_WIDGET(view->output));
 	gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
+	GtkWidget *variables = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+	gtk_box_pack_start(GTK_BOX(box), variables, FALSE, FALSE, 0);
+	GtkWidget *variable_actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+	gtk_box_pack_start(GTK_BOX(variables), variable_actions, FALSE, FALSE, 0);
+	view->variable_name = GTK_ENTRY(gtk_entry_new());
+	gtk_entry_set_max_length(view->variable_name, 128);
+	gtk_widget_set_name(GTK_WIDGET(view->variable_name), "insight-shell-variable-name");
+	insight_i18n_key(G_OBJECT(view->variable_name), "placeholder-text", "Variable name");
+	gtk_box_pack_start(GTK_BOX(variable_actions), GTK_WIDGET(view->variable_name), TRUE, TRUE, 0);
+	g_signal_connect(view->variable_name, "activate", G_CALLBACK(shell_control), view);
+	view->inspect = shell_button(view, variable_actions, "insight-shell-inspect", "Inspect Variable");
+	GtkWidget *variable_scroll = gtk_scrolled_window_new(NULL, NULL);
+	gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(variable_scroll), 58);
+	GtkWidget *variable_value = gtk_text_view_new();
+	gtk_widget_set_name(variable_value, "insight-shell-variable-value");
+	gtk_text_view_set_editable(GTK_TEXT_VIEW(variable_value), FALSE);
+	gtk_text_view_set_monospace(GTK_TEXT_VIEW(variable_value), TRUE);
+	view->variable_value = gtk_text_view_get_buffer(GTK_TEXT_VIEW(variable_value));
+	gtk_container_add(GTK_CONTAINER(variable_scroll), variable_value);
+	gtk_box_pack_start(GTK_BOX(variables), variable_scroll, FALSE, FALSE, 0);
 	GtkWidget *input = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
 	gtk_box_pack_start(GTK_BOX(box), input, FALSE, FALSE, 0);
 	view->stdin_entry = GTK_ENTRY(gtk_entry_new());
@@ -284,7 +348,9 @@ static ShellView *shell_window(gboolean ash, ShellAction action)
 	{
 		gtk_widget_hide(view->step);
 		gtk_widget_hide(view->resume);
+		gtk_widget_hide(view->until);
 		gtk_widget_hide(view->source);
+		gtk_widget_hide(variables);
 	}
 	if (action == SHELL_CHECK)
 		gtk_widget_hide(input);
@@ -302,6 +368,11 @@ static void shell_menu_activate(GtkWidget *item, gpointer data)
 		doc->file_type != filetypes_lookup_by_name("Ash") && doc->file_type->id != GEANY_FILETYPES_SH))
 	{
 		ui_set_statusbar(FALSE, "%s", insight_tr("Open a shell script in the editor"));
+		return;
+	}
+	if (action == SHELL_BREAKPOINT || action == SHELL_CLEAR_BREAKPOINTS)
+	{
+		shell_change_breakpoints(doc, action == SHELL_CLEAR_BREAKPOINTS);
 		return;
 	}
 	if (shell_view && shell_view->run)
@@ -330,12 +401,16 @@ static void shell_menu_activate(GtkWidget *item, gpointer data)
 	view->lines = sci_get_line_count(sci);
 	gchar *tools = g_build_filename(app->datadir, "insight", "tools", NULL);
 	gchar *directory = doc->real_path ? g_path_get_dirname(doc->real_path) : NULL;
+	gchar *breakpoints = action == SHELL_STEP ? shell_breakpoints(sci) : NULL;
 	InsightPlaygroundOptions options = {
 		.language = ash ? INSIGHT_SCRIPT_ASH : INSIGHT_SCRIPT_BASH,
 		.directory = directory,
 		.tools_directory = tools,
 		.shell_check = action == SHELL_CHECK,
 		.shell_paused = action == SHELL_STEP ? shell_paused : NULL,
+		.shell_range = action == SHELL_STEP ? shell_range : NULL,
+		.shell_variable = action == SHELL_STEP ? shell_variable : NULL,
+		.shell_breakpoints = breakpoints,
 		.input_changed = shell_input_changed,
 	};
 	GError *error = NULL;
@@ -344,18 +419,22 @@ static void shell_menu_activate(GtkWidget *item, gpointer data)
 	if (error)
 		shell_error(view, insight_tr(error->message));
 	g_clear_error(&error);
+	g_free(breakpoints);
 	g_free(directory);
 	g_free(tools);
 	g_free(source);
 	update_shell_controls(view);
 }
 
-/* EN: Add the native script actions to menu for ash or Bash.
- * RU: Добавляет штатные команды скрипта ash или Bash в menu. */
+/* EN: Add native shell actions to menu for ash (or Bash).
+ * RU: Добавляет команды оболочки ash (или Bash) в menu. */
 void insight_shell_menu(GtkWidget *menu, gboolean ash)
 {
-	static const gchar *const labels[] = {"Run Current Buffer", "Check Current Buffer Syntax", "Step Through Current Script…"};
-	static const gchar *const names[] = {"run", "check", "step"};
+	static const gchar *const labels[] = {
+		"Run Current Buffer", "Check Current Buffer Syntax", "Step Through Current Script…",
+		"Toggle Breakpoint at Cursor", "Clear Shell Breakpoints"
+	};
+	static const gchar *const names[] = {"run", "check", "step", "breakpoint", "clear-breakpoints"};
 	for (guint i = 0; i < G_N_ELEMENTS(labels); i++)
 	{
 		GtkWidget *item = gtk_menu_item_new();

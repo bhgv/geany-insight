@@ -214,6 +214,7 @@ libgeany_la_SOURCES += \
 	insight-workbench.c \
 	insight-playground.c \
 	insight-shell.c insight-shell.h \
+	insight-shell-breakpoints.inc insight-shell-inspect.inc \
 	insight-playground.h \
 	insight-playground/menu.inc \
 	insight-playground/cells.inc \
@@ -235,6 +236,7 @@ libgeany_la_SOURCES += \
 	../insight/desktop/playground_run.c \
 	../insight/desktop/playground_run.h \
 	../insight/desktop/playground_input.inc \
+	../insight/desktop/playground_events.inc \
 	../insight/desktop/playground_programs.inc \
 	../insight/desktop/shell_program.inc \
 	../insight/desktop/swift_lsp_transport.c \

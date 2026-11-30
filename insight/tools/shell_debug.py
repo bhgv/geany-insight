@@ -22,11 +22,11 @@ def parse(argv, source):
                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=5)
 
 
-# EN: Find one-based starts in lines where a complete top-level command begins.
+# EN: Yield the one-based ranges of top-level statements from lines.
 # shell is the interpreter argv. Its syntax checker never executes the snapshot.
-# RU: Находит начала целых верхнеуровневых команд в lines. shell задаёт аргументы
+# RU: Возвращает диапазоны целых верхнеуровневых команд в lines. shell задаёт аргументы
 # интерпретатора. Проверка синтаксиса не исполняет снимок.
-def starts(shell, lines):
+def ranges(shell, lines):
     begin = None
     joined = bytearray()
     for number, line in enumerate(lines, 1):
@@ -47,39 +47,86 @@ def starts(shell, lines):
             # оболочки принимают EOF в heredoc, иначе его тело было бы разделено.
             probe = parse(shell, joined + b"\n)\n")
             if probe.returncode != 0:
-                yield begin
+                yield begin, number
                 begin = None
                 joined.clear()
     if begin is not None:
-        yield begin
+        yield begin, len(lines)
 
 
 # EN: Build the startup driver for instrumented, events and control paths.
+# breakpoints is the live line list, and value is the last requested variable's data.
 # sleeper gives the resolved sleep command for polling even after a script changes PATH.
 # RU: Создаёт сценарий запуска для instrumented, events и control.
+# breakpoints задаёт текущие точки, а value хранит запрошенное значение переменной.
 # sleeper задаёт путь команды sleep для опроса даже после смены PATH скриптом.
-def driver(instrumented, events, control, sleeper):
+def driver(instrumented, events, control, breakpoints, value, sleeper):
     return f"""#!/bin/sh
-__geany_shell_continue=0
-__geany_shell_gate() {{
-    if [ "$__geany_shell_continue" = 1 ]; then
-        return "$1"
+__geany_shell_mode=step
+__geany_shell_target=0
+__geany_shell_serial=0
+
+# EN: Report whether a marked source line falls within the boundaries $1 and $2.
+# RU: Сообщает, есть ли точка останова между строками $1 и $2.
+__geany_shell_has_breakpoint() {{
+    while IFS= read -r __geany_shell_breakpoint; do
+        if [ "$__geany_shell_breakpoint" -gt "$2" ]; then
+            break
+        elif [ "$__geany_shell_breakpoint" -ge "$1" ]; then
+            return 0
+        fi
+    done < {shlex.quote(breakpoints)}
+    return 1
+}}
+
+# EN: Record the state and up to 4097 bytes of the variable named by $1.
+# RU: Записывает состояние и до 4097 байт переменной с именем $1.
+__geany_shell_inspect() {{
+    case "$1" in
+        ''|[!a-zA-Z_]*|*[!a-zA-Z0-9_]*|__geany_shell_*) return 1 ;;
+    esac
+    eval '__geany_shell_present=${{'"$1"'+yes}}; __geany_shell_value=${{'"$1"'-}}'
+    if [ "$__geany_shell_present" = yes ]; then
+        command printf 's\\n%.4097s' "$__geany_shell_value" >| {shlex.quote(value)}
+    else
+        command printf 'u\\n' >| {shlex.quote(value)}
     fi
+}}
+
+# EN: Preserve exit status $1 while optionally pausing before statement $2 to $3.
+# RU: При необходимости ждёт перед командой на строках $2–$3, возвращая статус $1.
+__geany_shell_gate() {{
     case "$-" in
         *x*) __geany_shell_trace=1; set +x ;;
         *) __geany_shell_trace=0 ;;
     esac
-    command printf 'step\\t%s\\n' "$2" >> {shlex.quote(events)}
-    while :; do
-        if IFS=' ' read -r __geany_line __geany_mode < {shlex.quote(control)} &&
-            [ "$__geany_line" = "$2" ]; then
-            if [ "$__geany_mode" = continue ]; then
-                __geany_shell_continue=1
+    if [ "$__geany_shell_mode" = step ] || [ "$__geany_shell_target" = "$2" ] ||
+        __geany_shell_has_breakpoint "$2" "$3"; then
+        command printf 'step\\t%s\\n' "$2" >> {shlex.quote(events)}
+        while :; do
+            if IFS=' ' read -r __geany_shell_line __geany_shell_request __geany_shell_action \\
+                __geany_shell_argument < {shlex.quote(control)} &&
+                [ "$__geany_shell_line" = "$2" ] &&
+                [ "$__geany_shell_request" != "$__geany_shell_serial" ]; then
+                __geany_shell_serial=$__geany_shell_request
+                case "$__geany_shell_action" in
+                    inspect)
+                        if __geany_shell_inspect "$__geany_shell_argument"; then
+                            command printf 'inspected\\n' >> {shlex.quote(events)}
+                        else
+                            command printf 'inspect-error\\n' >> {shlex.quote(events)}
+                        fi
+                        ;;
+                    step|continue|until)
+                        __geany_shell_mode=$__geany_shell_action
+                        __geany_shell_target=$__geany_shell_argument
+                        break
+                        ;;
+                esac
             fi
-            break
-        fi
-        {shlex.quote(sleeper)} 0.05
-    done
+            {shlex.quote(sleeper)} 0.05
+        done
+    fi
     if [ "$__geany_shell_trace" = 1 ]; then
         set -x
     fi
@@ -108,15 +155,20 @@ def main(arguments):
     if check.returncode:
         sys.stderr.buffer.write(check.stderr)
         return check.returncode
-    offsets = set(starts(shell, lines))
+    offsets = dict(ranges(shell, lines))
     parent = Path(snapshot).parent
     instrumented = parent / "steps"
     instrumented.write_bytes(b"".join(
-        (f'__geany_shell_gate "$?" {number} && :; '.encode() if number in offsets else b"") + line
+        (f'__geany_shell_gate "$?" {number} {offsets[number]} && :; '.encode()
+         if number in offsets else b"") + line
         for number, line in enumerate(lines, 1)
     ))
     startup = parent / "driver"
-    startup.write_text(driver(instrumented, events, control, sleeper), encoding="utf-8")
+    with open(events, "a", encoding="ascii") as stream:
+        for start, end in offsets.items():
+            stream.write(f"range\t{start}\t{end}\n")
+    startup.write_text(driver(instrumented, events, control, str(parent / "breakpoints"),
+                              str(parent / "variable"), sleeper), encoding="utf-8")
     os.execv(shell[0], [*shell, str(startup)])
 
 
