@@ -13,9 +13,9 @@
   <circle cx="43" cy="71" r="4" fill="#c92430"/>
   <g fill="#283b51" text-anchor="middle" font-family="sans-serif">
     <text x="104" y="53" font-weight="bold">Editor buffer</text>
-    <text x="110" y="75" font-size="13">Breakpoints</text>
+    <text x="110" y="75" font-size="13">Saved breakpoints</text>
     <text x="104" y="94" font-size="13">Source caret</text>
-    <text x="104" y="113" font-size="13">Arguments and folder</text>
+    <text x="104" y="113" font-size="13">Run profiles</text>
     <text x="333" y="53" font-weight="bold">Bash or ash parser</text>
     <text x="333" y="75" font-size="13">Statement boundaries</text>
     <text x="333" y="94" font-size="13">Mapped stop positions</text>

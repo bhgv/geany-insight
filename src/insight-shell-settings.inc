@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* EN: Keeps per-buffer argument and working-directory settings for shell execution.
- * RU: Хранит настройки аргументов и рабочего каталога для буфера оболочки. */
+/* EN: Manages per-buffer shell arguments and working directories with optional persistence.
+ * RU: Настраивает аргументы и рабочий каталог оболочки и по выбору сохраняет их для файла. */
 
 typedef struct
 {
@@ -8,9 +8,13 @@ typedef struct
 	gchar **arguments;
 	gchar *directory_text;
 	gchar *directory;
+	gchar *stored_path;
+	gboolean remember;
 } ShellSettings;
 
 #define SHELL_SETTINGS_KEY "insight-shell-launch-settings"
+#define SHELL_SETTINGS_FILE ".launch"
+#define SHELL_SETTINGS_GROUP "Launch"
 
 /* EN: Release the ShellSettings stored as data on an editor.
  * RU: Освобождает настройки ShellSettings из data редактора. */
@@ -21,6 +25,7 @@ static void shell_settings_free(gpointer data)
 	g_strfreev(settings->arguments);
 	g_free(settings->directory_text);
 	g_free(settings->directory);
+	g_free(settings->stored_path);
 	g_free(settings);
 }
 
@@ -43,10 +48,10 @@ static gchar *shell_working_directory(GeanyDocument *doc, const gchar *path)
 	return directory;
 }
 
-/* EN: Parse arguments as words and directory as a path for doc, returning new settings.
- * Return NULL with error for invalid quoting, path conversion or a missing directory.
- * RU: Разбирает arguments как слова, а directory как путь для doc. Возвращает настройки
- * либо NULL с error при ошибке кавычек, кодировки или отсутствии каталога. */
+/* EN: Parse arguments and directory into owned settings. When doc is provided, validate the directory there.
+ * Return NULL with error for invalid quoting, conversion or the directory check.
+ * RU: Разбирает arguments и directory в настройки. Проверяет рабочий каталог, если указан doc.
+ * Возвращает NULL с error при ошибке кавычек, кодировки или проверки каталога. */
 static ShellSettings *shell_settings_parse(GeanyDocument *doc, const gchar *arguments,
 	const gchar *directory, GError **error)
 {
@@ -67,18 +72,68 @@ static ShellSettings *shell_settings_parse(GeanyDocument *doc, const gchar *argu
 			shell_settings_free(settings);
 			return NULL;
 		}
-		gchar *resolved = shell_working_directory(doc, settings->directory);
-		gboolean exists = g_file_test(resolved, G_FILE_TEST_IS_DIR);
-		g_free(resolved);
-		if (!exists)
+		if (doc)
 		{
-			g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_DIRECTORY,
-				insight_tr("The working directory does not exist"));
-			shell_settings_free(settings);
-			return NULL;
+			gchar *resolved = shell_working_directory(doc, settings->directory);
+			gboolean exists = g_file_test(resolved, G_FILE_TEST_IS_DIR);
+			g_free(resolved);
+			if (!exists)
+			{
+				g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_DIRECTORY,
+					insight_tr("The working directory does not exist"));
+				shell_settings_free(settings);
+				return NULL;
+			}
 		}
 	}
 	return settings;
+}
+
+/* EN: Return doc's borrowed launch settings. Read an opted-in profile on first use.
+ * RU: Возвращает настройки запуска doc. При первом обращении загружает сохранённые настройки. */
+static ShellSettings *shell_settings_get(GeanyDocument *doc)
+{
+	GObject *editor = G_OBJECT(doc->editor->sci);
+	ShellSettings *settings = g_object_get_data(editor, SHELL_SETTINGS_KEY);
+	if (settings)
+		return settings;
+	GKeyFile *key = shell_state_read(doc, SHELL_SETTINGS_FILE);
+	if (!key)
+		return NULL;
+	gchar *arguments = g_key_file_get_string(key, SHELL_SETTINGS_GROUP, "Arguments", NULL);
+	gchar *directory = g_key_file_get_string(key, SHELL_SETTINGS_GROUP, "Directory", NULL);
+	settings = shell_settings_parse(NULL, arguments ? arguments : "", directory ? directory : "", NULL);
+	if (settings)
+	{
+		settings->remember = TRUE;
+		settings->stored_path = g_strdup(doc->real_path);
+		g_object_set_data_full(editor, SHELL_SETTINGS_KEY, settings, shell_settings_free);
+	}
+	g_free(directory);
+	g_free(arguments);
+	g_key_file_unref(key);
+	return settings;
+}
+
+/* EN: Store settings for doc if enabled, or remove its saved launch profile. Report write failure in error.
+ * RU: Сохраняет settings для doc при включённой опции, иначе удаляет профиль. Ошибку записи передаёт в error. */
+static gboolean shell_settings_store(GeanyDocument *doc, ShellSettings *settings, GError **error)
+{
+	GKeyFile *key = NULL;
+	if (settings->remember)
+	{
+		key = g_key_file_new();
+		g_key_file_set_string(key, SHELL_SETTINGS_GROUP, "Arguments", settings->argument_text);
+		g_key_file_set_string(key, SHELL_SETTINGS_GROUP, "Directory", settings->directory_text);
+	}
+	gboolean saved = shell_state_write(doc, SHELL_SETTINGS_FILE, key, error);
+	if (saved)
+	{
+		g_free(settings->stored_path);
+		settings->stored_path = settings->remember ? g_strdup(doc->real_path) : NULL;
+	}
+	g_clear_pointer(&key, g_key_file_unref);
+	return saved;
 }
 
 /* EN: Add a labeled entry to grid at row using label, test name and optional initial value.
@@ -100,13 +155,12 @@ static GtkEntry *shell_settings_field(GtkGrid *grid, gint row, const gchar *labe
 	return GTK_ENTRY(entry);
 }
 
-/* EN: Edit launch settings for doc's buffer. Save them only after a successful Apply.
- * RU: Редактирует настройки запуска буфера doc. Сохраняет после успешного применения. */
+/* EN: Edit doc's launch settings and apply optional persistence after validation.
+ * RU: Редактирует настройки запуска doc и сохраняет по выбору после проверки. */
 static void shell_configure(GeanyDocument *doc)
 {
 	guint document = doc->id;
-	ScintillaObject *sci = doc->editor->sci;
-	ShellSettings *saved = g_object_get_data(G_OBJECT(sci), SHELL_SETTINGS_KEY);
+	ShellSettings *saved = shell_settings_get(doc);
 	GtkWidget *dialog = gtk_dialog_new_with_buttons(insight_tr("Shell Run Settings"),
 		GTK_WINDOW(main_widgets.window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
 		insight_tr("Cancel"), GTK_RESPONSE_CANCEL, insight_tr("Apply"), GTK_RESPONSE_APPLY, NULL);
@@ -123,10 +177,15 @@ static void shell_configure(GeanyDocument *doc)
 	GtkEntry *directory = shell_settings_field(GTK_GRID(grid), 1, "Working directory",
 		"insight-shell-settings-directory", saved ? saved->directory_text : NULL);
 	insight_i18n_key(G_OBJECT(directory), "placeholder-text", "Default working directory");
+	GtkWidget *remember = gtk_check_button_new();
+	gtk_widget_set_name(remember, "insight-shell-settings-remember");
+	insight_i18n_key(G_OBJECT(remember), "label", "Remember for this file");
+	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(remember), saved && saved->remember);
+	gtk_grid_attach(GTK_GRID(grid), remember, 0, 2, 2, 1);
 	GtkWidget *message = gtk_label_new(NULL);
 	gtk_label_set_line_wrap(GTK_LABEL(message), TRUE);
 	gtk_label_set_xalign(GTK_LABEL(message), 0.0f);
-	gtk_grid_attach(GTK_GRID(grid), message, 0, 2, 2, 1);
+	gtk_grid_attach(GTK_GRID(grid), message, 0, 3, 2, 1);
 	gtk_widget_show_all(dialog);
 
 	while (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_APPLY)
@@ -139,8 +198,13 @@ static void shell_configure(GeanyDocument *doc)
 			gtk_entry_get_text(directory), &error);
 		if (settings)
 		{
-			g_object_set_data_full(G_OBJECT(doc->editor->sci), SHELL_SETTINGS_KEY, settings, shell_settings_free);
-			break;
+			settings->remember = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(remember));
+			if (shell_settings_store(doc, settings, &error))
+			{
+				g_object_set_data_full(G_OBJECT(doc->editor->sci), SHELL_SETTINGS_KEY, settings, shell_settings_free);
+				break;
+			}
+			shell_settings_free(settings);
 		}
 		gtk_label_set_text(GTK_LABEL(message), error->message);
 		g_clear_error(&error);

@@ -14,7 +14,12 @@
 #include "ui_utils.h"
 #include "../insight/desktop/playground_run.h"
 
+#include <errno.h>
+#include <glib/gstdio.h>
 #include <string.h>
+#include <sys/stat.h>
+
+#define SHELL_SOURCE_LIMIT (4 * 1024 * 1024)
 
 typedef enum
 {
@@ -22,6 +27,7 @@ typedef enum
 	SHELL_CHECK,
 	SHELL_STEP,
 	SHELL_BREAKPOINT,
+	SHELL_NEXT_BREAKPOINT,
 	SHELL_CLEAR_BREAKPOINTS,
 	SHELL_SETTINGS
 } ShellAction;
@@ -117,9 +123,12 @@ static void shell_error(ShellView *view, const gchar *error)
 	}
 }
 
+#include "insight-shell-state.inc"
 #include "insight-shell-breakpoints.inc"
+#include "insight-shell-breakpoint-state.inc"
 #include "insight-shell-inspect.inc"
 #include "insight-shell-settings.inc"
+#include "insight-shell-editor.inc"
 #include "insight-shell-source.inc"
 
 /* EN: Report a wait before line in shell window data and highlight the original source.
@@ -307,7 +316,7 @@ static void shell_launch(GeanyDocument *doc, gboolean ash, ShellAction action, S
 {
 	ScintillaObject *sci = doc->editor->sci;
 	gint length = sci_get_length(sci);
-	if (length > 4 * 1024 * 1024)
+	if (length > SHELL_SOURCE_LIMIT)
 	{
 		ui_set_statusbar(FALSE, "%s", insight_tr("Shell script exceeds 4 MiB"));
 		return;
@@ -335,14 +344,15 @@ static void shell_launch(GeanyDocument *doc, gboolean ash, ShellAction action, S
 	}
 	else
 	{
-		insight_shell_finalize();
+		if (shell_view)
+			gtk_widget_destroy(shell_view->window);
 		view = shell_view = shell_window(ash, action);
 	}
 	view->owner = doc->id;
 	view->document = doc->id;
 	view->lines = sci_get_line_count(sci);
 	gchar *tools = g_build_filename(app->datadir, "insight", "tools", NULL);
-	ShellSettings *settings = action == SHELL_CHECK ? NULL : g_object_get_data(G_OBJECT(sci), SHELL_SETTINGS_KEY);
+	ShellSettings *settings = action == SHELL_CHECK ? NULL : shell_settings_get(doc);
 	gchar *directory = shell_working_directory(doc, settings ? settings->directory : NULL);
 	gchar *breakpoints = action == SHELL_STEP ? shell_breakpoints(sci) : NULL;
 	InsightPlaygroundOptions options = {
@@ -378,14 +388,21 @@ static void shell_menu_activate(GtkWidget *item, gpointer data)
 	gboolean ash = GPOINTER_TO_INT(data);
 	ShellAction action = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "insight-shell-action"));
 	GeanyDocument *doc = document_get_current();
-	if (!DOC_VALID(doc) || (doc->file_type != filetypes_lookup_by_name("Bash") &&
-		doc->file_type != filetypes_lookup_by_name("Ash") && doc->file_type->id != GEANY_FILETYPES_SH))
+	if (!shell_document(doc))
 	{
 		ui_set_statusbar(FALSE, "%s", insight_tr("Open a shell script in the editor"));
 		return;
 	}
-	if (action == SHELL_BREAKPOINT || action == SHELL_CLEAR_BREAKPOINTS)
-		shell_change_breakpoints(doc, action == SHELL_CLEAR_BREAKPOINTS);
+	shell_attach_breakpoints(doc, FALSE);
+	if (action == SHELL_BREAKPOINT)
+	{
+		ScintillaObject *sci = doc->editor->sci;
+		shell_change_breakpoints(doc, sci_get_line_from_position(sci, sci_get_current_position(sci)));
+	}
+	else if (action == SHELL_CLEAR_BREAKPOINTS)
+		shell_change_breakpoints(doc, -1);
+	else if (action == SHELL_NEXT_BREAKPOINT)
+		shell_next_breakpoint(doc);
 	else if (action == SHELL_SETTINGS)
 		shell_configure(doc);
 	else if (shell_view && shell_view->run)
@@ -394,15 +411,18 @@ static void shell_menu_activate(GtkWidget *item, gpointer data)
 		shell_launch(doc, ash, action, NULL);
 }
 
-/* EN: Add native shell actions to menu for ash (or Bash).
- * RU: Добавляет команды оболочки ash (или Bash) в menu. */
+/* EN: Add native shell actions to menu for ash (or Bash), connecting shared editor handlers.
+ * RU: Добавляет команды оболочки ash (или Bash) в menu и подключает общие обработчики редактора. */
 void insight_shell_menu(GtkWidget *menu, gboolean ash)
 {
 	static const gchar *const labels[] = {
 		"Run Current Buffer", "Check Current Buffer Syntax", "Step Through Current Script…",
-		"Toggle Breakpoint at Cursor", "Clear Shell Breakpoints", "Shell Run Settings…"
+		"Toggle Breakpoint at Cursor", "Go to Next Shell Breakpoint", "Clear Shell Breakpoints", "Shell Run Settings…"
 	};
-	static const gchar *const names[] = {"run", "check", "step", "breakpoint", "clear-breakpoints", "settings"};
+	static const gchar *const names[] = {
+		"run", "check", "step", "breakpoint", "next-breakpoint", "clear-breakpoints", "settings"
+	};
+	shell_connect_editor();
 	for (guint i = 0; i < G_N_ELEMENTS(labels); i++)
 	{
 		GtkWidget *item = gtk_menu_item_new();
@@ -417,10 +437,15 @@ void insight_shell_menu(GtkWidget *menu, gboolean ash)
 	}
 }
 
-/* EN: Close the shell window and stop an active script on editor shutdown.
- * RU: Закрывает окно оболочки и останавливает скрипт при завершении редактора. */
+/* EN: Close the active shell window and disconnect editor handlers at shutdown.
+ * RU: Закрывает окно оболочки и отключает обработчики редактора при завершении работы. */
 void insight_shell_finalize(void)
 {
 	if (shell_view)
 		gtk_widget_destroy(shell_view->window);
+	if (shell_hooks_connected)
+	{
+		g_signal_handlers_disconnect_by_data(geany_object, &shell_hooks_connected);
+		shell_hooks_connected = FALSE;
+	}
 }

@@ -3922,10 +3922,15 @@ Showing the first 4096 Playground cells	Показаны первые 4096 яч�
 Shell Scripting Help…	Справка по Bash и ash…
 Shell Run Settings	Параметры запуска скрипта оболочки
 Shell Run Settings…	Параметры запуска скрипта оболочки…
+Remember for this file	Запомнить для этого файла
+Could not save shell run settings.	Не удалось сохранить параметры запуска.
 Default working directory	Рабочий каталог по умолчанию
 The working directory does not exist	Рабочий каталог не существует
 Step Through Current Script…	Выполнить текущий скрипт по шагам…
 Toggle Breakpoint at Cursor	Переключить точку останова под курсором
+Go to Next Shell Breakpoint	Перейти к следующей точке останова
+No shell breakpoints in this buffer	В этом буфере нет точек останова
+Could not save shell breakpoints.	Не удалось сохранить точки останова.
 Clear Shell Breakpoints	Снять все точки останова в скрипте
 Place the source cursor on a later shell statement	Поставьте курсор в исходнике на команду после текущей
 Variable name	Имя переменной

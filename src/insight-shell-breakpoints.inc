@@ -4,6 +4,18 @@
 
 enum { SHELL_BREAKPOINT_MARKER = 17, SHELL_BREAKPOINT_MASK = 1u << SHELL_BREAKPOINT_MARKER };
 
+static void shell_store_breakpoints(GeanyDocument *doc);
+
+/* EN: Add a shell breakpoint to the zero-based line in sci.
+ * RU: Добавляет точку останова оболочки в sci на строку line от нуля. */
+static void shell_mark_breakpoint(ScintillaObject *sci, gint line)
+{
+	SSM(sci, SCI_MARKERDEFINE, SHELL_BREAKPOINT_MARKER, SC_MARK_CIRCLE);
+	SSM(sci, SCI_MARKERSETFORE, SHELL_BREAKPOINT_MARKER, 0x2020df);
+	SSM(sci, SCI_MARKERSETBACK, SHELL_BREAKPOINT_MARKER, 0x2020df);
+	SSM(sci, SCI_MARKERADD, line, SHELL_BREAKPOINT_MARKER);
+}
+
 /* EN: Return an owned newline-separated list of marked lines in sci's buffer.
  * RU: Возвращает выделенный список отмеченных строк буфера sci через перевод строки. */
 static gchar *shell_breakpoints(ScintillaObject *sci)
@@ -18,26 +30,21 @@ static gchar *shell_breakpoints(ScintillaObject *sci)
 	return g_string_free(lines, FALSE);
 }
 
-/* EN: Toggle the marker at doc's caret, or clear all its markers if clear is set. Sync the matching run.
- * RU: Переключает метку под курсором doc либо снимает все при clear. Обновляет соответствующий запуск. */
-static void shell_change_breakpoints(GeanyDocument *doc, gboolean clear)
+/* EN: Toggle doc's marker at zero-based line, or remove all markers when line is -1.
+ * Update stored markers for clean buffers and sync the matching run.
+ * RU: Переключает в doc метку на строке line от нуля или удаляет все при -1.
+ * Обновляет сохранённые метки чистого буфера и точки активного запуска. */
+static void shell_change_breakpoints(GeanyDocument *doc, gint line)
 {
 	ScintillaObject *sci = doc->editor->sci;
-	if (clear)
+	if (line < 0)
 		SSM(sci, SCI_MARKERDELETEALL, SHELL_BREAKPOINT_MARKER, 0);
+	else if (SSM(sci, SCI_MARKERGET, line, 0) & SHELL_BREAKPOINT_MASK)
+		SSM(sci, SCI_MARKERDELETE, line, SHELL_BREAKPOINT_MARKER);
 	else
-	{
-		gint line = sci_get_line_from_position(sci, sci_get_current_position(sci));
-		if (SSM(sci, SCI_MARKERGET, line, 0) & SHELL_BREAKPOINT_MASK)
-			SSM(sci, SCI_MARKERDELETE, line, SHELL_BREAKPOINT_MARKER);
-		else
-		{
-			SSM(sci, SCI_MARKERDEFINE, SHELL_BREAKPOINT_MARKER, SC_MARK_CIRCLE);
-			SSM(sci, SCI_MARKERSETFORE, SHELL_BREAKPOINT_MARKER, 0x2020df);
-			SSM(sci, SCI_MARKERSETBACK, SHELL_BREAKPOINT_MARKER, 0x2020df);
-			SSM(sci, SCI_MARKERADD, line, SHELL_BREAKPOINT_MARKER);
-		}
-	}
+		shell_mark_breakpoint(sci, line);
+	if (line < 0 || !SSM(sci, SCI_GETMODIFY, 0, 0))
+		shell_store_breakpoints(doc);
 	ShellView *view = shell_view;
 	if (view && view->run && view->action == SHELL_STEP && view->document == doc->id && !view->stopping)
 	{

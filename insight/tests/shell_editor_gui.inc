@@ -30,7 +30,7 @@ static gboolean shell_fixture_ash;
 static GtkWidget *shell_dialog;
 static gchar *shell_fixture_directory;
 
-enum { ERROR_MARKER_MASK = 1u << 15, PAUSE_MARKER_MASK = 1u << 16 };
+enum { ERROR_MARKER_MASK = 1u << 15, PAUSE_MARKER_MASK = 1u << 16, BREAKPOINT_MASK = 1u << 17 };
 
 /* EN: Verify normal shell function tagging and comment highlighting in doc.
  * RU: Проверяет теги функций и подсветку комментариев оболочки в doc. */
@@ -62,11 +62,10 @@ static void shell_menu_action(const gchar *action)
 	g_free(name);
 }
 
-/* EN: Apply the positional arguments and relative working directory in the settings dialog.
- * RU: Применяет позиционные аргументы и относительный рабочий каталог в настройках. */
+/* EN: Apply fixture arguments and directory. When data is true, verify and disable an existing profile.
+ * RU: Задаёт тестовые аргументы и каталог. Если data истинно, проверяет и отключает существующий профиль. */
 static gboolean shell_apply_settings(gpointer data)
 {
-	(void)data;
 	GList *windows = gtk_window_list_toplevels();
 	GtkWidget *dialog = NULL;
 	for (GList *item = windows; item && !dialog; item = item->next)
@@ -76,8 +75,16 @@ static gboolean shell_apply_settings(gpointer data)
 	g_assert_true(GTK_IS_DIALOG(dialog));
 	GtkWidget *arguments = named(dialog, "insight-shell-settings-arguments");
 	GtkWidget *directory = named(dialog, "insight-shell-settings-directory");
+	GtkToggleButton *remember = GTK_TOGGLE_BUTTON(named(dialog, "insight-shell-settings-remember"));
+	g_assert_cmpint(gtk_toggle_button_get_active(remember), ==, GPOINTER_TO_INT(data));
+	if (data)
+	{
+		g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(arguments)), ==, "'two words' '-n' '' '$HOME'");
+		g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(directory)), ==, "shell fixture");
+	}
 	gtk_entry_set_text(GTK_ENTRY(arguments), "'two words' '-n' '' '$HOME'");
 	gtk_entry_set_text(GTK_ENTRY(directory), "shell fixture");
+	gtk_toggle_button_set_active(remember, !data);
 	gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_APPLY);
 	return G_SOURCE_REMOVE;
 }
@@ -136,6 +143,76 @@ static void shell_expect_syntax_error(GeanyDocument *doc, gint line)
 	click_shell("insight-shell-source");
 	ScintillaObject *sci = doc->editor->sci;
 	g_assert_cmpint(sci_get_line_from_position(sci, sci_get_current_position(sci)) + 1, ==, line);
+}
+
+/* EN: Send the native marker-margin notification for Shift-click on doc's one-based line.
+ * RU: Передаёт штатное уведомление о Shift-щелчке по полю меток doc на строке line от единицы. */
+static void shell_shift_click(GeanyDocument *doc, gint line)
+{
+	ScintillaObject *sci = doc->editor->sci;
+	SCNotification notice = {0};
+	notice.nmhdr.code = SCN_MARGINCLICK;
+	notice.margin = 0;
+	notice.modifiers = SCMOD_SHIFT;
+	notice.position = sci_get_position_from_line(sci, line - 1);
+	g_signal_emit_by_name(sci, "sci-notify", SCN_MARGINCLICK, &notice);
+	g_assert_false(scintilla_send_message(sci, SCI_MARKERGET, line - 1, 0) & (1u << 1));
+}
+
+/* EN: Close an unchanged doc and reopen the same test script from disk.
+ * RU: Закрывает неизменённый doc и открывает тот же тестовый скрипт с диска. */
+static GeanyDocument *shell_reopen(GeanyDocument *doc)
+{
+	g_assert_true(document_close(doc));
+	doc = document_open_file(lua_path, FALSE, NULL, NULL);
+	g_assert_true(DOC_VALID(doc));
+	return doc;
+}
+
+/* EN: Exercise saved markers on the original file, after a Save and after external edits.
+ * RU: Проверяет сохранённые метки исходного файла, сохранения правок и внешних изменений. */
+static void shell_check_persistence(void)
+{
+	GeanyDocument *doc = document_find_by_filename(lua_path);
+	g_assert_true(DOC_VALID(doc));
+	g_assert_true(document_close(doc));
+	const gchar *shebang = shell_fixture_ash ? "#!/usr/bin/busybox ash\n" : "#!/usr/bin/env bash\n";
+	gchar *contents = g_strconcat(shebang, ":\nprintf 'anchor\\n'\n:\n", shell_run_source, NULL);
+	g_assert_true(g_file_set_contents(lua_path, contents, -1, NULL));
+	doc = document_open_file(lua_path, FALSE, NULL, NULL);
+	g_assert_true(DOC_VALID(doc));
+	shell_expect_marker(doc, BREAKPOINT_MASK, 0);
+	shell_shift_click(doc, 3);
+	shell_caret(doc, 2);
+	shell_menu_action("breakpoint");
+	shell_caret(doc, 3);
+	shell_menu_action("next-breakpoint");
+	ScintillaObject *sci = doc->editor->sci;
+	g_assert_cmpint(sci_get_line_from_position(sci, sci_get_current_position(sci)), ==, 1);
+
+	doc = shell_reopen(doc);
+	sci = doc->editor->sci;
+	g_assert_cmpint(scintilla_send_message(sci, SCI_MARKERNEXT, 0, BREAKPOINT_MASK), ==, 1);
+	g_assert_cmpint(scintilla_send_message(sci, SCI_MARKERNEXT, 2, BREAKPOINT_MASK), ==, 2);
+	gint edit_position = sci_get_position_from_line(sci, 1);
+	scintilla_send_message(sci, SCI_INSERTTEXT, edit_position, (sptr_t)"# saved edit\n");
+	g_assert_true(document_save_file(doc, FALSE));
+	doc = shell_reopen(doc);
+	sci = doc->editor->sci;
+	g_assert_cmpint(scintilla_send_message(sci, SCI_MARKERNEXT, 0, BREAKPOINT_MASK), ==, 2);
+	g_assert_cmpint(scintilla_send_message(sci, SCI_MARKERNEXT, 3, BREAKPOINT_MASK), ==, 3);
+	g_assert_true(document_close(doc));
+
+	gchar *revision = g_strconcat(shebang, "# external edit\n# another line\n", strchr(contents, '\n') + 1, NULL);
+	g_assert_true(g_file_set_contents(lua_path, revision, -1, NULL));
+	g_free(revision);
+	g_free(contents);
+	doc = document_open_file(lua_path, FALSE, NULL, NULL);
+	g_assert_true(DOC_VALID(doc));
+	shell_expect_marker(doc, BREAKPOINT_MASK, 5);
+	shell_menu_action("clear-breakpoints");
+	doc = shell_reopen(doc);
+	shell_expect_marker(doc, BREAKPOINT_MASK, 0);
 }
 
 /* EN: Request name from the current paused interpreter.
@@ -316,6 +393,23 @@ static gboolean shell_test_step(gpointer data)
 			if (!g_str_equal(gtk_label_get_text(status), "Shell script stopped"))
 				return G_SOURCE_CONTINUE;
 			document_set_text_changed(doc, FALSE);
+			shell_check_persistence();
+			open_shell_action("run");
+			break;
+		case 15:
+			if (!g_str_equal(gtk_label_get_text(status), "Shell script finished"))
+				return G_SOURCE_CONTINUE;
+			g_assert_true(output_contains("args:4|two words|-n||$HOME"));
+			g_assert_true(output_contains("cwd:shell fixture"));
+			g_idle_add(shell_apply_settings, GINT_TO_POINTER(TRUE));
+			shell_menu_action("settings");
+			shell_reopen(doc);
+			open_shell_action("run");
+			break;
+		case 16:
+			if (!g_str_equal(gtk_label_get_text(status), "Shell script finished"))
+				return G_SOURCE_CONTINUE;
+			g_assert_true(output_contains("args:0||||"));
 			g_assert_cmpint(g_rmdir(shell_fixture_directory), ==, 0);
 			g_clear_pointer(&shell_fixture_directory, g_free);
 			gtk_widget_destroy(shell_dialog);

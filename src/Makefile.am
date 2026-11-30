@@ -216,6 +216,7 @@ libgeany_la_SOURCES += \
 	insight-shell.c insight-shell.h \
 	insight-shell-breakpoints.inc insight-shell-inspect.inc \
 	insight-shell-settings.inc insight-shell-source.inc insight-shell-window.inc \
+	insight-shell-state.inc insight-shell-breakpoint-state.inc insight-shell-editor.inc \
 	insight-playground.h \
 	insight-playground/menu.inc \
 	insight-playground/cells.inc \
