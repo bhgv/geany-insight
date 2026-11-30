@@ -918,6 +918,7 @@ install_headers(
 
 insight_lua_sources = [
 	'insight/desktop/swift_playground.c', 'insight/desktop/swift_playground.h',
+	'insight/desktop/swift_lsp_transport.c', 'insight/desktop/swift_lsp_transport.h',
  'insight/vendor/lua/lapi.c',
  'insight/vendor/lua/lauxlib.c',
  'insight/vendor/lua/lbaselib.c',
@@ -1012,6 +1013,7 @@ libgeany = shared_library('geany',
 	'src/libmain.c',
 	'src/insight-git.c', 'src/insight-git.h', 'src/insight-workbench.c', 'src/insight-python-debug.c', 'src/insight-python-debug.h', 'src/insight-waveforms.c', 'src/insight-waveforms.h', 'src/insight-project-membership.h', 'src/insight-virtual-list.c', 'src/insight-virtual-list.h', 'src/insight-symbol-view.c', 'src/insight-symbol-view.h',
 	'src/insight-swift-playground.c', 'src/insight-swift-playground.h',
+	'src/insight-swift-language.c', 'src/insight-swift-language.h',
 	'src/insight-directory.c', 'src/insight-directory.h',
 	'insight/desktop/directory_compare.c', 'insight/desktop/directory_compare.h',
 	'src/insight-diff.c', 'src/insight-hex.c', 'src/insight-hex.h', 'src/insight-stream.c', 'src/insight-stream.h', 'src/insight-stream-ui.c', 'src/insight-stream-ui.h', 'src/insight-history-ui.h',
@@ -1239,6 +1241,8 @@ meson.add_install_script(python, meson.project_source_root() / 'insight/tools/in
   '--destination', cdata.get('GEANY_DATA_DIR') / 'fonts')
 
 install_data('insight/tools/ai_client.py', 'insight/tools/remote_pack.py', 'insight/tools/python_debug.py', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
+install_data('insight/tools/swift_lsp.py', 'insight/tools/swift_playground_logger.swift',
+  install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
 install_data('insight/tools/python-debug/io.py', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools' / 'python-debug')
 
 install_data('insight/docs/relation-results.md', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'docs')

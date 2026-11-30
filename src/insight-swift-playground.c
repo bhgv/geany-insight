@@ -23,6 +23,8 @@ static struct
 	GtkWidget *page;
 	GtkWidget *run_button;
 	GtkWidget *stop_button;
+	GtkWidget *inline_values;
+	GtkWidget *clear_values;
 	GtkLabel *source;
 	GtkLabel *status;
 	GtkTextView *output;
@@ -30,8 +32,11 @@ static struct
 	GtkAdjustment *scroll;
 	gulong handlers[2];
 	InsightSwiftRun *run;
+	guint value_document;
 	gboolean stopping;
 } playground;
+
+#include "insight-swift/playground-values.inc"
 
 /* EN: Return whether doc is a live editor buffer with the Swift filetype.
  * RU: Проверяет, открыт ли буфер doc с типом файла Swift. */
@@ -44,9 +49,13 @@ static gboolean swift_document(const GeanyDocument *doc)
  * RU: Настраивает доступность действий по текущему буферу и состоянию запуска. */
 static void update_buttons(void)
 {
+	GeanyDocument *doc = document_get_current();
 	gtk_widget_set_sensitive(playground.run_button,
-		!playground.run && swift_document(document_get_current()));
+		!playground.run && swift_document(doc));
 	gtk_widget_set_sensitive(playground.stop_button, playground.run && !playground.stopping);
+	gtk_widget_set_sensitive(playground.inline_values, !playground.run);
+	gtk_widget_set_sensitive(playground.clear_values, swift_document(doc) &&
+		g_object_get_data(G_OBJECT(doc->editor->sci), SWIFT_INLINE_KEY) != NULL);
 }
 
 /* EN: Refresh the buttons after object reports activation of doc. data is unused.
@@ -114,8 +123,9 @@ static void show_result(InsightSwiftRunResult result, gint exit_status, const gc
 		case INSIGHT_SWIFT_OUTPUT_LIMIT:
 			status = "Swift stopped at the output limit";
 			break;
+		case INSIGHT_SWIFT_LAUNCH_ERROR:
 		case INSIGHT_SWIFT_IO_ERROR:
-			status = "Could not read Swift output";
+			status = result == INSIGHT_SWIFT_LAUNCH_ERROR ? "Could not start Swift" : "Could not read Swift output";
 			if (error)
 			{
 				append_output("\n", NULL);
@@ -128,6 +138,7 @@ static void show_result(InsightSwiftRunResult result, gint exit_status, const gc
 	if (status)
 		insight_i18n_key(G_OBJECT(playground.status), "label", status);
 	playground.run = NULL;
+	playground.value_document = 0;
 	playground.stopping = FALSE;
 	update_buttons();
 }
@@ -181,14 +192,22 @@ static void create_page(void)
 	playground.scroll = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
 	playground.run_button = gtk_button_new();
 	playground.stop_button = gtk_button_new();
+	playground.inline_values = gtk_check_button_new();
+	playground.clear_values = gtk_button_new();
 	gtk_widget_set_name(page, "insight-swift-playground");
+	g_object_set_data(G_OBJECT(page), "insight-message-keep-active", GINT_TO_POINTER(1));
 	gtk_widget_set_name(playground.run_button, "insight-swift-playground-run");
 	gtk_widget_set_name(playground.stop_button, "insight-swift-playground-stop");
+	gtk_widget_set_name(playground.inline_values, "insight-swift-playground-inline-values");
+	gtk_widget_set_name(playground.clear_values, "insight-swift-playground-clear-values");
 	gtk_widget_set_name(output, "insight-swift-playground-output");
 	gtk_widget_set_name(status, "insight-swift-playground-status");
 	insight_i18n_key(G_OBJECT(tab), "label", "Swift Playground");
 	insight_i18n_key(G_OBJECT(playground.run_button), "label", "Run");
 	insight_i18n_key(G_OBJECT(playground.stop_button), "label", "Stop");
+	insight_i18n_key(G_OBJECT(playground.inline_values), "label", "Inline values");
+	insight_i18n_key(G_OBJECT(playground.clear_values), "label", "Clear values");
+	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(playground.inline_values), TRUE);
 	insight_i18n_key(G_OBJECT(status), "label", "Ready to run Swift");
 	gtk_label_set_xalign(GTK_LABEL(source), 0.0f);
 	gtk_label_set_ellipsize(GTK_LABEL(source), PANGO_ELLIPSIZE_START);
@@ -206,6 +225,8 @@ static void create_page(void)
 	gtk_box_pack_start(GTK_BOX(page), controls, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(controls), playground.run_button, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(controls), playground.stop_button, FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(controls), playground.inline_values, FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(controls), playground.clear_values, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(controls), source, TRUE, TRUE, 0);
 	gtk_box_pack_end(GTK_BOX(controls), insight_panel_help_button("swift-playground.md"), FALSE, FALSE, 0);
 	gtk_box_pack_end(GTK_BOX(controls), status, FALSE, FALSE, 0);
@@ -214,6 +235,7 @@ static void create_page(void)
 	gtk_notebook_append_page(GTK_NOTEBOOK(main_widgets.message_window_notebook), page, tab);
 	g_signal_connect(playground.run_button, "clicked", G_CALLBACK(insight_swift_playground_run), NULL);
 	g_signal_connect(playground.stop_button, "clicked", G_CALLBACK(stop_clicked), NULL);
+	g_signal_connect(playground.clear_values, "clicked", G_CALLBACK(clear_values_clicked), NULL);
 	g_signal_connect(page, "destroy", G_CALLBACK(page_destroyed), NULL);
 	playground.handlers[0] = g_signal_connect_after(geany_object, "document-activate",
 		G_CALLBACK(document_activated), NULL);
@@ -280,16 +302,25 @@ void insight_swift_playground_run(GtkWidget *widget, gpointer data)
 		insight_i18n_key(G_OBJECT(playground.source), "label", "Untitled");
 	g_free(name);
 	gtk_text_buffer_set_text(gtk_text_view_get_buffer(playground.output), "", 0);
+	clear_inline_values(sci);
+	gboolean values = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(playground.inline_values));
+	gchar *logger = values ? g_build_filename(app->datadir, "insight", "tools",
+		"swift_playground_logger.swift", NULL) : NULL;
+	playground.value_document = values ? doc->id : 0;
 	GError *error = NULL;
-	playground.run = insight_swift_run_start(text, length, directory, append_output, show_result, NULL, &error);
+	playground.run = insight_swift_run_start(text, length, directory, logger, append_output,
+		values ? show_inline_value : NULL, show_result, NULL, &error);
+	g_free(logger);
 	g_free(text);
 	g_free(directory);
 	if (playground.run)
 		insight_i18n_key(G_OBJECT(playground.status), "label", "Swift is running…");
 	else
 	{
+		playground.value_document = 0;
 		const gchar *status = g_error_matches(error, G_SPAWN_ERROR, G_SPAWN_ERROR_NOENT) ?
-			"Swift was not found in PATH" : "Could not start Swift";
+			(values ? "Swift or swiftc was not found in PATH" : "Swift was not found in PATH") :
+			"Could not start Swift";
 		insight_i18n_key(G_OBJECT(playground.status), "label", status);
 		if (error)
 		{

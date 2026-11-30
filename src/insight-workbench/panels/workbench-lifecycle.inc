@@ -144,6 +144,7 @@ void insight_workbench_init(void) {
  const gchar *list_titles[]={"File Symbols","Project Symbols","Project Files","Relations","Relations tree"};
  GtkWidget *list_views[]={wb.local_view,wb.symbol_view,wb.file_view,wb.usage_view,GTK_WIDGET(insight_relation_tree_view(wb.relation_tree))};for(guint i=0;i<G_N_ELEMENTS(list_views);i++) { insight_list_tools_attach(GTK_TREE_VIEW(list_views[i]));g_object_set_data(G_OBJECT(list_views[i]),"insight-list-title",(gpointer)list_titles[i]); }
  restore_workbench_settings(); restore_search_settings();
+ insight_swift_language_init();
  create_native_lua();
  const char *signals[]={"document-open","document-save","document-activate","document-close"};
  const char *events[]={"document_open","document_save","document_activate","document_close"};
@@ -186,6 +187,7 @@ static void remove_group_accelerators(GtkWidget *widget,GtkAccelGroup *group) {
 /* EN: Stop workbench jobs, close tool panels and release session state on exit.
  * RU: Останавливает задачи, закрывает панели и освобождает состояние при выходе. */
 void insight_workbench_finalize(void) {
+ insight_swift_language_finalize();
  insight_swift_playground_finalize();
  insight_clang_ui_finalize();
  palette_restore_now();

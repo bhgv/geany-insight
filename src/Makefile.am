@@ -213,8 +213,18 @@ libgeany_la_SOURCES += \
 	insight-workbench.c \
 	insight-swift-playground.c \
 	insight-swift-playground.h \
+	insight-swift-language.c \
+	insight-swift-language.h \
+	insight-swift/completion.inc \
+	insight-swift/display.inc \
+	insight-swift/playground-values.inc \
+	insight-swift/positions.inc \
+	insight-swift/requests.inc \
+	insight-swift/session.inc \
 	../insight/desktop/swift_playground.c \
 	../insight/desktop/swift_playground.h \
+	../insight/desktop/swift_lsp_transport.c \
+	../insight/desktop/swift_lsp_transport.h \
 	insight-workbench/workspace/panel-state.inc \
 	insight-workbench/source/selection-decoration.inc \
 	insight-workbench/workspace/index-events.inc \

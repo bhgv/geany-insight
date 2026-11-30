@@ -228,6 +228,10 @@ static void definition_job_run(GTask *task,gpointer source,gpointer data,GCancel
  if(j->text) j->digest=source_digest(j->text);
  g_task_return_boolean(task,TRUE);
 }
+/* EN: Publish current context after the definition task in result. source and
+ * data are unused. Follow yields to an active message page that requests it.
+ * RU: Публикует актуальный контекст после задачи определения result. source
+ * и data не используются. Автопереход учитывает выбранную панель сообщений. */
 static void definition_job_done(GObject *source,GAsyncResult *result,gpointer data) {
  (void)source; (void)data; GTask *task=G_TASK(result); DefinitionJob *j=g_task_get_task_data(task); gboolean ok=g_task_propagate_boolean(task,NULL);
  if(!wb.alive || j->epoch!=workbench_epoch || j->generation!=wb.definition_generation) return;
@@ -258,7 +262,14 @@ static void definition_job_done(GObject *source,GAsyncResult *result,gpointer da
  g_free(wb.source_path); wb.source_path=g_strdup(j->path); wb.source_id=doc ? doc->id : 0; wb.source_line=j->line<=(gulong)sci_get_line_count(wb.preview) ? j->line : 0; g_free(wb.source_digest); wb.source_digest=g_strdup(j->digest);preview_links();
  gchar *label=j->count ? g_strdup_printf("Context — %s:%lu",j->path ? j->path : "untitled",j->line) : g_strdup_printf("Context — no indexed definition: %s • %s:%lu",j->query,j->path ? j->path : "untitled",j->line); if(g_strcmp0(gtk_label_get_text(GTK_LABEL(wb.title)),label)) gtk_label_set_text(GTK_LABEL(wb.title),label); g_free(label); if(j->count) preview_mark_symbol(j->matches[j->chosen]->name); navigation_state();
  wb.follow_doc=j->document; wb.follow_line=(gulong)sci_get_current_line(current->editor->sci)+1; g_free(wb.follow_word); wb.follow_word=g_strdup(j->query);
- if(gtk_widget_has_focus(GTK_WIDGET(current->editor->sci)) && gtk_widget_get_parent(wb.box)==main_widgets.message_window_notebook) { reveal_context(); }
+ if (gtk_widget_has_focus(GTK_WIDGET(current->editor->sci)) &&
+     gtk_widget_get_parent(wb.box) == main_widgets.message_window_notebook)
+ {
+  GtkNotebook *messages = GTK_NOTEBOOK(main_widgets.message_window_notebook);
+  GtkWidget *active = gtk_notebook_get_nth_page(messages, gtk_notebook_get_current_page(messages));
+  if (!active || !g_object_get_data(G_OBJECT(active), "insight-message-keep-active"))
+   reveal_context();
+ }
 }
 static gboolean definition_timeout(gpointer data) {
  (void)data; wb.definition_timer=0; if(!wb.alive || !wb.preview || !wb.context_visible || !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(wb.follow))) return G_SOURCE_REMOVE;

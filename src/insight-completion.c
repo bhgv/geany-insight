@@ -6,6 +6,7 @@
 #include "insight-languages.h"
 #include "document.h"
 #include "insight-clang.h"
+#include "insight-swift-language.h"
 #include "../insight/desktop/slang_completion.h"
 #include "insight-workbench.h"
 #include "insight-template-fields.h"
@@ -24,8 +25,9 @@
 #include <string.h>
 #define SEND(s,m,w,l) scintilla_send_message(s,m,w,l)
 #define KEY "insight-detailed-completion"
-enum { NAME,MARKUP,ICON,KIND,SCOPE,ORIGIN,IDENTITY,CALLABLE,PARAMETERS,SNIPPET,COLUMNS };
-typedef struct { ScintillaObject *sci;GtkWidget *window,*view,*footer,*scroll;GtkListStore *store;guint document,idle,focus_idle;gint start,end;gchar *prefix;gboolean active,accepting,limited,bypass,definition;GCancellable *pending;guint semantic_idle,semantic_serial;gsize semantic_root;guint64 snippet_generation;gint popup_width,popup_height; } Completion;
+enum { NAME,MARKUP,ICON,KIND,SCOPE,ORIGIN,IDENTITY,CALLABLE,PARAMETERS,SNIPPET,
+	SWIFT_INSERT,SWIFT_START,SWIFT_END,COLUMNS };
+typedef struct { ScintillaObject *sci;GtkWidget *window,*view,*footer,*scroll;GtkListStore *store;guint document,idle,focus_idle;gint start,end;gchar *prefix;gboolean active,accepting,limited,bypass,definition,swift_exact;GCancellable *pending;guint semantic_idle,semantic_serial;gsize semantic_root;guint64 snippet_generation;gint popup_width,popup_height; } Completion;
 static gboolean loaded;
 static guint semantic_workers;
 static InsightCompletionSettings settings;
@@ -70,8 +72,14 @@ static gboolean valid(Completion *c,GeanyDocument **document) {
  GeanyDocument *doc=document_find_by_id(c->document);if(!c->active || !doc || doc!=document_get_current() || doc->editor->sci!=c->sci || SEND(c->sci,SCI_GETREADONLY,0,0) || SEND(c->sci,SCI_GETSELECTIONS,0,0)!=1 || sci_has_selection(c->sci) || sci_get_current_position(c->sci)!=c->end || c->start<0 || c->end<c->start) return FALSE;
  gchar *now=c->start==c->end ? g_strdup("") : sci_get_contents_range(c->sci,c->start,c->end);gboolean same=now && !g_strcmp0(now,c->prefix);g_free(now);if(document) *document=doc;return same;
 }
+static gboolean accept_swift(Completion *c);
+
+/* EN: Insert the selected row of c as one undo action, honoring its tracked range.
+ * RU: Вставляет выбранную строку c одной отменяемой операцией в сохранённый диапазон. */
 static void accept(Completion *c) {
- GeanyDocument *doc=NULL;if(!valid(c,&doc)) { hide(c);return; }gchar *name=selected(c,NAME);if(!name) return;
+ GeanyDocument *doc=NULL;if(!valid(c,&doc)) { hide(c);return; }
+ if(accept_swift(c)) return;
+ gchar *name=selected(c,NAME);if(!name) return;
  gint word_end=SEND(c->sci,SCI_WORDENDPOSITION,c->end,TRUE),end=editor_prefs.completion_drops_rest_of_word ? word_end : c->end;
  GtkTreeIter iter;gboolean callable=FALSE,snippet=FALSE;if(gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(c->view)),NULL,&iter)) gtk_tree_model_get(GTK_TREE_MODEL(c->store),&iter,CALLABLE,&callable,SNIPPET,&snippet,-1);
  if(snippet) {guint64 generation=c->snippet_generation;hide(c);insight_workbench_completion_template_insert(doc->editor,name,c->start,c->end,generation);g_free(name);return;}
@@ -102,18 +110,30 @@ GtkWidget *insight_completion_view_new(GtkListStore *store) {
  GtkCellRenderer *icon=gtk_cell_renderer_pixbuf_new(),*text=gtk_cell_renderer_text_new(),*type=gtk_cell_renderer_text_new();g_object_set(text,"ellipsize",PANGO_ELLIPSIZE_END,"max-width-chars",75,NULL);GtkTreeViewColumn *main=gtk_tree_view_column_new();gtk_tree_view_column_pack_start(main,icon,FALSE);gtk_tree_view_column_add_attribute(main,icon,"icon-name",ICON);gtk_tree_view_column_pack_start(main,text,TRUE);gtk_tree_view_column_set_cell_data_func(main,text,render,view,NULL);gtk_tree_view_column_set_expand(main,TRUE);gtk_tree_view_append_column(GTK_TREE_VIEW(view),main);gtk_tree_view_append_column(GTK_TREE_VIEW(view),gtk_tree_view_column_new_with_attributes("Kind",type,"text",KIND,NULL));
  return view;
 }
+/* EN: Return the completion controller for editor, creating its popup and model when needed.
+ * RU: Возвращает дополнение для editor, при необходимости создавая окно и модель. */
 static Completion *create(GeanyEditor *editor) {
  Completion *c=state(editor);if(c) return c;c=g_new0(Completion,1);c->sci=editor->sci;c->document=editor->document->id;
  c->window=gtk_window_new(GTK_WINDOW_POPUP);gtk_widget_set_name(c->window,"insight-completion-popup");gtk_window_set_accept_focus(GTK_WINDOW(c->window),FALSE);gtk_window_set_focus_on_map(GTK_WINDOW(c->window),FALSE);gtk_window_set_resizable(GTK_WINDOW(c->window),FALSE);gtk_window_set_type_hint(GTK_WINDOW(c->window),GDK_WINDOW_TYPE_HINT_COMBO);gtk_window_set_transient_for(GTK_WINDOW(c->window),GTK_WINDOW(gtk_widget_get_toplevel(GTK_WIDGET(c->sci))));
  GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,3),*scroll=gtk_scrolled_window_new(NULL,NULL);gtk_container_add(GTK_CONTAINER(c->window),box);gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);gtk_box_pack_start(GTK_BOX(box),scroll,TRUE,TRUE,0);
  c->scroll=scroll;
- c->store=gtk_list_store_new(COLUMNS,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_BOOLEAN,G_TYPE_STRV,G_TYPE_BOOLEAN);c->view=insight_completion_view_new(c->store);gtk_container_add(GTK_CONTAINER(scroll),c->view);
+ c->store=gtk_list_store_new(COLUMNS,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,
+  G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_BOOLEAN,G_TYPE_STRV,G_TYPE_BOOLEAN,
+  G_TYPE_STRING,G_TYPE_INT,G_TYPE_INT);
+ c->view=insight_completion_view_new(c->store);gtk_container_add(GTK_CONTAINER(scroll),c->view);
  c->footer=gtk_label_new("");gtk_widget_set_name(c->footer,"insight-completion-details");gtk_label_set_xalign(GTK_LABEL(c->footer),0);gtk_label_set_ellipsize(GTK_LABEL(c->footer),PANGO_ELLIPSIZE_MIDDLE);gtk_box_pack_start(GTK_BOX(box),c->footer,FALSE,FALSE,3);gtk_widget_set_margin_start(box,4);gtk_widget_set_margin_end(box,4);
  g_signal_connect(c->view,"button-press-event",G_CALLBACK(button),c);g_signal_connect(c->view,"motion-notify-event",G_CALLBACK(motion),c);gtk_widget_add_events(c->view,GDK_POINTER_MOTION_MASK);g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(c->view)),"changed",G_CALLBACK(selection),c);g_signal_connect(c->sci,"focus-out-event",G_CALLBACK(focus_out),c);
  g_object_set_data_full(G_OBJECT(c->sci),KEY,c,destroy);return c;
 }
+static void reveal_completion(Completion *c, guint count, GtkTreePath *chosen);
+
+/* EN: Publish tags and eligible templates for editor after rootlen bytes of prefix.
+ * Return whether the detailed completion path handled the request.
+ * RU: Показывает tags и подходящие шаблоны editor после rootlen байтов префикса.
+ * Возвращает признак обработки детальным дополнением. */
 gboolean insight_completion_show(GeanyEditor *editor,const GPtrArray *tags,gsize rootlen) {
  load();if(!settings.detailed) return FALSE;Completion *c=create(editor);gchar *previous=c->active ? selected(c,IDENTITY) : NULL;
+ c->swift_exact=FALSE;
  c->end=sci_get_current_position(c->sci);c->start=c->end-(gint)rootlen;g_free(c->prefix);c->prefix=c->start==c->end ? g_strdup("") : sci_get_contents_range(c->sci,c->start,c->end);gtk_list_store_clear(c->store);
  GdkRGBA foreground;gtk_style_context_get_color(gtk_widget_get_style_context(c->view),GTK_STATE_FLAG_NORMAL,&foreground);gboolean dark=(foreground.red+foreground.green+foreground.blue)>1.8;const gchar *blue=dark ? "#93c5fd" : "#1d4ed8",*green=dark ? "#86efac" : "#166534",*muted=dark ? "#d1d5db" : "#475569";GtkTreePath *chosen=NULL,*exact=NULL;gboolean chosen_exact=FALSE;guint count=0;
  for(guint i=0;i<tags->len && count<editor_prefs.autocompletion_max_entries;i++) {
@@ -125,17 +145,70 @@ gboolean insight_completion_show(GeanyEditor *editor,const GPtrArray *tags,gsize
  }
  gint before=c->start;gboolean member=before>0 && sci_get_char_at(c->sci,before-1)=='.';if(before>=2) member=member || (sci_get_char_at(c->sci,before-2)=='-' && sci_get_char_at(c->sci,before-1)=='>') || (sci_get_char_at(c->sci,before-2)==':' && sci_get_char_at(c->sci,before-1)==':');
  if(settings.propose_snippets && !member) {GPtrArray *snippets=insight_workbench_completion_templates(editor,c->prefix,settings.case_sensitive,&c->snippet_generation);for(guint n=0;n<snippets->len && count<editor_prefs.autocompletion_max_entries;n++) {const gchar *name=g_ptr_array_index(snippets,n);gchar *markup=g_markup_printf_escaped("<b>%s</b>  %s",name,insight_tr("Clip template")),*identity=g_strdup_printf("snippet:%" G_GUINT64_FORMAT ":%s",c->snippet_generation,name);GtkTreeIter row;gtk_list_store_append(c->store,&row);gtk_list_store_set(c->store,&row,NAME,name,MARKUP,markup,ICON,"insert-text",KIND,insight_tr("snippet"),SCOPE,insight_tr("Clip template"),ORIGIN,insight_tr("Insert the Clips template using its parameter dialog and Undo"),IDENTITY,identity,SNIPPET,TRUE,-1);if(!exact && g_str_has_prefix(name,c->prefix)) exact=gtk_tree_model_get_path(GTK_TREE_MODEL(c->store),&row);if(previous && !strcmp(previous,identity)) {if(chosen) gtk_tree_path_free(chosen);chosen=gtk_tree_model_get_path(GTK_TREE_MODEL(c->store),&row);chosen_exact=g_str_has_prefix(name,c->prefix);}count++;g_free(markup);g_free(identity);}g_ptr_array_unref(snippets);}
- g_free(previous);if(!settings.case_sensitive && exact && !chosen_exact) { if(chosen) gtk_tree_path_free(chosen);chosen=gtk_tree_path_copy(exact); }if(exact) gtk_tree_path_free(exact);c->limited=FALSE;if(!count) {if(c->pending || c->semantic_idle) insight_completion_native_fallback(editor);else hide(c);return tags->len>0; }c->active=TRUE;if(!chosen) chosen=gtk_tree_path_new_first();gtk_tree_selection_select_path(gtk_tree_view_get_selection(GTK_TREE_VIEW(c->view)),chosen);gtk_tree_view_scroll_to_cell(GTK_TREE_VIEW(c->view),chosen,NULL,FALSE,0,0);gtk_tree_path_free(chosen);SEND(c->sci,SCI_AUTOCCANCEL,0,0);SEND(c->sci,SCI_CALLTIPCANCEL,0,0);
+ g_free(previous);if(!settings.case_sensitive && exact && !chosen_exact) { if(chosen) gtk_tree_path_free(chosen);chosen=gtk_tree_path_copy(exact); }if(exact) gtk_tree_path_free(exact);c->limited=FALSE;if(!count) {if(c->pending || c->semantic_idle) insight_completion_native_fallback(editor);else hide(c);return tags->len>0; }
+ reveal_completion(c,count,chosen);
+ return TRUE;
+}
+
+/* EN: Show count completion rows in c and select chosen when provided.
+ * Takes ownership of chosen and sizes the popup to the monitor's work area.
+ * RU: Показывает count строк c и выбирает chosen, если задан.
+ * Забирает chosen и подбирает размер окна в рабочей области монитора. */
+static void reveal_completion(Completion *c, guint count, GtkTreePath *chosen)
+{
+	c->active = TRUE;
+	if (!chosen)
+		chosen = gtk_tree_path_new_first();
+	gtk_tree_selection_select_path(gtk_tree_view_get_selection(GTK_TREE_VIEW(c->view)), chosen);
+	gtk_tree_view_scroll_to_cell(GTK_TREE_VIEW(c->view), chosen, NULL, FALSE, 0, 0);
+	gtk_tree_path_free(chosen);
+	SEND(c->sci, SCI_AUTOCCANCEL, 0, 0);
+	SEND(c->sci, SCI_CALLTIPCANCEL, 0, 0);
  /* A GtkScrollable child's height request does not reserve viewport space.
   * Constrain the scroller itself, otherwise a non-resizable popup can shrink
   * to its footer while its model still reports every completion row. */
- GdkMonitor *monitor=gdk_display_get_monitor_at_window(gtk_widget_get_display(GTK_WIDGET(c->sci)),gtk_widget_get_window(GTK_WIDGET(c->sci)));GdkRectangle area={0,0,1000,700};if(monitor) gdk_monitor_get_workarea(monitor,&area);
- PangoContext *context=gtk_widget_get_pango_context(c->view);PangoFontMetrics *metrics=pango_context_get_metrics(context,pango_context_get_font_description(context),pango_context_get_language(context));gint row_height=MAX(26,(pango_font_metrics_get_ascent(metrics)+pango_font_metrics_get_descent(metrics)+PANGO_SCALE-1)/PANGO_SCALE+10);pango_font_metrics_unref(metrics);
- gint width=MIN(620,MAX(1,area.width-24)),height=MIN(MIN(count,(guint)settings.max_rows)*(guint)row_height,(guint)MAX(1,area.height-row_height-40));
- gtk_widget_set_size_request(c->view,-1,-1);gtk_scrolled_window_set_max_content_width(GTK_SCROLLED_WINDOW(c->scroll),-1);gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(c->scroll),-1);gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(c->scroll),MAX(1,width-8));gtk_scrolled_window_set_max_content_width(GTK_SCROLLED_WINDOW(c->scroll),MAX(1,width-8));gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(c->scroll),height);gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(c->scroll),height);
- c->popup_width=width;c->popup_height=height+row_height+12;gtk_widget_show_all(c->window);gtk_window_resize(GTK_WINDOW(c->window),width,c->popup_height);position(c);return TRUE;
+	GtkWidget *sci_widget = GTK_WIDGET(c->sci);
+	GdkMonitor *monitor = gdk_display_get_monitor_at_window(gtk_widget_get_display(sci_widget),
+		gtk_widget_get_window(sci_widget));
+	GdkRectangle area = {0, 0, 1000, 700};
+	if (monitor)
+		gdk_monitor_get_workarea(monitor, &area);
+	PangoContext *context = gtk_widget_get_pango_context(c->view);
+	PangoFontMetrics *metrics = pango_context_get_metrics(context,
+		pango_context_get_font_description(context), pango_context_get_language(context));
+	gint pixels = (pango_font_metrics_get_ascent(metrics) + pango_font_metrics_get_descent(metrics) +
+		PANGO_SCALE - 1) / PANGO_SCALE;
+	pango_font_metrics_unref(metrics);
+	gint row_height = MAX(26, pixels + 10);
+	gint width = MIN(620, MAX(1, area.width - 24));
+	gint height = MIN(MIN(count, (guint)settings.max_rows) * (guint)row_height,
+		(guint)MAX(1, area.height - row_height - 40));
+	GtkScrolledWindow *scroller = GTK_SCROLLED_WINDOW(c->scroll);
+	gtk_widget_set_size_request(c->view, -1, -1);
+	gtk_scrolled_window_set_max_content_width(scroller, -1);
+	gtk_scrolled_window_set_max_content_height(scroller, -1);
+	gtk_scrolled_window_set_min_content_width(scroller, MAX(1, width - 8));
+	gtk_scrolled_window_set_max_content_width(scroller, MAX(1, width - 8));
+	gtk_scrolled_window_set_min_content_height(scroller, height);
+	gtk_scrolled_window_set_max_content_height(scroller, height);
+	c->popup_width = width;
+	c->popup_height = height + row_height + 12;
+	gtk_widget_show_all(c->window);
+	gtk_window_resize(GTK_WINDOW(c->window), width, c->popup_height);
+	position(c);
 }
+
+#include "insight-swift/completion.inc"
+
+/* EN: Handle event for editor's pending or visible completion. Return true
+ * when the popup consumes the key.
+ * RU: Обрабатывает event для ожидаемого или видимого дополнения editor.
+ * Возвращает true, если окно поглотило клавишу. */
 gboolean insight_completion_key(GeanyEditor *editor,GdkEventKey *event) {
+ if(event->keyval==GDK_KEY_Escape && insight_swift_language_cancel_completion(editor)) {
+  hide(state(editor));
+  return TRUE;
+ }
  Completion *c=state(editor);if(!c) return FALSE;if(event->keyval==GDK_KEY_Escape && (c->pending || c->semantic_idle)) {semantic_cancel(c);hide(c);SEND(c->sci,SCI_AUTOCCANCEL,0,0);return TRUE;}if(!c->active) return FALSE;if(event->state & (GDK_CONTROL_MASK|GDK_MOD1_MASK|GDK_SUPER_MASK)) { hide(c);return FALSE; }
  if(event->keyval==GDK_KEY_Escape) { hide(c);return TRUE; }
  if(event->keyval==GDK_KEY_Tab && !settings.accept_tab) { hide(c);return FALSE; }
@@ -152,9 +225,12 @@ static gboolean refresh(gpointer data) {
  if(!editor_start_auto_complete(doc->editor,c->end,FALSE)) hide(c);
  return G_SOURCE_REMOVE;
 }
+/* EN: Update editor completion on nt. A text change invalidates Swift's exact edit ranges.
+ * RU: Обновляет дополнение editor по nt. Изменение текста отменяет точные правки Swift. */
 void insight_completion_notify(GeanyEditor *editor,SCNotification *nt) {
  Completion *c=state(editor);if(!c || c->accepting) return;if(nt->nmhdr.code==SCN_MODIFIED && (nt->modificationType & (SC_MOD_INSERTTEXT|SC_MOD_DELETETEXT))) semantic_cancel(c);if(!c->active) return;
  if(nt->nmhdr.code==SCN_MODIFIED && (nt->modificationType & (SC_MOD_INSERTTEXT|SC_MOD_DELETETEXT))) {
+  if(c->swift_exact) { hide(c);return; }
   if((nt->modificationType & (SC_PERFORMED_UNDO|SC_PERFORMED_REDO)) || nt->position<c->start || nt->position>c->end || nt->length>4096) { hide(c);return; }
   c->end+= (nt->modificationType & SC_MOD_INSERTTEXT) ? nt->length : -nt->length;if(!c->idle) c->idle=g_idle_add(refresh,c);
  } else if(nt->nmhdr.code==SCN_UPDATEUI && !c->idle && (nt->updated & SC_UPDATE_SELECTION) && sci_get_current_position(c->sci)!=c->end) hide(c);
@@ -262,6 +338,11 @@ gboolean insight_completion_definition(GeanyEditor *editor) {
  * RU: Планирует семантическое дополнение editor с префиксом rootlen; force разрешает
  * явный вызов. Возвращает признак дополнения члена; неверные данные отклоняются. */
 gboolean insight_completion_semantic(GeanyEditor *editor,gsize rootlen,gboolean force) {
+ load();
+ Completion *swift_state = state(editor);
+ if(settings.semantic && settings.detailed && editor && !(swift_state && swift_state->bypass) &&
+  DOC_VALID(editor->document) && g_strcmp0(editor->document->file_type->name,"Swift")==0)
+  return insight_swift_language_complete(editor,rootlen,force);
  load();GeanyDocument *doc=editor ? editor->document:NULL;Completion *existing=state(editor);if((existing && existing->bypass) || !settings.semantic || !settings.detailed || !DOC_VALID(doc) || !doc->file_name || (!insight_languages_is_hdl(doc->file_name) && (!insight_clang_available() || !insight_clang_source(doc->file_name))) || SEND(editor->sci,SCI_GETREADONLY,0,0) || SEND(editor->sci,SCI_GETSELECTIONS,0,0)!=1 || sci_has_selection(editor->sci)) return FALSE;
  if(insight_languages_is_hdl(doc->file_name)) {gchar *service=insight_completion_slang_service();gboolean present=g_file_test(service,G_FILE_TEST_IS_EXECUTABLE);g_free(service);if(!present) return FALSE;}
  gint pos=sci_get_current_position(editor->sci)-(gint)rootlen;gboolean member=pos>0 && sci_get_char_at(editor->sci,pos-1)=='.';if(pos>=2) member=member || (sci_get_char_at(editor->sci,pos-2)=='-' && sci_get_char_at(editor->sci,pos-1)=='>') || (sci_get_char_at(editor->sci,pos-2)==':' && sci_get_char_at(editor->sci,pos-1)==':');if(!member && !force) return FALSE;

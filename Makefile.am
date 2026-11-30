@@ -551,6 +551,7 @@ dist_insightdocmedia_DATA += insight/docs/media/html-export.jpg
 
 insighttooldir = $(pkgdatadir)/insight/tools
 dist_insighttool_DATA = insight/tools/ai_client.py insight/tools/remote_pack.py insight/tools/python_debug.py
+dist_insighttool_DATA += insight/tools/swift_lsp.py insight/tools/swift_playground_logger.swift
 
 insightdoc_DATA += insight/docs/console-ai.md
 dist_insightdocmedia_DATA += insight/docs/media/console-ai.svg
@@ -598,7 +599,9 @@ EXTRA_DIST += insight/tests/project_db_test.c insight/tests/project_db_gui_test.
 insightdoc_DATA += insight/docs/project-database.md
 insightdoc_DATA += insight/docs/swift-playground.md
 dist_insightdocmedia_DATA += insight/docs/media/swift-playground.svg insight/docs/media/swift-playground.jpg
+dist_insightdocmedia_DATA += insight/docs/media/swift-language.jpg
 EXTRA_DIST += insight/tests/swift_playground_gui_test.c
+EXTRA_DIST += insight/tests/swift_language_gui_test.c
 dist_insightdocmedia_DATA += insight/docs/media/project-database.svg insight/docs/media/aligned-diff.jpg
 
 EXTRA_DIST += insight/tests/selection_parse_test.cxx insight/tests/selection_parse_test.py

@@ -6,9 +6,11 @@
 #define INSIGHT_SWIFT_PLAYGROUND_H
 
 #include <gtk/gtk.h>
+#include "document.h"
 
 void insight_swift_playground_new(GtkWidget *widget, gpointer data);
 void insight_swift_playground_run(GtkWidget *widget, gpointer data);
 void insight_swift_playground_finalize(void);
+void insight_swift_playground_text_changed(GeanyDocument *doc);
 
 #endif

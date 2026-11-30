@@ -3812,3 +3812,25 @@ Swift stopped at the output limit	Swift остановлен при достиж
 Could not read Swift output	Не удалось прочитать вывод Swift
 Swift was not found in PATH	Swift не найден в PATH
 Could not start Swift	Не удалось запустить Swift
+Swift Language	Язык Swift
+Swift Language Help…	Справка по языку Swift…
+Start Swift Language Server	Запустить языковой сервер Swift
+Show Swift Diagnostics	Показать диагностику Swift
+Go to Swift Definition	Перейти к определению Swift
+Find Swift References	Найти ссылки Swift
+Swift Symbol Information	Информация о символе Swift
+Swift Diagnostics	Диагностика Swift
+Swift Locations	Позиции в коде Swift
+Swift language server stopped	Языковой сервер Swift остановлен
+Starting SourceKit-LSP…	Запуск SourceKit-LSP…
+SourceKit-LSP ready	SourceKit-LSP готов
+SourceKit-LSP failed · {value}	Ошибка SourceKit-LSP · {value}
+SourceKit-LSP and Python 3 are required	Требуются SourceKit-LSP и Python 3
+Open a saved Swift file to start SourceKit-LSP	Откройте сохранённый файл Swift для запуска SourceKit-LSP
+Swift source location is unavailable	Позиция исходника Swift недоступна
+No Swift definition found	Определение Swift не найдено
+No Swift source locations found	Позиции в коде Swift не найдены
+No Swift information at the caret	Нет информации Swift для позиции курсора
+Inline values	Значения рядом с кодом
+Clear values	Очистить значения
+Swift or swiftc was not found in PATH	Swift или swiftc не найден в PATH

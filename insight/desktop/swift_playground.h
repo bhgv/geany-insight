@@ -15,16 +15,18 @@ typedef enum
 	INSIGHT_SWIFT_INTERRUPTED,
 	INSIGHT_SWIFT_STOPPED,
 	INSIGHT_SWIFT_OUTPUT_LIMIT,
+	INSIGHT_SWIFT_LAUNCH_ERROR,
 	INSIGHT_SWIFT_IO_ERROR
 } InsightSwiftRunResult;
 
 typedef void (*InsightSwiftOutput)(const gchar *text, gpointer data);
+typedef void (*InsightSwiftValue)(guint line, const gchar *name, const gchar *value, gpointer data);
 typedef void (*InsightSwiftFinished)(InsightSwiftRunResult result, gint exit_status,
 	const gchar *error, gpointer data);
 
 InsightSwiftRun *insight_swift_run_start(const gchar *source, gsize length,
-	const gchar *directory, InsightSwiftOutput output, InsightSwiftFinished finished,
-	gpointer data, GError **error);
+	const gchar *directory, const gchar *logger, InsightSwiftOutput output,
+	InsightSwiftValue value, InsightSwiftFinished finished, gpointer data, GError **error);
 void insight_swift_run_stop(InsightSwiftRun *run);
 void insight_swift_run_close(InsightSwiftRun *run);
 

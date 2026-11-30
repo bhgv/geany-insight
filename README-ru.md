@@ -2,7 +2,7 @@
 
 [Инспектор классов](insight/docs/ru/class-inspector.md) показывает предков C++, подтверждённые компилятором цепочки override и выдачу friend, а также статический C3/MRO Python и происхождение привязок методов.
 
-Для Swift доступны навигация по объявлениям и [Playground](insight/docs/ru/swift-playground.md) с запуском текущего буфера через установленный Swift.
+Для проектов SwiftPM доступны дополнение, диагностика и навигация через SourceKit-LSP. Playground запускает текущий буфер и показывает значения рядом с кодом. [Справка по Swift](insight/docs/ru/swift-playground.md)
 
 [English](README.md)
 

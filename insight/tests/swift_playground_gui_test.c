@@ -25,11 +25,13 @@ static const gchar live_source[] =
 	"    }\n"
 	"}\n\n"
 	"let numbers = [1, 2, 3, 4]\n"
+	"numbers.map(Calculator.square)\n"
 	"print(\"Squares:\", numbers.map(Calculator.square))\n"
 	"print(\"Swift says hello — Привет!\")\n";
 
 static const gchar sleep_source[] =
 	"import Foundation\n"
+	"let preview = 42\n"
 	"FileHandle.standardOutput.write(Data(\"started\\n\".utf8))\n"
 	"Thread.sleep(forTimeInterval: 60)\n";
 
@@ -38,6 +40,7 @@ static GtkWidget *editor_window;
 static GtkWidget *page;
 static GtkWidget *run_button;
 static GtkWidget *stop_button;
+static GtkToggleButton *inline_values;
 static GtkLabel *status;
 static GtkTextBuffer *output;
 static guint phase;
@@ -114,6 +117,7 @@ static void open_playground(void)
 	g_assert_nonnull(page);
 	run_button = named(page, "insight-swift-playground-run");
 	stop_button = named(page, "insight-swift-playground-stop");
+	inline_values = GTK_TOGGLE_BUTTON(named(page, "insight-swift-playground-inline-values"));
 	status = GTK_LABEL(named(page, "insight-swift-playground-status"));
 	output = gtk_text_view_get_buffer(GTK_TEXT_VIEW(named(page, "insight-swift-playground-output")));
 	g_assert_false(gtk_widget_get_sensitive(run_button));
@@ -161,6 +165,18 @@ static void verify_snapshot(void)
 	g_free(disk);
 }
 
+/* EN: Return the Playground annotation of zero-based line in the current buffer.
+ * RU: Возвращает аннотацию Playground строки line от нуля текущего буфера. */
+static gchar *annotation(gint line)
+{
+	ScintillaObject *sci = document_get_current()->editor->sci;
+	gint length = scintilla_send_message(sci, SCI_EOLANNOTATIONGETTEXT, line, 0);
+	gchar *text = g_malloc0(length + 1);
+	if (length)
+		scintilla_send_message(sci, SCI_EOLANNOTATIONGETTEXT, line, (sptr_t)text);
+	return text;
+}
+
 /* EN: Advance the UI checks after each Swift process or output event. data is
  * unused. Successful completion quits the editor and stops this timer.
  * RU: Продвигает проверку после завершения процесса Swift или появления вывода.
@@ -187,14 +203,28 @@ static gboolean step(gpointer data)
 			if (!gtk_widget_get_sensitive(run_button))
 				break;
 			verify_snapshot();
+			gchar *binding = annotation(6);
+			g_assert_nonnull(strstr(binding, "numbers = [1, 2, 3, 4]"));
+			g_free(binding);
+			gchar *expression = annotation(7);
+			g_assert_nonnull(strstr(expression, "[1, 4, 9, 16]"));
+			g_free(expression);
 			phase++;
 			break;
 		case 2:
+		{
+			GtkNotebook *messages = GTK_NOTEBOOK(gtk_widget_get_parent(page));
+			g_assert_cmpint(gtk_notebook_get_current_page(messages), ==, gtk_notebook_page_num(messages, page));
 			capture();
 			edit("let bad: Int = \"wrong type\"\n");
+			gchar *invalidated = annotation(0);
+			g_assert_cmpstr(invalidated, ==, "");
+			g_free(invalidated);
+			gtk_toggle_button_set_active(inline_values, FALSE);
 			gtk_button_clicked(GTK_BUTTON(run_button));
 			phase++;
 			break;
+		}
 		case 3:
 			if (!gtk_widget_get_sensitive(run_button))
 				break;
@@ -202,21 +232,33 @@ static gboolean step(gpointer data)
 			g_assert_true(output_contains("Playground.swift:1:"));
 			g_assert_true(output_contains("error:"));
 			edit(sleep_source);
+			gtk_toggle_button_set_active(inline_values, TRUE);
 			gtk_button_clicked(GTK_BUTTON(run_button));
 			phase++;
 			break;
 		case 4:
+		{
 			if (!output_contains("started\n"))
 				break;
+			gchar *preview = annotation(1);
+			gboolean visible = strstr(preview, "preview = 42") != NULL;
+			g_free(preview);
+			if (!visible)
+				break;
+			sci_set_text(doc->editor->sci, "// edited during run\n");
 			gtk_button_clicked(GTK_BUTTON(stop_button));
 			phase++;
 			break;
+		}
 		case 5:
 		{
 			if (!gtk_widget_get_sensitive(run_button))
 				break;
 			g_assert_cmpstr(gtk_label_get_text(status), ==, "Swift stopped");
 			g_assert_false(gtk_widget_get_sensitive(stop_button));
+			gchar *stale = annotation(0);
+			g_assert_cmpstr(stale, ==, "");
+			g_free(stale);
 			document_set_text_changed(doc, FALSE);
 			GtkWidget *command = named(editor_window, "insight-tools-new-swift-playground");
 			g_assert_nonnull(command);
@@ -240,7 +282,7 @@ static gboolean step(gpointer data)
 		case 7:
 			if (!output_contains("started\n"))
 				break;
-			g_print("Swift Playground passed unsaved execution, UTF-8 output, diagnostics, stop, rerun and close during execution\n");
+			g_print("Swift Playground passed binding and expression values, stale result guards, plain execution and cancellation\n");
 			gtk_menu_item_activate(GTK_MENU_ITEM(ui_lookup_widget(editor_window, "menu_quit1")));
 			return G_SOURCE_REMOVE;
 	}
@@ -267,9 +309,12 @@ int main(int argc, char **argv)
 	if (!g_getenv("GEANY_RUN_GUI_TESTS") || (!g_getenv("DISPLAY") && !g_getenv("WAYLAND_DISPLAY")))
 		return 77;
 	gchar *swift = g_find_program_in_path("swift");
-	if (!swift)
-		return 77;
+	gchar *swiftc = g_find_program_in_path("swiftc");
+	gboolean toolchain = swift && swiftc;
+	g_free(swiftc);
 	g_free(swift);
+	if (!toolchain)
+		return 77;
 
 	gchar *directory = g_dir_make_tmp("swift-playground-native-XXXXXX", NULL);
 	g_assert_nonnull(directory);

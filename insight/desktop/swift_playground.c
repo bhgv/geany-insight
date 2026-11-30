@@ -5,37 +5,158 @@
 #include "swift_playground.h"
 
 #include <glib/gstdio.h>
+#include <string.h>
 
 #define SWIFT_OUTPUT_LIMIT (256u * 1024u)
+#define SWIFT_VALUES_LIMIT (96u * 1024u)
+#define SWIFT_LOGGER_MODULE "GeanyPlaygroundLogger"
+#ifdef G_OS_WIN32
+# define SWIFT_LOGGER_LIBRARY SWIFT_LOGGER_MODULE ".dll"
+#elif defined(__APPLE__)
+# define SWIFT_LOGGER_LIBRARY "lib" SWIFT_LOGGER_MODULE ".dylib"
+#else
+# define SWIFT_LOGGER_LIBRARY "lib" SWIFT_LOGGER_MODULE ".so"
+#endif
 
 struct InsightSwiftRun
 {
 	GSubprocess *process;
 	GCancellable *cancel_read;
 	gchar *directory;
+	gchar *working_directory;
 	gchar *snapshot;
+	gchar *events;
+	GFileInputStream *event_input;
 	GString *pending;
+	GString *pending_events;
 	gsize received;
+	gsize received_events;
+	guint value_timer;
 	gboolean waiting;
 	gboolean reading;
+	gboolean preparing;
 	InsightSwiftRunResult result;
 	gint status;
 	GError *error;
 	InsightSwiftOutput output;
+	InsightSwiftValue value;
 	InsightSwiftFinished finished;
 	gpointer data;
 };
 
-/* EN: Remove the private input and directory of run, if they were created.
- * RU: Удаляет закрытую копию исходника и каталог run, если они созданы. */
+/* EN: Remove the private inputs and compiler files of run. Only immediate
+ * files inside the owned directory are removed.
+ * RU: Удаляет закрытые исходники и файлы компилятора run. Удаляются только
+ * файлы непосредственно в принадлежащем запуску каталоге. */
 static void remove_snapshot(InsightSwiftRun *run)
 {
-	if (run->snapshot)
-		g_unlink(run->snapshot);
-	if (run->directory)
+	g_clear_handle_id(&run->value_timer, g_source_remove);
+	g_clear_object(&run->event_input);
+	if (run->directory && !g_file_test(run->directory, G_FILE_TEST_IS_SYMLINK))
+	{
+		GDir *directory = g_dir_open(run->directory, 0, NULL);
+		if (directory)
+		{
+			const gchar *name;
+			while ((name = g_dir_read_name(directory)))
+			{
+				gchar *path = g_build_filename(run->directory, name, NULL);
+				g_unlink(path);
+				g_free(path);
+			}
+			g_dir_close(directory);
+		}
 		g_rmdir(run->directory);
+	}
 	g_clear_pointer(&run->snapshot, g_free);
+	g_clear_pointer(&run->events, g_free);
 	g_clear_pointer(&run->directory, g_free);
+}
+
+/* EN: Decode one UTF-8 Base64 field from encoded. Return an owned string, or
+ * NULL if the bytes are invalid or contain a NUL.
+ * RU: Декодирует поле UTF-8 Base64 encoded. Возвращает выделенную строку
+ * либо NULL при неверных байтах или NUL. */
+static gchar *event_field(const gchar *encoded)
+{
+	if (!*encoded)
+		return g_strdup("");
+	gsize length = 0;
+	guchar *bytes = g_base64_decode(encoded, &length);
+	gchar *decoded = g_utf8_validate((const gchar *)bytes, length, NULL) ?
+		g_strndup((const gchar *)bytes, length) : NULL;
+	g_free(bytes);
+	return decoded;
+}
+
+/* EN: Deliver complete records from run, retaining a partial trailing line.
+ * RU: Передаёт полные записи run, сохраняя неполную последнюю строку. */
+static void dispatch_values(InsightSwiftRun *run)
+{
+	GString *pending = run->pending_events;
+	gsize offset = 0;
+	while (offset < pending->len && run->value)
+	{
+		const gchar *start = pending->str + offset;
+		const gchar *end = memchr(start, '\n', pending->len - offset);
+		if (!end)
+			break;
+		gsize length = end - start;
+		offset += length + 1;
+		if (length > 4096 || memchr(start, '\0', length))
+			continue;
+		gchar *record = g_strndup(start, length);
+		gchar **columns = g_strsplit(record, "\t", 4);
+		guint64 line = 0;
+		if (g_strv_length(columns) == 3 &&
+			g_ascii_string_to_unsigned(columns[0], 10, 1, G_MAXINT, &line, NULL))
+		{
+			gchar *name = event_field(columns[1]);
+			gchar *value = event_field(columns[2]);
+			if (name && value)
+				run->value(line, name, value, run->data);
+			g_free(name);
+			g_free(value);
+		}
+		g_strfreev(columns);
+		g_free(record);
+	}
+	g_string_erase(pending, 0, offset);
+}
+
+/* EN: Read at most budget event bytes for run from the open regular file.
+ * EOF can be temporary while Swift is writing. A read error stops polling.
+ * RU: Читает до budget байтов событий run из открытого обычного файла.
+ * EOF бывает временным при работе Swift. Ошибка чтения прекращает опрос. */
+static void publish_values(InsightSwiftRun *run, gsize budget)
+{
+	gchar bytes[4096];
+	budget = MIN(budget, SWIFT_VALUES_LIMIT - run->received_events);
+	while (run->event_input && run->value && budget)
+	{
+		gssize length = g_input_stream_read(G_INPUT_STREAM(run->event_input), bytes,
+			MIN(budget, sizeof bytes), NULL, NULL);
+		if (length < 0)
+			run->received_events = SWIFT_VALUES_LIMIT;
+		if (length <= 0)
+			break;
+		run->received_events += length;
+		budget -= length;
+		g_string_append_len(run->pending_events, bytes, length);
+		dispatch_values(run);
+	}
+}
+
+/* EN: Display newly written events for run in data and stop at the byte cap.
+ * RU: Показывает новые события run из data и прекращает опрос при пределе байтов. */
+static gboolean poll_values(gpointer data)
+{
+	InsightSwiftRun *run = data;
+	publish_values(run, 8192);
+	if (run->received_events < SWIFT_VALUES_LIMIT)
+		return G_SOURCE_CONTINUE;
+	run->value_timer = 0;
+	return G_SOURCE_REMOVE;
 }
 
 /* EN: Release run after its asynchronous read and process wait have completed.
@@ -47,15 +168,32 @@ static void free_run(InsightSwiftRun *run)
 	g_clear_object(&run->cancel_read);
 	g_clear_error(&run->error);
 	g_string_free(run->pending, TRUE);
+	if (run->pending_events)
+		g_string_free(run->pending_events, TRUE);
+	g_free(run->working_directory);
 	g_free(run);
 }
 
-/* EN: Once both operations on run are done, report the result and release run.
- * RU: По завершении обеих операций run сообщает результат и освобождает run. */
+static gboolean spawn_phase(InsightSwiftRun *run, const gchar *logger, GError **error);
+
+/* EN: After both operations on run finish, launch the instrumented script
+ * if its logger compiled successfully. Otherwise report the result and release run.
+ * RU: После завершения обеих операций run запускает скрипт, если модуль
+ * записи собран. В остальных случаях сообщает результат и освобождает run. */
 static void finish_if_ready(InsightSwiftRun *run)
 {
 	if (run->reading || run->waiting)
 		return;
+	if (run->preparing && run->result == INSIGHT_SWIFT_EXITED && run->status == 0)
+	{
+		run->preparing = FALSE;
+		g_clear_object(&run->process);
+		if (spawn_phase(run, NULL, &run->error))
+			return;
+		run->result = INSIGHT_SWIFT_LAUNCH_ERROR;
+	}
+	g_clear_handle_id(&run->value_timer, g_source_remove);
+	publish_values(run, SWIFT_VALUES_LIMIT);
 	if (run->finished)
 		run->finished(run->result, run->status, run->error ? run->error->message : NULL, run->data);
 	free_run(run);
@@ -175,37 +313,98 @@ static void process_ready(GObject *process, GAsyncResult *result, gpointer data)
 	finish_if_ready(run);
 }
 
-/* EN: Write length bytes of source into a private Swift script, launch swift
- * in directory (or inherit the editor's working directory) and stream output.
- * output and finished receive data on the main context. Return an active run
- * owned until finished, or NULL with error and no snapshot left on launch failure.
- * RU: Пишет length байтов source в закрытую копию и запускает swift в directory
- * (или в рабочем каталоге редактора). output и finished получают data в главном
- * контексте. Возвращает активный до finished запуск либо NULL с error и удаляет
- * копию при ошибке запуска. */
+/* EN: Prepare the private event file for run, keeping an open read handle
+ * throughout execution. Return false with error if it cannot be opened.
+ * RU: Готовит закрытый файл событий run и удерживает дескриптор чтения.
+ * Возвращает false с error, если файл не удалось открыть. */
+static gboolean prepare_events(InsightSwiftRun *run, GError **error)
+{
+	if (!g_file_set_contents(run->events, "", 0, error))
+		return FALSE;
+	GFile *file = g_file_new_for_path(run->events);
+	run->event_input = g_file_read(file, NULL, error);
+	g_object_unref(file);
+	if (run->event_input)
+		run->pending_events = g_string_new(NULL);
+	return run->event_input != NULL;
+}
+
+/* EN: Start logger compilation or script execution for run. A separate logger
+ * module keeps its implementation out of the compiler's instrumented source.
+ * Return false with error on launch failure.
+ * RU: Запускает сборку logger или исполнение скрипта для run. Отдельный модуль
+ * logger исключает его реализацию из обрабатываемого исходника.
+ * Возвращает false с error при отказе запуска. */
+static gboolean spawn_phase(InsightSwiftRun *run, const gchar *logger, GError **error)
+{
+	GSubprocessLauncher *launcher = g_subprocess_launcher_new(
+		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_MERGE);
+	if (logger)
+	{
+		g_subprocess_launcher_set_cwd(launcher, run->directory);
+		gchar *library = g_build_filename(run->directory, SWIFT_LOGGER_LIBRARY, NULL);
+		gchar *module = g_build_filename(run->directory, SWIFT_LOGGER_MODULE ".swiftmodule", NULL);
+		const gchar *argv[] = {"swiftc", "-emit-library", "-emit-module", "-module-name",
+			SWIFT_LOGGER_MODULE, "-emit-module-path", module, "-o", library, logger, NULL};
+		run->process = g_subprocess_launcher_spawnv(launcher, argv, error);
+		g_free(module);
+		g_free(library);
+	}
+	else
+	{
+		if (run->working_directory)
+			g_subprocess_launcher_set_cwd(launcher, run->working_directory);
+		const gchar *plain[] = {"swift", run->snapshot, NULL};
+		const gchar *instrumented[] = {"swift", "-frontend", "-interpret", "-playground",
+			"-playground-high-performance", "-import-module", SWIFT_LOGGER_MODULE,
+			"-I", run->directory, "-L", run->directory, "-l" SWIFT_LOGGER_MODULE, run->snapshot, NULL};
+		if (run->events)
+			g_subprocess_launcher_setenv(launcher, "GEANY_SWIFT_PLAYGROUND_VALUES", run->events, TRUE);
+		run->process = g_subprocess_launcher_spawnv(launcher, run->events ? instrumented : plain, error);
+	}
+	g_object_unref(launcher);
+	if (!run->process)
+		return FALSE;
+	if (!logger && run->event_input && run->value)
+		run->value_timer = g_timeout_add(120, poll_values, run);
+	run->waiting = TRUE;
+	run->reading = TRUE;
+	g_subprocess_wait_async(run->process, NULL, process_ready, run);
+	GInputStream *stream = g_subprocess_get_stdout_pipe(run->process);
+	g_input_stream_read_bytes_async(stream, 4096, G_PRIORITY_DEFAULT, run->cancel_read, output_ready, run);
+	return TRUE;
+}
+
+/* EN: Run length bytes of source as a private script in directory (or inherit
+ * the working directory). logger optionally enables compiler instrumentation.
+ * output, value and finished receive data on the main context. Return the live
+ * run or NULL with error, removing temporary files on failure.
+ * RU: Запускает length байтов source в закрытой копии из directory либо
+ * текущего каталога. logger включает обработку компилятором. output, value
+ * и finished получают data в главном контексте. Возвращает активный запуск
+ * либо NULL с error, удаляя временные файлы при ошибке. */
 InsightSwiftRun *insight_swift_run_start(const gchar *source, gsize length,
-	const gchar *directory, InsightSwiftOutput output, InsightSwiftFinished finished,
-	gpointer data, GError **error)
+	const gchar *directory, const gchar *logger, InsightSwiftOutput output,
+	InsightSwiftValue value, InsightSwiftFinished finished, gpointer data, GError **error)
 {
 	InsightSwiftRun *run = g_new0(InsightSwiftRun, 1);
 	run->output = output;
+	run->value = value;
 	run->finished = finished;
 	run->data = data;
 	run->pending = g_string_new(NULL);
+	run->working_directory = g_strdup(directory);
+	run->cancel_read = g_cancellable_new();
+	run->preparing = logger != NULL;
 	run->directory = g_dir_make_tmp("geany-swift-XXXXXX", error);
 	if (run->directory)
 	{
-		run->snapshot = g_build_filename(run->directory, "Playground.swift", NULL);
-		if (g_file_set_contents(run->snapshot, source, length, error))
-		{
-			const gchar *argv[] = {"swift", run->snapshot, NULL};
-			GSubprocessLauncher *launcher = g_subprocess_launcher_new(
-				G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_MERGE);
-			if (directory)
-				g_subprocess_launcher_set_cwd(launcher, directory);
-			run->process = g_subprocess_launcher_spawnv(launcher, argv, error);
-			g_object_unref(launcher);
-		}
+		run->snapshot = g_build_filename(run->directory, logger ? "main.swift" : "Playground.swift", NULL);
+		if (logger)
+			run->events = g_build_filename(run->directory, "values.tsv", NULL);
+		if (g_file_set_contents(run->snapshot, source, length, error) &&
+			(!run->events || prepare_events(run, error)))
+			spawn_phase(run, logger, error);
 	}
 	if (!run->process)
 	{
@@ -213,12 +412,6 @@ InsightSwiftRun *insight_swift_run_start(const gchar *source, gsize length,
 		return NULL;
 	}
 
-	run->cancel_read = g_cancellable_new();
-	run->waiting = TRUE;
-	run->reading = TRUE;
-	g_subprocess_wait_async(run->process, NULL, process_ready, run);
-	GInputStream *stream = g_subprocess_get_stdout_pipe(run->process);
-	g_input_stream_read_bytes_async(stream, 4096, G_PRIORITY_DEFAULT, run->cancel_read, output_ready, run);
 	return run;
 }
 
@@ -239,6 +432,7 @@ void insight_swift_run_close(InsightSwiftRun *run)
 	if (!run)
 		return;
 	run->output = NULL;
+	run->value = NULL;
 	run->finished = NULL;
 	insight_swift_run_stop(run);
 	if (run->waiting)

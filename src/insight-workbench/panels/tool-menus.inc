@@ -44,6 +44,10 @@ static void create_native_lua(void)
     tool_command(python, "Check Python Syntax", G_CALLBACK(script_check_start), GINT_TO_POINTER(TRUE));
     tool_help(python, "Python Debugger Help…", "python-debugger.md");
 
+    GtkWidget *swift_language = tool_submenu("Swift Language");
+    insight_swift_language_menu(swift_language);
+    tool_help(swift_language, "Swift Language Help…", "swift-playground.md");
+
     GtkWidget *swift = tool_submenu("Swift Playground");
     GtkWidget *swift_new = tool_command(swift, "New Swift Playground",
         G_CALLBACK(insight_swift_playground_new), NULL);
@@ -123,10 +127,15 @@ static void focus_browser(GtkMenuItem *item,gpointer data) {
  if(which==1) files_filter(NULL,NULL); else if(which==0) browser_filter(NULL,NULL); else if(which==2) { gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wb.relation_follow),FALSE); gtk_combo_box_set_active(GTK_COMBO_BOX(wb.relation_mode),0); }
  focus_widget_panel(widget);
 }
+/* EN: Navigate from the focused editor or Context pane to a definition.
+ * Return false when the current language cannot locate a destination.
+ * RU: Переходит к определению из активного редактора или панели контекста.
+ * Возвращает false, если текущий язык не нашёл цель. */
 gboolean insight_workbench_goto_definition(void) {
  if(wb.preview && gtk_widget_has_focus(GTK_WIDGET(wb.preview)))
   return preview_definition(sci_get_current_position(wb.preview));
  GeanyDocument *doc=document_get_current(); if(!wb.preview || !doc) return FALSE;
+ if(insight_swift_language_definition(doc->editor)) return TRUE;
  if(insight_completion_definition(doc->editor)) return TRUE;
  char word[1025]={0}; editor_find_current_word_sciwc(doc->editor,sci_get_current_position(doc->editor->sci),word,sizeof word);
  const InsightSymbol *definition=word_definition(doc,word,NULL,(gulong)sci_get_current_line(doc->editor->sci)+1,doc->editor->sci,sci_get_current_position(doc->editor->sci));

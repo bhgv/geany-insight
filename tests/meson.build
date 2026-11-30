@@ -1128,3 +1128,7 @@ test('Insight native Python class inspector GUI', class_inspector_gui_test, args
 swift_playground_gui_test = executable('test_insight_swift_playground_gui',
  '../insight/tests/swift_playground_gui_test.c', dependencies: test_deps)
 test('Insight native Swift Playground GUI', swift_playground_gui_test, timeout: 50, is_parallel: false)
+
+swift_language_gui_test = executable('test_insight_swift_language_gui',
+ '../insight/tests/swift_language_gui_test.c', dependencies: test_deps)
+test('Insight native SwiftPM SourceKit-LSP GUI', swift_language_gui_test, timeout: 85, is_parallel: false)
