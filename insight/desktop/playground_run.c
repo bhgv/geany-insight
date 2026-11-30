@@ -38,6 +38,7 @@ struct InsightPlaygroundRun
 	GFileInputStream *event_input;
 	GString *pending;
 	GString *pending_events;
+	GString *shell_check_output;
 	gsize received;
 	gsize received_events;
 	guint value_timer;
@@ -107,6 +108,8 @@ static void free_run(InsightPlaygroundRun *run)
 	g_string_free(run->pending, TRUE);
 	if (run->pending_events)
 		g_string_free(run->pending_events, TRUE);
+	if (run->shell_check_output)
+		g_string_free(run->shell_check_output, TRUE);
 	g_free(run->working_directory);
 	g_free(run);
 }
@@ -114,9 +117,9 @@ static void free_run(InsightPlaygroundRun *run)
 static gboolean spawn_swift(InsightPlaygroundRun *run, const gchar *logger, GError **error);
 
 /* EN: After pending operations on run finish, launch the instrumented script
- * if its logger compiled successfully. Otherwise report the result and release run.
+ * if its logger compiled successfully. Otherwise report locations and result, then release run.
  * RU: После завершения операций run запускает скрипт, если модуль
- * записи собран. В остальных случаях сообщает результат и освобождает run. */
+ * записи собран. Иначе сообщает позиции и результат, затем освобождает run. */
 static void finish_if_ready(InsightPlaygroundRun *run)
 {
 	if (run->reading || run->waiting || run->input_pending)
@@ -131,6 +134,7 @@ static void finish_if_ready(InsightPlaygroundRun *run)
 	}
 	g_clear_handle_id(&run->value_timer, g_source_remove);
 	publish_values(run, PLAYGROUND_EVENT_LIMIT);
+	publish_shell_check(run);
 	if (run->finished)
 		run->finished(run->result, run->status, run->error ? run->error->message : NULL, run->data);
 	free_run(run);
@@ -172,13 +176,16 @@ static gsize complete_length(const GString *pending)
 	return pending->len;
 }
 
-/* EN: Send decoded output from run to the UI, retaining partial bytes until
- * final is true. Invalid UTF-8 and embedded NUL bytes become replacement glyphs.
- * RU: Передаёт декодированный вывод run интерфейсу, удерживая неполные байты
- * до final. Неверный UTF-8 и нулевые байты заменяются символом замены. */
+/* EN: Capture shell check diagnostics and send decoded output from run to the UI,
+ * keeping incomplete UTF-8 until final. Invalid bytes become replacement glyphs.
+ * RU: Сохраняет диагностику оболочки и передаёт вывод run в интерфейс.
+ * Удерживает неполный UTF-8 до final; заменяет неверные байты. */
 static void emit_output(InsightPlaygroundRun *run, gboolean final)
 {
 	gsize length = final ? run->pending->len : complete_length(run->pending);
+	if (run->shell_check_output && run->shell_check_output->len < SHELL_CHECK_OUTPUT_LIMIT)
+		g_string_append_len(run->shell_check_output, run->pending->str,
+			MIN(length, SHELL_CHECK_OUTPUT_LIMIT - run->shell_check_output->len));
 	if (length && run->output)
 	{
 		gchar *text = g_utf8_make_valid(run->pending->str, length);
@@ -341,6 +348,8 @@ InsightPlaygroundRun *insight_playground_run_start(const gchar *source, gsize le
 	run->output = output;
 	run->value = value;
 	run->location = options->location;
+	if (options->shell_check && options->location)
+		run->shell_check_output = g_string_new(NULL);
 	run->shell_paused = options->shell_paused;
 	run->shell_range = options->shell_range;
 	run->shell_variable = options->shell_variable;
@@ -358,7 +367,7 @@ InsightPlaygroundRun *insight_playground_run_start(const gchar *source, gsize le
 		if (options->language == INSIGHT_PLAYGROUND_SWIFT)
 			name = run->preparing ? "main.swift" : "Playground.swift";
 		run->snapshot = g_build_filename(run->directory, name, NULL);
-		if (value || run->location || run->shell_paused)
+		if (value || (run->location && !options->shell_check) || run->shell_paused)
 			run->events = g_build_filename(run->directory, "values.tsv", NULL);
 		if (g_file_set_contents(run->snapshot, source, length, error) &&
 			(!run->events || prepare_events(run, error)))

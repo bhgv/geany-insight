@@ -136,12 +136,29 @@ __geany_shell_gate() {{
 """
 
 
+# EN: Write the first located syntax error from stderr for snapshot to events.
+# RU: Записывает в events первую ошибку синтаксиса с позицией в snapshot из stderr.
+def publish_syntax_error(snapshot, events, stderr):
+    prefix = os.fsencode(snapshot) + b": "
+    for line in stderr.splitlines():
+        if line.startswith(prefix):
+            located = line[len(prefix):]
+            if located.startswith(b"line "):
+                located = located[len(b"line "):]
+            number, _, message = located.partition(b":")
+            if number.isdigit() and message and not message.lstrip().startswith(b"warning:"):
+                with open(events, "ab") as stream:
+                    stream.write(b"error\t" + number + b"\n")
+                break
+
+
 # EN: Prepare source and replace this process with the interpreter from arguments.
 # Return an exit status if validation fails before execution.
 # RU: Готовит исходник и заменяет процесс интерпретатором из arguments.
 # Возвращает код завершения, если проверка не прошла.
 def main(arguments):
-    snapshot, events, control, *shell = arguments
+    snapshot, events, control, program, applet, *script_args = arguments
+    shell = [program, applet] if applet else [program]
     sleeper = shutil.which("sleep") or shutil.which("sleep", path=os.defpath)
     if not sleeper:
         print("Step mode needs the POSIX sleep command.", file=sys.stderr)
@@ -151,8 +168,10 @@ def main(arguments):
     if len(lines) > LINE_LIMIT:
         print(f"Step mode accepts at most {LINE_LIMIT} lines.", file=sys.stderr)
         return 2
-    check = parse(shell, data)
+    check = subprocess.run([*shell, "-n", snapshot], env=dict(os.environ, LC_ALL="C"),
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=5)
     if check.returncode:
+        publish_syntax_error(snapshot, events, check.stderr)
         sys.stderr.buffer.write(check.stderr)
         return check.returncode
     offsets = dict(ranges(shell, lines))
@@ -169,7 +188,7 @@ def main(arguments):
             stream.write(f"range\t{start}\t{end}\n")
     startup.write_text(driver(instrumented, events, control, str(parent / "breakpoints"),
                               str(parent / "variable"), sleeper), encoding="utf-8")
-    os.execv(shell[0], [*shell, str(startup)])
+    os.execv(program, [*shell, str(startup), *script_args])
 
 
 if __name__ == "__main__":

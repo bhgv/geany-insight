@@ -2,6 +2,37 @@
 /* EN: Reads editor run events and forwards them to the active view.
  * RU: Читает события запуска в редакторе и передаёт их активному окну. */
 
+#define SHELL_CHECK_OUTPUT_LIMIT (16u * 1024u)
+
+/* EN: Locate the first native syntax error in run's failed syntax-only check.
+ * RU: Находит первую ошибку с позицией после неудачной проверки синтаксиса run. */
+static void publish_shell_check(InsightPlaygroundRun *run)
+{
+	if (!run->shell_check_output || !run->location || run->result != INSIGHT_PLAYGROUND_EXITED || !run->status)
+		return;
+	gchar *prefix = g_strconcat(run->snapshot, ": ", NULL);
+	gsize prefix_length = strlen(prefix);
+	gchar **lines = g_strsplit(run->shell_check_output->str, "\n", -1);
+	for (gchar **line = lines; *line; line++)
+	{
+		if (!g_str_has_prefix(*line, prefix))
+			continue;
+		const gchar *first = *line + prefix_length;
+		if (g_str_has_prefix(first, "line "))
+			first += strlen("line ");
+		gchar *end = NULL;
+		guint64 number = g_ascii_strtoull(first, &end, 10);
+		if (g_ascii_isdigit(*first) && number && number <= G_MAXINT && *end == ':' &&
+			!g_str_has_prefix(end + 1 + strspn(end + 1, " \t"), "warning:"))
+		{
+			run->location(number, run->data);
+			break;
+		}
+	}
+	g_strfreev(lines);
+	g_free(prefix);
+}
+
 /* EN: Decode one UTF-8 Base64 field from encoded. Return an owned string, or
  * NULL if the bytes are invalid or contain a NUL.
  * RU: Декодирует поле UTF-8 Base64 encoded. Возвращает выделенную строку

@@ -18,10 +18,19 @@ static const gchar shell_source[] =
 	"END\n"
 	"read -r name\n"
 	"printf 'state:%s:%s\\n' \"$value\" \"$seen\"\n"
-	"speak \"$name\"\n";
+	"speak \"$name\"\n"
+	"printf 'args:%s|%s|%s|%s|%s\\n' \"$#\" \"$1\" \"$2\" \"$3\" \"$4\"\n"
+	"printf 'cwd:%s\\n' \"${PWD##*/}\"\n";
+
+static const gchar shell_run_source[] =
+	"printf 'args:%s|%s|%s|%s|%s\\n' \"$#\" \"$1\" \"$2\" \"$3\" \"$4\"\n"
+	"printf 'cwd:%s\\n' \"${PWD##*/}\"\n";
 
 static gboolean shell_fixture_ash;
 static GtkWidget *shell_dialog;
+static gchar *shell_fixture_directory;
+
+enum { ERROR_MARKER_MASK = 1u << 15, PAUSE_MARKER_MASK = 1u << 16 };
 
 /* EN: Verify normal shell function tagging and comment highlighting in doc.
  * RU: Проверяет теги функций и подсветку комментариев оболочки в doc. */
@@ -51,6 +60,26 @@ static void shell_menu_action(const gchar *action)
 	gchar *name = g_strdup_printf("insight-tools-%s-%s", shell_fixture_ash ? "ash" : "bash", action);
 	command(name);
 	g_free(name);
+}
+
+/* EN: Apply the positional arguments and relative working directory in the settings dialog.
+ * RU: Применяет позиционные аргументы и относительный рабочий каталог в настройках. */
+static gboolean shell_apply_settings(gpointer data)
+{
+	(void)data;
+	GList *windows = gtk_window_list_toplevels();
+	GtkWidget *dialog = NULL;
+	for (GList *item = windows; item && !dialog; item = item->next)
+		if (g_str_equal(gtk_widget_get_name(item->data), "insight-shell-settings"))
+			dialog = item->data;
+	g_list_free(windows);
+	g_assert_true(GTK_IS_DIALOG(dialog));
+	GtkWidget *arguments = named(dialog, "insight-shell-settings-arguments");
+	GtkWidget *directory = named(dialog, "insight-shell-settings-directory");
+	gtk_entry_set_text(GTK_ENTRY(arguments), "'two words' '-n' '' '$HOME'");
+	gtk_entry_set_text(GTK_ENTRY(directory), "shell fixture");
+	gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_APPLY);
+	return G_SOURCE_REMOVE;
 }
 
 /* EN: Open action through the editor's shell menu and locate its native window.
@@ -85,6 +114,28 @@ static void shell_caret(GeanyDocument *doc, guint line)
 {
 	ScintillaObject *sci = doc->editor->sci;
 	sci_set_current_position(sci, sci_get_position_from_line(sci, line - 1), FALSE);
+}
+
+/* EN: Assert that mask identifies a single source marker on line in doc, or no marker for zero.
+ * RU: Проверяет одну метку mask в doc на строке line либо отсутствие метки при нуле. */
+static void shell_expect_marker(GeanyDocument *doc, guint mask, gint line)
+{
+	ScintillaObject *sci = doc->editor->sci;
+	g_assert_cmpint(scintilla_send_message(sci, SCI_MARKERNEXT, 0, mask), ==, line - 1);
+	if (line)
+		g_assert_cmpint(scintilla_send_message(sci, SCI_MARKERNEXT, line, mask), ==, -1);
+}
+
+/* EN: Jump to the error from the shell window and verify its marker at line in doc.
+ * RU: Переходит из окна оболочки к ошибке и проверяет её метку в doc на строке line. */
+static void shell_expect_syntax_error(GeanyDocument *doc, gint line)
+{
+	g_assert_false(output_contains("should not execute"));
+	g_assert_true(output_contains("yntax error"));
+	shell_expect_marker(doc, ERROR_MARKER_MASK, line);
+	click_shell("insight-shell-source");
+	ScintillaObject *sci = doc->editor->sci;
+	g_assert_cmpint(sci_get_line_from_position(sci, sci_get_current_position(sci)) + 1, ==, line);
 }
 
 /* EN: Request name from the current paused interpreter.
@@ -152,6 +203,19 @@ static gboolean shell_test_step(gpointer data)
 		g_free(expected);
 		if (!ready)
 			return G_SOURCE_CONTINUE;
+		shell_expect_marker(doc, PAUSE_MARKER_MASK, line);
+		static gboolean restarted;
+		if (line == 2 && !restarted)
+		{
+			static const gchar fresh[] = "printf 'fresh snapshot\\n'\n";
+			ScintillaObject *sci = doc->editor->sci;
+			scintilla_send_message(sci, SCI_APPENDTEXT, strlen(fresh), (sptr_t)fresh);
+			shell_expect_marker(doc, PAUSE_MARKER_MASK, 0);
+			g_assert_false(gtk_widget_get_sensitive(named(shell_dialog, "insight-shell-source")));
+			click_shell("insight-shell-restart");
+			restarted = TRUE;
+			return G_SOURCE_CONTINUE;
+		}
 		click_shell("insight-shell-source");
 		ScintillaObject *sci = doc->editor->sci;
 		g_assert_cmpint(sci_get_line_from_position(sci, sci_get_current_position(sci)) + 1, ==, line);
@@ -184,6 +248,12 @@ static gboolean shell_test_step(gpointer data)
 				return G_SOURCE_CONTINUE;
 			g_assert_cmpstr(doc->file_type->name, ==, shell_fixture_ash ? "Ash" : "Bash");
 			window = gtk_widget_get_toplevel(GTK_WIDGET(doc->editor->sci));
+			gchar *directory = g_path_get_dirname(lua_path);
+			shell_fixture_directory = g_build_filename(directory, "shell fixture", NULL);
+			g_free(directory);
+			g_assert_cmpint(g_mkdir(shell_fixture_directory, 0700), ==, 0);
+			g_idle_add(shell_apply_settings, NULL);
+			shell_menu_action("settings");
 			edit(shell_source);
 			shell_caret(doc, 9);
 			shell_menu_action("breakpoint");
@@ -196,37 +266,58 @@ static gboolean shell_test_step(gpointer data)
 				return G_SOURCE_CONTINUE;
 			g_assert_true(output_contains("state:7:1"));
 			g_assert_true(output_contains("hello:Geany"));
-			edit("printf 'should not execute\\n'\nif then\n");
+			g_assert_true(output_contains("args:4|two words|-n||$HOME"));
+			g_assert_true(output_contains("cwd:shell fixture"));
+			g_assert_true(output_contains("fresh snapshot"));
+			shell_expect_marker(doc, PAUSE_MARKER_MASK, 0);
+			edit("printf 'should not execute\\n'\n)\n");
 			open_shell_action("check");
 			break;
 		case 9:
 			if (!g_str_has_prefix(gtk_label_get_text(status), "Script exited with status"))
 				return G_SOURCE_CONTINUE;
-			g_assert_false(output_contains("should not execute"));
-			g_assert_true(output_contains("yntax error"));
+			shell_expect_syntax_error(doc, 2);
+			edit("# incomplete conditional\nif true; then\n  :\n");
+			shell_expect_marker(doc, ERROR_MARKER_MASK, 0);
+			open_shell_action("step");
+			break;
+		case 10:
+			if (!g_str_has_prefix(gtk_label_get_text(status), "Script exited with status"))
+				return G_SOURCE_CONTINUE;
+			shell_expect_syntax_error(doc, 4);
+			edit(shell_run_source);
+			open_shell_action("run");
+			break;
+		case 11:
+			if (!g_str_equal(gtk_label_get_text(status), "Shell script finished"))
+				return G_SOURCE_CONTINUE;
+			g_assert_true(output_contains("args:4|two words|-n||$HOME"));
+			g_assert_true(output_contains("cwd:shell fixture"));
 			document_set_text_changed(doc, FALSE);
 			doc = document_open_file(python_path, FALSE, NULL, NULL);
 			g_assert_true(DOC_VALID(doc));
 			g_assert_cmpstr(doc->file_type->name, ==, shell_fixture_ash ? "Ash" : "Bash");
-			edit("printf 'normal run\\n'\n");
+			edit("printf 'normal run:%s\\n' \"$#\"\n");
 			open_shell_action("run");
 			break;
-		case 10:
+		case 12:
 			if (!g_str_equal(gtk_label_get_text(status), "Shell script finished"))
 				return G_SOURCE_CONTINUE;
-			g_assert_true(output_contains("normal run"));
+			g_assert_true(output_contains("normal run:0"));
 			edit("printf 'loop started\\n'\nsleep 30\n");
-			open_shell_action("run");
+			click_shell("insight-shell-restart");
 			break;
-		case 11:
+		case 13:
 			if (!output_contains("loop started"))
 				return G_SOURCE_CONTINUE;
 			click_shell("insight-shell-stop");
 			break;
-		case 12:
+		case 14:
 			if (!g_str_equal(gtk_label_get_text(status), "Shell script stopped"))
 				return G_SOURCE_CONTINUE;
 			document_set_text_changed(doc, FALSE);
+			g_assert_cmpint(g_rmdir(shell_fixture_directory), ==, 0);
+			g_clear_pointer(&shell_fixture_directory, g_free);
 			gtk_widget_destroy(shell_dialog);
 			g_print("Shell editor features passed for %s\n", shell_fixture_ash ? "ash" : "Bash");
 			gtk_menu_item_activate(GTK_MENU_ITEM(ui_lookup_widget(window, "menu_quit1")));

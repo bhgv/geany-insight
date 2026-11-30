@@ -3920,6 +3920,10 @@ Untitled cell	Ячейка без заголовка
 Before the first marker	До первого маркера
 Showing the first 4096 Playground cells	Показаны первые 4096 ячеек Playground
 Shell Scripting Help…	Справка по Bash и ash…
+Shell Run Settings	Параметры запуска скрипта оболочки
+Shell Run Settings…	Параметры запуска скрипта оболочки…
+Default working directory	Рабочий каталог по умолчанию
+The working directory does not exist	Рабочий каталог не существует
 Step Through Current Script…	Выполнить текущий скрипт по шагам…
 Toggle Breakpoint at Cursor	Переключить точку останова под курсором
 Clear Shell Breakpoints	Снять все точки останова в скрипте

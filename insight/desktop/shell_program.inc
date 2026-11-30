@@ -13,8 +13,18 @@ static void shell_child_setup(gpointer data)
 }
 #endif
 
-/* EN: Start the selected shell for run using options and launcher. Report launch errors.
- * RU: Запускает выбранную оболочку run через launcher по options. Сообщает ошибки запуска. */
+/* EN: Append options' positional arguments to argv when executing a script.
+ * RU: Добавляет в argv позиционные аргументы options при выполнении скрипта. */
+static void append_shell_arguments(GPtrArray *argv, const InsightPlaygroundOptions *options)
+{
+	if (!options->shell_check && options->shell_arguments)
+		for (const gchar *const *arg = options->shell_arguments; *arg; arg++)
+			g_ptr_array_add(argv, (gpointer)*arg);
+	g_ptr_array_add(argv, NULL);
+}
+
+/* EN: Start the shell for run using options and launcher. Report interpreter or spawn failures in error.
+ * RU: Запускает оболочку run через launcher по options. Сообщает сбои запуска через error. */
 static void spawn_shell(InsightPlaygroundRun *run, const InsightPlaygroundOptions *options,
 	GSubprocessLauncher *launcher, GError **error)
 {
@@ -41,6 +51,8 @@ static void spawn_shell(InsightPlaygroundRun *run, const InsightPlaygroundOption
 		g_subprocess_launcher_unsetenv(launcher, "BASH_ENV");
 		g_subprocess_launcher_unsetenv(launcher, "ENV");
 	}
+	if (options->shell_check)
+		g_subprocess_launcher_setenv(launcher, "LC_ALL", "C", TRUE);
 
 	if (options->shell_paused)
 	{
@@ -53,11 +65,16 @@ static void spawn_shell(InsightPlaygroundRun *run, const InsightPlaygroundOption
 		{
 			gchar *helper = g_build_filename(options->tools_directory, "shell_debug.py", NULL);
 			run->shell_control = g_build_filename(run->directory, "control", NULL);
-			const gchar *argv[] = {python, "-I", "-u", helper, run->snapshot, run->events,
-				run->shell_control, program, applet, NULL};
+			const gchar *prefix[] = {python, "-I", "-u", helper, run->snapshot, run->events,
+				run->shell_control, program, applet ? applet : ""};
+			GPtrArray *argv = g_ptr_array_sized_new(G_N_ELEMENTS(prefix) + 1);
+			for (guint i = 0; i < G_N_ELEMENTS(prefix); i++)
+				g_ptr_array_add(argv, (gpointer)prefix[i]);
+			append_shell_arguments(argv, options);
 			if (g_file_set_contents(run->shell_control, "", 0, error) &&
 				insight_script_breakpoints(run, options->shell_breakpoints, error))
-				run->process = g_subprocess_launcher_spawnv(launcher, argv, error);
+				run->process = g_subprocess_launcher_spawnv(launcher, (const gchar *const *)argv->pdata, error);
+			g_ptr_array_unref(argv);
 			g_free(helper);
 			g_free(python);
 		}
@@ -70,16 +87,16 @@ static void spawn_shell(InsightPlaygroundRun *run, const InsightPlaygroundOption
 	}
 	else
 	{
-		const gchar *argv[6];
-		guint count = 0;
-		argv[count++] = program;
+		GPtrArray *argv = g_ptr_array_new();
+		g_ptr_array_add(argv, program);
 		if (applet)
-			argv[count++] = applet;
+			g_ptr_array_add(argv, (gpointer)applet);
 		if (options->shell_check)
-			argv[count++] = "-n";
-		argv[count++] = run->snapshot;
-		argv[count] = NULL;
-		run->process = g_subprocess_launcher_spawnv(launcher, argv, error);
+			g_ptr_array_add(argv, (gpointer)"-n");
+		g_ptr_array_add(argv, run->snapshot);
+		append_shell_arguments(argv, options);
+		run->process = g_subprocess_launcher_spawnv(launcher, (const gchar *const *)argv->pdata, error);
+		g_ptr_array_unref(argv);
 	}
 
 #ifdef G_OS_UNIX

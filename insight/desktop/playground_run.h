@@ -38,6 +38,7 @@ typedef struct
 	InsightShellRange shell_range;
 	InsightShellVariable shell_variable;
 	const gchar *shell_breakpoints;
+	const gchar *const *shell_arguments;
 } InsightPlaygroundOptions;
 
 typedef enum
