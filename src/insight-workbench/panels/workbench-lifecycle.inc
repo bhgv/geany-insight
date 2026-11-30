@@ -183,7 +183,10 @@ static void remove_group_accelerators(GtkWidget *widget,GtkAccelGroup *group) {
  for(GList *p=closures;p;p=p->next) { GtkAccelKey *key=gtk_accel_group_find(group,accelerator_closure_matches,p->data); if(key) gtk_widget_remove_accelerator(widget,group,key->accel_key,key->accel_mods); }
  g_list_free(closures);
 }
+/* EN: Stop workbench jobs, close tool panels and release session state on exit.
+ * RU: Останавливает задачи, закрывает панели и освобождает состояние при выходе. */
 void insight_workbench_finalize(void) {
+ insight_swift_playground_finalize();
  insight_clang_ui_finalize();
  palette_restore_now();
  if(palette.view_timer) {g_source_remove(palette.view_timer);palette.view_timer=0;}g_clear_pointer(&palette.views,g_ptr_array_unref);

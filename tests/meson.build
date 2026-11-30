@@ -348,6 +348,7 @@ ctags_tests = [
 	'ctags/strings.php.tags',
 	'ctags/strings.rb.tags',
 	'ctags/structure.f.tags',
+	'ctags/swift-declarations.swift.tags',
 	'ctags/sysverilog.sv.tags',
 	'ctags/tabindent.py.tags',
 	'ctags/test.erl.tags',
@@ -1123,3 +1124,7 @@ test('Insight compiler class provenance', class_cpp_test, timeout: 90)
 class_inspector_gui_test = executable('test_insight_class_inspector_gui', '../insight/tests/class_inspector_gui_test.c', dependencies: test_deps)
 test('Insight native C++ class inspector GUI', class_inspector_gui_test, timeout: 95, is_parallel: false)
 test('Insight native Python class inspector GUI', class_inspector_gui_test, args: ['--python'], timeout: 95, is_parallel: false)
+
+swift_playground_gui_test = executable('test_insight_swift_playground_gui',
+ '../insight/tests/swift_playground_gui_test.c', dependencies: test_deps)
+test('Insight native Swift Playground GUI', swift_playground_gui_test, timeout: 50, is_parallel: false)

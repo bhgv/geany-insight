@@ -351,6 +351,7 @@ test_sources = \
 	strings.php						\
 	strings.rb						\
 	structure.f						\
+	swift-declarations.swift \
 	sysverilog.sv					\
 	tabindent.py					\
 	test.erl						\

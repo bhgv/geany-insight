@@ -4,6 +4,8 @@
 
 C/C++ now offers [compiler-bound Rename Symbol](insight/docs/en/semantic-rename.md): complete project/open-file preview, shadowing/overload identities, proposed-source reparsing and guarded buffer-only Apply with Undo.
 
+Swift supports declaration navigation and a [Playground](insight/docs/en/swift-playground.md) that runs the current buffer with a local Swift toolchain.
+
 [Русский](README-ru.md)
 
 Geany Insight is a GTK source editor based on Geany. It adds project-wide symbol and reference navigation, a context pane, Git history and diff/merge tools, and local, SSH and serial terminals. C/C++ analysis uses the Clang C++ engine; Verilog/SystemVerilog analysis uses slang.

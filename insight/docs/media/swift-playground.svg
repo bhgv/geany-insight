@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 204" role="img" aria-labelledby="title description">
+  <title id="title">Swift tags and Playground execution</title>
+  <desc id="description">The Swift buffer feeds the declaration parser for navigation. A manual run sends a snapshot to Swift and shows its output in Playground.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 8 4 0 8Z" fill="#50647c"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="698" height="202" rx="14" fill="#f7f9fc" stroke="#c6d1dd" stroke-width="2"/>
+  <g fill="none" stroke="#50647c" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M184 102H214V55H242"/>
+    <path d="M184 102H214V149H242"/>
+    <path d="M432 55H477"/>
+    <path d="M432 149H477"/>
+  </g>
+  <g stroke-width="1.5">
+    <rect x="22" y="71" width="162" height="62" rx="9" fill="#e9f1fc" stroke="#86a5cf"/>
+    <rect x="244" y="24" width="188" height="62" rx="9" fill="#fff" stroke="#b6c4d4"/>
+    <rect x="244" y="118" width="188" height="62" rx="9" fill="#fff" stroke="#b6c4d4"/>
+    <rect x="479" y="24" width="199" height="62" rx="9" fill="#eaf5ee" stroke="#92b7a0"/>
+    <rect x="479" y="118" width="199" height="62" rx="9" fill="#fdf0e7" stroke="#d7a684"/>
+  </g>
+  <g fill="#213247" font-family="sans-serif" text-anchor="middle">
+    <g font-size="16" font-weight="bold">
+      <text x="103" y="98">Swift buffer</text>
+      <text x="338" y="51">Declaration parser</text>
+      <text x="338" y="145">Run with swift</text>
+      <text x="578" y="51">Symbol navigation</text>
+      <text x="578" y="145">Playground output</text>
+    </g>
+    <g font-size="13">
+      <text x="103" y="118">Current editor text</text>
+      <text x="338" y="71">Types and members</text>
+      <text x="338" y="165">Temporary script</text>
+      <text x="578" y="71">File and project index</text>
+      <text x="578" y="165">Output and errors</text>
+    </g>
+  </g>
+</svg>

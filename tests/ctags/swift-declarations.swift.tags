@@ -1,0 +1,44 @@
+BoardÌ2048Ö0
+struct:     Board
+CountÌ4096Ö0
+typedef:    Count
+EntryÌ2048ÎBoardÖ0
+struct:     Board :: Entry
+FactoryÌ1Ö0
+class:      Factory
+OutputÌ4096ÎRenderableÖ0
+typedef:    Renderable :: Output
+RenderableÌ32Ö0
+interface:  Renderable
+StateÌ2ÎBoardÖ0
+enum:       Board :: State
+WorkerÌ1Ö0
+class:      Worker
+cafÃ©Ì16Í(_ value: Count)Ö0
+function:   cafÃ©(_ value: Count)
+createÌ128Í()ÎFactoryÖ0
+method:     Factory :: create()
+displayÌ128Í()ÎBoard.EntryÖ0
+method:     Board.Entry :: display()
+initÌ128Í(value: Value)ÎBoardÖ0
+method:     Board :: init(value: Value)
+interpolatedÌ16384Ö0
+variable:   interpolated
+multilineÌ16384Ö0
+variable:   multiline
+patternÌ16384Ö0
+variable:   pattern
+rawÌ16384Ö0
+variable:   raw
+readyÌ4ÎBoard.StateÖ0
+enumerator: Board.State :: ready
+renderÌ128Í(_ input: String)ÎRenderableÖ0
+method:     Renderable :: render(_ input: String)
+repeatÌ128Í(_ count: Int = 1)ÎBoard.EntryÖ0
+method:     Board.Entry :: repeat(_ count: Int = 1)
+updateÌ128Í(_ values: [Int])ÎWorkerÖ0
+method:     Worker :: update(_ values: [Int])
+valueÌ8ÎBoardÖ0
+field:      Board :: value
+waitingÌ4ÎBoard.StateÖ0
+enumerator: Board.State :: waiting

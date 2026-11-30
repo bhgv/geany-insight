@@ -113,6 +113,8 @@ parsers = \
 	parsers/x-sh.h \
 	parsers/sinex.c \
 	parsers/sql.c \
+	parsers/swift.c \
+	parsers/swift/lexer.inc \
 	parsers/tcl.c \
 	parsers/x-tcl.h \
 	parsers/tcloo.c \

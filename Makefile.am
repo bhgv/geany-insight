@@ -596,6 +596,9 @@ dist_insightdocmedia_DATA += insight/docs/media/paste-symbol.jpg
 EXTRA_DIST += insight/tests/project_db_test.c insight/tests/project_db_gui_test.c
 
 insightdoc_DATA += insight/docs/project-database.md
+insightdoc_DATA += insight/docs/swift-playground.md
+dist_insightdocmedia_DATA += insight/docs/media/swift-playground.svg insight/docs/media/swift-playground.jpg
+EXTRA_DIST += insight/tests/swift_playground_gui_test.c
 dist_insightdocmedia_DATA += insight/docs/media/project-database.svg insight/docs/media/aligned-diff.jpg
 
 EXTRA_DIST += insight/tests/selection_parse_test.cxx insight/tests/selection_parse_test.py

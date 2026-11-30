@@ -211,6 +211,10 @@ libgeany_la_SOURCES += \
 	insight-git.c \
 	insight-git.h \
 	insight-workbench.c \
+	insight-swift-playground.c \
+	insight-swift-playground.h \
+	../insight/desktop/swift_playground.c \
+	../insight/desktop/swift_playground.h \
 	insight-workbench/workspace/panel-state.inc \
 	insight-workbench/source/selection-decoration.inc \
 	insight-workbench/workspace/index-events.inc \

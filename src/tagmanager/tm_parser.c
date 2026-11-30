@@ -18,6 +18,9 @@
  *      51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
  */
 
+/* EN: Maps built-in ctags parsers to TagManager types, scopes and display groups.
+ * RU: Сопоставляет парсеры ctags с типами, областями и группами TagManager. */
+
 #include "tm_parser.h"
 #include "tm_ctags.h"
 
@@ -1353,6 +1356,8 @@ static TMParserMapGroup group_SINEX[] = {
 	{N_("Blocks"), TM_ICON_CLASS, tm_tag_namespace_t},
 };
 
+#include "tm_parser_swift.inc"
+
 
 typedef struct
 {
@@ -1435,6 +1440,7 @@ static TMParserMap parser_map[] = {
 	MAP_ENTRY(SCSS),
 	MAP_ENTRY(TERRAFORM),
 	MAP_ENTRY(SINEX),
+	MAP_ENTRY(SWIFT),
 };
 /* make sure the parser map is consistent and complete */
 G_STATIC_ASSERT(G_N_ELEMENTS(parser_map) == TM_PARSER_COUNT);
@@ -1679,9 +1685,10 @@ gint tm_parser_scope_autocomplete_suffix(TMParserType lang, const gchar *str)
 }
 
 
-/* Get the name of constructor method. Arguments of this method will be used
- * for calltips when creating an object using the class name
- * (e.g. after the opening brace in 'c = MyClass()' in Python) */
+/* EN: Return the constructor name for lang, used to look up calltips when
+ * calling a type. Return NULL when the language uses the type name itself.
+ * RU: Возвращает имя конструктора для lang, по которому ищется подсказка при
+ * вызове типа. Возвращает NULL, когда язык использует само имя типа. */
 const gchar *tm_parser_get_constructor_method(TMParserType lang)
 {
 	switch (lang)
@@ -1690,6 +1697,8 @@ const gchar *tm_parser_get_constructor_method(TMParserType lang)
 			return "this";
 		case TM_PARSER_PYTHON:
 			return "__init__";
+		case TM_PARSER_SWIFT:
+			return "init";
 		default:
 			return NULL;
 	}
@@ -1938,6 +1947,8 @@ const gchar *tm_parser_scope_separator_printable(TMParserType lang)
 }
 
 
+/* EN: Return whether lang supplies complete hierarchical scope paths in tags.
+ * RU: Проверяет, возвращает ли lang полные иерархические области в тегах. */
 gboolean tm_parser_has_full_scope(TMParserType lang)
 {
 	switch (lang)
@@ -1965,6 +1976,7 @@ gboolean tm_parser_has_full_scope(TMParserType lang)
 		case TM_PARSER_RUBY:
 		case TM_PARSER_RUST:
 		case TM_PARSER_SQL:
+		case TM_PARSER_SWIFT:
 		case TM_PARSER_TCL:
 		case TM_PARSER_TCLOO:
 		case TM_PARSER_TXT2TAGS:

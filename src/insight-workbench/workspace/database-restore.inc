@@ -42,16 +42,20 @@ static gboolean database_identity(const gchar *root)
 #define INSIGHT_CLANG_PROVIDER "disabled"
 #endif
 
-/* EN: Build a cache stamp for native using language/encoding and the HDL call-cache revision.
- * RU: Формирует метку кэша для native с учётом language/encoding и версии кэша вызовов HDL. */
+/* EN: Build a cache stamp for native using language, encoding and parser revisions.
+ * Return NULL when the underlying file stamp cannot be read.
+ * RU: Формирует метку кэша native по language, encoding и версиям парсеров.
+ * Возвращает NULL, если не удалось прочитать метку файла. */
 static gchar *source_stamp(const gchar *native, const gchar *language, gint encoding)
 {
     gchar *stamp = insight_project_db_stamp(native, FALSE);
     if (!stamp)
         return NULL;
     gboolean hdl = language && (!strcmp(language, "Verilog") || !strcmp(language, "SystemVerilog"));
+    const gchar *parser_revision = hdl ? "-hdl-calls2" :
+        (g_strcmp0(language, "Swift") == 0 ? "-swift-tags1" : "");
     gchar *value = g_strdup_printf("%s:%d:%s:clang%d-cpp%d-provider%s-v15%s", language ? language : "", encoding,
-        stamp, insight_clang_available(), insight_clang_cpp_available(), INSIGHT_CLANG_PROVIDER, hdl ? "-hdl-calls2" : "");
+        stamp, insight_clang_available(), insight_clang_cpp_available(), INSIGHT_CLANG_PROVIDER, parser_revision);
     g_free(stamp);
     return value;
 }

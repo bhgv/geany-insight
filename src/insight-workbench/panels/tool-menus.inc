@@ -19,6 +19,8 @@ static void tool_help(GtkWidget *menu, const gchar *label, const gchar *topic)
     tool_command(menu, label, G_CALLBACK(insight_help_show), (gpointer)topic);
 }
 
+/* EN: Restore Lua extensions and install the language tools in the main menu.
+ * RU: Восстанавливает расширения Lua и добавляет языковые инструменты в главное меню. */
 static void create_native_lua(void)
 {
     gchar *settings = g_build_filename(app->configdir, "insight", "lua-extension.conf", NULL);
@@ -41,6 +43,15 @@ static void create_native_lua(void)
     tool_command(python, "Debug Python File…", G_CALLBACK(debug_select_script_entry), GINT_TO_POINTER(TRUE));
     tool_command(python, "Check Python Syntax", G_CALLBACK(script_check_start), GINT_TO_POINTER(TRUE));
     tool_help(python, "Python Debugger Help…", "python-debugger.md");
+
+    GtkWidget *swift = tool_submenu("Swift Playground");
+    GtkWidget *swift_new = tool_command(swift, "New Swift Playground",
+        G_CALLBACK(insight_swift_playground_new), NULL);
+    gtk_widget_set_name(swift_new, "insight-tools-new-swift-playground");
+    GtkWidget *swift_run = tool_command(swift, "Run Swift Buffer in Playground",
+        G_CALLBACK(insight_swift_playground_run), NULL);
+    gtk_widget_set_name(swift_run, "insight-tools-run-swift-playground");
+    tool_help(swift, "Swift Playground Help…", "swift-playground.md");
 
     wb.lua_menu = tool_submenu("Lua");
     tool_command(wb.lua_menu, "Debug Current Lua Buffer…", G_CALLBACK(debug_current_script), NULL);

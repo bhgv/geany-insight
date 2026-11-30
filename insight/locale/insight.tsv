@@ -3797,3 +3797,18 @@ Show friend edges	Показывать связи friend
 Open declaration / definition	Открыть объявление / определение
 Inspect selected class	Исследовать выбранный класс
 Filter methods, classes, signatures and source locations	Фильтр методов, классов, сигнатур и позиций исходников
+New Swift Playground	Новый Swift Playground
+Run Swift Buffer in Playground	Запустить буфер Swift в Playground
+Swift Playground Help…	Справка по Swift Playground…
+Ready to run Swift	Swift готов к запуску
+Open a Swift buffer to run Playground	Откройте буфер Swift для запуска в Playground
+Swift is running…	Swift выполняется…
+Stopping Swift…	Остановка Swift…
+Swift finished	Swift завершился
+Swift exited with status {value}	Swift завершился с кодом {value}
+Swift terminated unexpectedly	Swift завершился аварийно
+Swift stopped	Swift остановлен
+Swift stopped at the output limit	Swift остановлен при достижении предела вывода
+Could not read Swift output	Не удалось прочитать вывод Swift
+Swift was not found in PATH	Swift не найден в PATH
+Could not start Swift	Не удалось запустить Swift

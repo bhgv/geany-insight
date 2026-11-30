@@ -30,6 +30,7 @@ libtagmanager_la_SOURCES = \
 	tm_ctags.c \
 	tm_parser.h \
 	tm_parser.c \
+	tm_parser_swift.inc \
 	tm_parsers.h \
 	tm_source_file.h \
 	tm_source_file.c \

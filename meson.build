@@ -788,6 +788,7 @@ ctags = static_library('ctags',
 	'ctags/parsers/x-sh.h',
 	'ctags/parsers/sinex.c',
 	'ctags/parsers/sql.c',
+	'ctags/parsers/swift.c',
 	'ctags/parsers/tcl.c',
 	'ctags/parsers/x-tcl.h',
 	'ctags/parsers/tcloo.c',
@@ -916,6 +917,7 @@ install_headers(
 )
 
 insight_lua_sources = [
+	'insight/desktop/swift_playground.c', 'insight/desktop/swift_playground.h',
  'insight/vendor/lua/lapi.c',
  'insight/vendor/lua/lauxlib.c',
  'insight/vendor/lua/lbaselib.c',
@@ -1009,6 +1011,7 @@ libgeany = shared_library('geany',
 	'src/log.h',
 	'src/libmain.c',
 	'src/insight-git.c', 'src/insight-git.h', 'src/insight-workbench.c', 'src/insight-python-debug.c', 'src/insight-python-debug.h', 'src/insight-waveforms.c', 'src/insight-waveforms.h', 'src/insight-project-membership.h', 'src/insight-virtual-list.c', 'src/insight-virtual-list.h', 'src/insight-symbol-view.c', 'src/insight-symbol-view.h',
+	'src/insight-swift-playground.c', 'src/insight-swift-playground.h',
 	'src/insight-directory.c', 'src/insight-directory.h',
 	'insight/desktop/directory_compare.c', 'insight/desktop/directory_compare.h',
 	'src/insight-diff.c', 'src/insight-hex.c', 'src/insight-hex.h', 'src/insight-stream.c', 'src/insight-stream.h', 'src/insight-stream-ui.c', 'src/insight-stream-ui.h', 'src/insight-history-ui.h',
@@ -1188,6 +1191,7 @@ endif
 # Portable, offline Insight guides consumed by the built-in markup viewer.
 install_data(
   'insight/docs/project-database.md', 'insight/docs/guide.md', 'insight/docs/tutorials.md', 'insight/docs/languages.md',
+  'insight/docs/swift-playground.md',
   'insight/docs/scripting.md', 'insight/docs/markup-viewer.rst',
   'insight/docs/directory-compare.md', 'insight/docs/lua-api.md', 'insight/docs/lua-debugger.md', 'insight/docs/python-debugger.md', 'insight/docs/native-debugger.md', 'insight/docs/native-disassembly.md', 'insight/docs/verilog-debugger.md', 'insight/docs/verilog-lua-spi.md', 'insight/docs/verilog-lua-i2c.md', 'insight/docs/verilog-sdram.md', 'insight/docs/internal-diff.md',
   'insight/docs/desktop-check-builds.md',
