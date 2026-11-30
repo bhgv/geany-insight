@@ -77,6 +77,7 @@ libgeany_la_SOURCES = \
 	editor.c editor.h \
 	encodings.c encodings.h \
 	filetypes.c filetypes.h \
+	filetypes-shell.inc \
 	geanyentryaction.c geanyentryaction.h \
 	geanymenubuttonaction.c geanymenubuttonaction.h \
 	geanyobject.c geanyobject.h \
@@ -212,6 +213,7 @@ libgeany_la_SOURCES += \
 	insight-git.h \
 	insight-workbench.c \
 	insight-playground.c \
+	insight-shell.c insight-shell.h \
 	insight-playground.h \
 	insight-playground/menu.inc \
 	insight-playground/cells.inc \
@@ -234,6 +236,7 @@ libgeany_la_SOURCES += \
 	../insight/desktop/playground_run.h \
 	../insight/desktop/playground_input.inc \
 	../insight/desktop/playground_programs.inc \
+	../insight/desktop/shell_program.inc \
 	../insight/desktop/swift_lsp_transport.c \
 	../insight/desktop/swift_lsp_transport.h \
 	insight-workbench/workspace/panel-state.inc \

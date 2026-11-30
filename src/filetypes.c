@@ -637,12 +637,19 @@ static gboolean shebang_find_and_match_filetype(const gchar *utf8_filename, gint
 }
 
 
+#include "filetypes-shell.inc"
+
+/* EN: Detect the interpreter in line, consulting utf8_filename for ambiguous markup.
+ * RU: Определяет интерпретатор из line и использует utf8_filename для неоднозначной разметки. */
 static GeanyFiletype *find_shebang(const gchar *utf8_filename, const gchar *line)
 {
 	GeanyFiletype *ft = NULL;
 
 	if (strlen(line) > 2 && line[0] == '#' && line[1] == '!')
 	{
+		ft = shell_shebang(line + 2);
+		if (ft)
+			return ft;
 		static const struct {
 			const gchar *name;
 			GeanyFiletypeID filetype;
@@ -723,8 +730,11 @@ static GeanyFiletype *find_shebang(const gchar *utf8_filename, const gchar *line
 }
 
 
-/* Detect the filetype checking for a shebang, then filename extension.
- * @lines: an strv of the lines to scan (must containing at least one line) */
+/* EN: Detect utf8_filename's filetype from bindings, shebang and filename.
+ * lines contains at least the first source line. Resolve explicit Bash and ash
+ * shebangs even when a generic Sh binding matches the path.
+ * RU: Определяет тип utf8_filename по привязкам, shebang и имени файла.
+ * lines содержит хотя бы первую строку. Явные shebang Bash и ash уточняют общую привязку Sh. */
 static GeanyFiletype *filetypes_detect_from_file_internal(const gchar *utf8_filename,
 														  gchar **lines)
 {
@@ -734,7 +744,15 @@ static GeanyFiletype *filetypes_detect_from_file_internal(const gchar *utf8_file
 	GMatchInfo		*match;
 	GError			*regex_error = NULL;
 
-	ft=insight_languages_detect(utf8_filename);if(ft) return ft;
+	ft = insight_languages_detect(utf8_filename);
+	if (ft == filetypes[GEANY_FILETYPES_SH] && g_str_has_prefix(lines[0], "#!"))
+	{
+		GeanyFiletype *shell = shell_shebang(lines[0] + 2);
+		if (shell)
+			return shell;
+	}
+	if (ft)
+		return ft;
 
 	/* try to find a shebang and if found use it prior to the filename extension
 	 * also checks for <?xml */

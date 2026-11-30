@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 130" role="img" aria-labelledby="title">
+  <title id="title">Shell editor and step execution</title>
+  <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#49617a"/></marker></defs>
+  <rect x="1" y="1" width="668" height="128" rx="12" fill="#f6f8fc" stroke="#c5d1df"/>
+  <g fill="none" stroke="#49617a" stroke-width="2" marker-end="url(#a)">
+    <path d="M191 65h52"/><path d="M421 65h52"/>
+  </g>
+  <g stroke-width="1">
+    <rect x="17" y="36" width="174" height="58" rx="8" fill="#e8f0fa" stroke="#8fabc9"/>
+    <rect x="245" y="36" width="176" height="58" rx="8" fill="#e9f5ee" stroke="#8bb8a0"/>
+    <rect x="475" y="36" width="178" height="58" rx="8" fill="#fdf1e7" stroke="#cca47e"/>
+  </g>
+  <g fill="#283b51" text-anchor="middle" font-family="sans-serif">
+    <text x="104" y="60" font-weight="bold">Editor buffer</text>
+    <text x="104" y="79" font-size="13">Bash or ash source</text>
+    <text x="333" y="60" font-weight="bold">Interpreter parser</text>
+    <text x="333" y="79" font-size="13">Complete shell statements</text>
+    <text x="564" y="60" font-weight="bold">Step window</text>
+    <text x="564" y="79" font-size="13">Shared state and live I/O</text>
+  </g>
+</svg>

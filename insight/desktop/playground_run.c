@@ -6,6 +6,10 @@
 
 #include <glib/gstdio.h>
 #include <string.h>
+#ifdef G_OS_UNIX
+# include <signal.h>
+# include <unistd.h>
+#endif
 
 #define PLAYGROUND_OUTPUT_LIMIT (256u * 1024u)
 #define PLAYGROUND_EVENT_LIMIT (96u * 1024u + 256u)
@@ -28,6 +32,8 @@ struct InsightPlaygroundRun
 	gchar *working_directory;
 	gchar *snapshot;
 	gchar *events;
+	gchar *shell_control;
+	gint shell_group;
 	GFileInputStream *event_input;
 	GString *pending;
 	GString *pending_events;
@@ -45,6 +51,7 @@ struct InsightPlaygroundRun
 	InsightPlaygroundOutput output;
 	InsightPlaygroundValue value;
 	InsightPlaygroundLocation location;
+	InsightPlaygroundLocation shell_paused;
 	InsightPlaygroundInput input_changed;
 	InsightPlaygroundFinished finished;
 	gpointer data;
@@ -76,6 +83,7 @@ static void remove_snapshot(InsightPlaygroundRun *run)
 	}
 	g_clear_pointer(&run->snapshot, g_free);
 	g_clear_pointer(&run->events, g_free);
+	g_clear_pointer(&run->shell_control, g_free);
 	g_clear_pointer(&run->directory, g_free);
 }
 
@@ -101,7 +109,7 @@ static void dispatch_events(InsightPlaygroundRun *run)
 {
 	GString *pending = run->pending_events;
 	gsize offset = 0;
-	while (offset < pending->len && (run->value || run->location))
+	while (offset < pending->len && (run->value || run->location || run->shell_paused))
 	{
 		const gchar *start = pending->str + offset;
 		const gchar *end = memchr(start, '\n', pending->len - offset);
@@ -118,6 +126,9 @@ static void dispatch_events(InsightPlaygroundRun *run)
 		if (run->location && fields == 2 && g_str_equal(columns[0], "error") &&
 			g_ascii_string_to_unsigned(columns[1], 10, 1, G_MAXINT, &line, NULL))
 			run->location(line, run->data);
+		else if (run->shell_paused && fields == 2 && g_str_equal(columns[0], "step") &&
+			g_ascii_string_to_unsigned(columns[1], 10, 1, G_MAXINT, &line, NULL))
+			run->shell_paused(line, run->data);
 		else if (run->value && fields == 3 &&
 			g_ascii_string_to_unsigned(columns[0], 10, 1, G_MAXINT, &line, NULL))
 		{
@@ -142,7 +153,7 @@ static void publish_values(InsightPlaygroundRun *run, gsize budget)
 {
 	gchar bytes[4096];
 	budget = MIN(budget, PLAYGROUND_EVENT_LIMIT - run->received_events);
-	while (run->event_input && (run->value || run->location) && budget)
+	while (run->event_input && (run->value || run->location || run->shell_paused) && budget)
 	{
 		gssize length = g_input_stream_read(G_INPUT_STREAM(run->event_input), bytes,
 			MIN(budget, sizeof bytes), NULL, NULL);
@@ -219,7 +230,13 @@ static void interrupt_run(InsightPlaygroundRun *run, InsightPlaygroundRunResult 
 {
 	run->result = result;
 	if (run->waiting)
+	{
+#ifdef G_OS_UNIX
+		if (run->shell_group > 0)
+			kill(-run->shell_group, SIGKILL);
+#endif
 		g_subprocess_force_exit(run->process);
+	}
 	g_cancellable_cancel(run->cancel_read);
 	cancel_input(run);
 }
@@ -410,6 +427,7 @@ InsightPlaygroundRun *insight_playground_run_start(const gchar *source, gsize le
 	run->output = output;
 	run->value = value;
 	run->location = options->location;
+	run->shell_paused = options->shell_paused;
 	run->input_changed = options->input_changed;
 	run->finished = finished;
 	run->data = data;
@@ -424,7 +442,7 @@ InsightPlaygroundRun *insight_playground_run_start(const gchar *source, gsize le
 		if (options->language == INSIGHT_PLAYGROUND_SWIFT)
 			name = run->preparing ? "main.swift" : "Playground.swift";
 		run->snapshot = g_build_filename(run->directory, name, NULL);
-		if (value || run->location)
+		if (value || run->location || run->shell_paused)
 			run->events = g_build_filename(run->directory, "values.tsv", NULL);
 		if (g_file_set_contents(run->snapshot, source, length, error) &&
 			(!run->events || prepare_events(run, error)))
@@ -458,6 +476,7 @@ void insight_playground_run_close(InsightPlaygroundRun *run)
 	run->output = NULL;
 	run->value = NULL;
 	run->location = NULL;
+	run->shell_paused = NULL;
 	run->input_changed = NULL;
 	run->finished = NULL;
 	insight_playground_run_stop(run);

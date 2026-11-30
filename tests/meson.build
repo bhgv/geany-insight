@@ -1137,6 +1137,10 @@ test('Insight native interactive Playground GUI', script_playground_gui_test,
  args: ['--interaction'], depends: lua_playground, timeout: 45, is_parallel: false)
 test('Insight native Playground cells GUI', script_playground_gui_test,
  args: ['--cells'], depends: lua_playground, timeout: 45, is_parallel: false)
+test('Insight native Bash editor and stepping GUI', script_playground_gui_test,
+ args: ['--bash'], timeout: 45, is_parallel: false)
+test('Insight native ash editor and stepping GUI', script_playground_gui_test,
+ args: ['--ash'], timeout: 45, is_parallel: false)
 
 swift_language_gui_test = executable('test_insight_swift_language_gui',
  '../insight/tests/swift_language_gui_test.c', dependencies: test_deps)

@@ -124,6 +124,8 @@ filetypes_dist = \
 	filedefs/filetypes.Scala.conf \
 	filedefs/filetypes.SCSS.conf \
 	filedefs/filetypes.sh \
+	filedefs/filetypes.Bash.conf \
+	filedefs/filetypes.Ash.conf \
 	filedefs/filetypes.sinex \
 	filedefs/filetypes.smalltalk \
 	filedefs/filetypes.sql \

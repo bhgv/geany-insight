@@ -189,6 +189,7 @@ static void remove_group_accelerators(GtkWidget *widget,GtkAccelGroup *group) {
 void insight_workbench_finalize(void) {
  insight_swift_language_finalize();
  insight_playground_finalize();
+ insight_shell_finalize();
  insight_clang_ui_finalize();
  palette_restore_now();
  if(palette.view_timer) {g_source_remove(palette.view_timer);palette.view_timer=0;}g_clear_pointer(&palette.views,g_ptr_array_unref);

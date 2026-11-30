@@ -16,7 +16,9 @@ typedef enum
 	INSIGHT_PLAYGROUND_NONE,
 	INSIGHT_PLAYGROUND_SWIFT,
 	INSIGHT_PLAYGROUND_LUA,
-	INSIGHT_PLAYGROUND_PYTHON
+	INSIGHT_PLAYGROUND_PYTHON,
+	INSIGHT_SCRIPT_BASH,
+	INSIGHT_SCRIPT_ASH
 } InsightPlaygroundLanguage;
 
 typedef struct
@@ -29,6 +31,8 @@ typedef struct
 	gboolean selection;
 	InsightPlaygroundLocation location;
 	InsightPlaygroundInput input_changed;
+	gboolean shell_check;
+	InsightPlaygroundLocation shell_paused;
 } InsightPlaygroundOptions;
 
 typedef enum
@@ -55,5 +59,6 @@ gboolean insight_playground_run_has_input(const InsightPlaygroundRun *run);
 gboolean insight_playground_run_can_input(const InsightPlaygroundRun *run);
 gboolean insight_playground_run_send(InsightPlaygroundRun *run, const gchar *text);
 gboolean insight_playground_run_end_input(InsightPlaygroundRun *run);
+gboolean insight_script_resume(InsightPlaygroundRun *run, guint line, gboolean continuous, GError **error);
 
 #endif

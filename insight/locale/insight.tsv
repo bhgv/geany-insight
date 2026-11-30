@@ -3919,3 +3919,26 @@ Run Through Python Cell	Выполнить до конца ячейки Python
 Untitled cell	Ячейка без заголовка
 Before the first marker	До первого маркера
 Showing the first 4096 Playground cells	Показаны первые 4096 ячеек Playground
+Shell Scripting Help…	Справка по Bash и ash…
+Step Through Current Script…	Выполнить текущий скрипт по шагам…
+Paused before line {value}	Остановка перед строкой {value}
+Shell syntax check passed	Проверка синтаксиса прошла
+Shell script finished	Скрипт оболочки завершён
+Shell script stopped	Скрипт оболочки остановлен
+Shell script reached the output limit	Скрипт оболочки достиг предела вывода
+Shell script interrupted	Выполнение скрипта оболочки прервано
+Stopping shell script…	Остановка скрипта оболочки…
+Shell script running…	Скрипт оболочки выполняется…
+Bash Script	Скрипт Bash
+ash Script	Скрипт ash
+Open a shell script in the editor	Откройте скрипт оболочки в редакторе
+Shell script exceeds 4 MiB	Размер скрипта оболочки превышает 4 МиБ
+Shell tools require UTF-8 source without NUL bytes	Для инструментов оболочки нужен исходник UTF-8 без нулевых байтов
+Could not start the shell	Не удалось запустить оболочку
+Install ash or BusyBox with the ash applet	Установите ash или BusyBox с апплетом ash
+Install Bash and make bash available in PATH	Установите Bash и добавьте bash в PATH
+Python 3 is required for shell stepping	Для пошагового выполнения оболочки нужен Python 3
+Shell stepping requires a POSIX host	Для пошагового выполнения оболочки нужна POSIX-система
+Run Current Buffer	Выполнить текущий буфер
+Check Current Buffer Syntax	Проверить синтаксис текущего буфера
+Go to Source	Перейти к исходнику

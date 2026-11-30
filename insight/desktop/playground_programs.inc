@@ -8,6 +8,8 @@
 # define LUA_PLAYGROUND_PROGRAM "geany-insight-lua-playground"
 #endif
 
+#include "shell_program.inc"
+
 /* EN: Launch the new snapshot in run using options. Return false with error
  * when the interpreter or helper cannot be started.
  * RU: Запускает новый снимок run по options. Возвращает false с error,
@@ -30,7 +32,9 @@ static gboolean start_program(InsightPlaygroundRun *run, const InsightPlayground
 		g_subprocess_launcher_set_cwd(launcher, run->working_directory);
 	const gchar *events = run->events ? run->events : "";
 	const gchar *filename = options->filename ? options->filename : "<playground>";
-	if (options->language == INSIGHT_PLAYGROUND_LUA)
+	if (options->language == INSIGHT_SCRIPT_BASH || options->language == INSIGHT_SCRIPT_ASH)
+		spawn_shell(run, options, launcher, error);
+	else if (options->language == INSIGHT_PLAYGROUND_LUA)
 	{
 		gchar *program = g_build_filename(options->tools_directory, LUA_PLAYGROUND_PROGRAM, NULL);
 		const gchar *argv[] = {program, run->snapshot, filename, events, run->value ? "1" : "0", NULL};

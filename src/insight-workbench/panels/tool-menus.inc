@@ -46,6 +46,13 @@ static void create_native_lua(void)
     insight_playground_menu(python, INSIGHT_PLAYGROUND_PYTHON);
     tool_help(python, "Script Playground Help…", "script-playground.md");
 
+    GtkWidget *bash = tool_submenu("Bash");
+    insight_shell_menu(bash, FALSE);
+    tool_help(bash, "Shell Scripting Help…", "shell-scripting.md");
+    GtkWidget *ash = tool_submenu("ash");
+    insight_shell_menu(ash, TRUE);
+    tool_help(ash, "Shell Scripting Help…", "shell-scripting.md");
+
     GtkWidget *swift_language = tool_submenu("Swift Language");
     insight_swift_language_menu(swift_language);
     tool_help(swift_language, "Swift Language Help…", "swift-playground.md");

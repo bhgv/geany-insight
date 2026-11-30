@@ -8,6 +8,8 @@ SwiftPM projects support SourceKit-LSP completion, diagnostics, navigation, rena
 
 Lua and Python share a [Script Playground](insight/docs/en/script-playground.md) with runnable cells, selection and cursor runs, interactive input, error navigation, and inline values.
 
+[Bash and ash](insight/docs/en/shell-scripting.md) have dedicated editor filetypes, syntax checks, script execution and a step window for complete shell statements.
+
 [Русский](README-ru.md)
 
 Geany Insight is a GTK source editor based on Geany. It adds project-wide symbol and reference navigation, a context pane, Git history and diff/merge tools, and local, SSH and serial terminals. C/C++ analysis uses the Clang C++ engine; Verilog/SystemVerilog analysis uses slang.

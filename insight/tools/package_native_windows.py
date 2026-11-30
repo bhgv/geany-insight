@@ -38,13 +38,11 @@ def install_editor_icons(destination):
         shutil.copy2(source, target / source.name)
 
 
-# EN: Package command-line-selected build/runtime paths, rejecting incomplete inputs.
-# RU: Упаковывает пути сборки/runtime из командной строки, отклоняя неполные данные.
-# EN: Install the Playground helper from build, the Python launcher and help into destination.
+# EN: Install script tools and help into destination, including the Lua helper from build.
 # Use strip to remove debug symbols from the bundled Lua executable.
-# RU: Устанавливает помощник из build, запуск Python и справку Playground в destination.
+# RU: Устанавливает инструменты и справку по скриптам в destination, включая помощник Lua из build.
 # Удаляет отладочные символы из исполняемого файла Lua с помощью strip.
-def install_script_playground(build, destination, strip):
+def install_script_tools(build, destination, strip):
     data = destination / 'data' / 'insight'
     tools = data / 'tools'
     tools.mkdir(parents=True, exist_ok=True)
@@ -52,9 +50,11 @@ def install_script_playground(build, destination, strip):
     shutil.copy2(build / helper, tools / helper)
     subprocess.run([strip, '--strip-unneeded', str(tools / helper)], check=True)
     shutil.copy2(ROOT / 'insight/tools/python_playground.py', tools)
+    shutil.copy2(ROOT / 'insight/tools/shell_debug.py', tools)
     docs = data / 'docs'
     for name in ['script-playground.md', 'en/script-playground.md', 'ru/script-playground.md',
-                 'media/script-playground.svg', 'media/lua-playground.jpg', 'media/python-playground.jpg']:
+                 'media/script-playground.svg', 'media/lua-playground.jpg', 'media/python-playground.jpg',
+                 'shell-scripting.md', 'en/shell-scripting.md', 'ru/shell-scripting.md', 'media/shell-scripting.svg']:
         target = docs / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / 'insight/docs' / name, target)
@@ -119,7 +119,7 @@ def main():
         for name in ['LICENSE.txt', 'NOTICE.txt']:
             shutil.copy2(a.openssh / name, destination / ('OpenSSH-' + name))
     shutil.copytree(ROOT / 'data', destination / 'data', ignore=shutil.ignore_patterns('*.in', 'Makefile*', 'meson.build'))
-    install_script_playground(a.build, destination, a.strip)
+    install_script_tools(a.build, destination, a.strip)
     shutil.copy2(a.build / 'data/filetypes.python', destination / 'data/filedefs/filetypes.python')
     shutil.copy2(ROOT / 'COPYING', destination / 'data/GPL-2')
     shutil.copytree(ROOT / 'styles', destination / 'data/styles')
