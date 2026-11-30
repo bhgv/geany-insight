@@ -5,6 +5,7 @@
 #include "geany.h"
 
 #include <glib/gstdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "document.h"
@@ -135,14 +136,14 @@ static void accept_completion(void)
 	gdk_event_free(event);
 }
 
-/* EN: Capture the running native diagnostics panel when a JPEG path is provided.
- * RU: Снимает работающую штатную панель диагностики при заданном пути JPEG. */
-static void capture(void)
+/* EN: Capture widget's native window as JPEG if the environment variable names a path.
+ * RU: Снимает настоящее окно widget в JPEG, если переменная variable задаёт путь. */
+static void capture_widget(GtkWidget *widget, const gchar *variable)
 {
-	const gchar *path = g_getenv("GEANY_SWIFT_LANGUAGE_SCREENSHOT");
+	const gchar *path = g_getenv(variable);
 	if (!path || !*path)
 		return;
-	GdkWindow *surface = gtk_widget_get_window(window);
+	GdkWindow *surface = gtk_widget_get_window(widget);
 	GdkPixbuf *pixels = gdk_pixbuf_get_from_window(surface, 0, 0,
 		gdk_window_get_width(surface), gdk_window_get_height(surface));
 	g_assert_nonnull(pixels);
@@ -204,7 +205,7 @@ static gboolean step(gpointer data)
 			GtkWidget *page = named(window, "insight-swift-language");
 			GtkNotebook *messages = GTK_NOTEBOOK(gtk_widget_get_parent(page));
 			g_assert_cmpint(gtk_notebook_get_current_page(messages), ==, gtk_notebook_page_num(messages, page));
-			capture();
+			capture_widget(window, "GEANY_SWIFT_LANGUAGE_SCREENSHOT");
 			sci_set_text(origin->editor->sci, usage);
 			g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(diagnostics), NULL), ==, 0);
 			caret(origin, usage, "ticks", 2);
@@ -276,23 +277,27 @@ static gboolean step(gpointer data)
 	return G_SOURCE_CONTINUE;
 }
 
-/* EN: Fail a stalled end-to-end check. data is unused.
- * RU: Завершает зависшую сквозную проверку. data не используется. */
+#include "swift_refactoring_gui.inc"
+
+/* EN: Fail a stalled end-to-end check and report the active rename status, if any. data is unused.
+ * RU: Завершает зависшую проверку и сообщает состояние переименования при наличии. data не используется. */
 static gboolean timeout(gpointer data)
 {
 	(void)data;
-	g_error("Swift language test timed out at phase %u", phase);
+	GtkWidget *dialog = find_rename();
+	GtkWidget *status = dialog ? named(dialog, "insight-swift-rename-status") : NULL;
+	g_error("Swift language test timed out at phase %u (%s)", phase,
+		status ? gtk_label_get_text(GTK_LABEL(status)) : "no rename dialog");
 	return G_SOURCE_REMOVE;
 }
 
-/* EN: Build a local SwiftPM fixture and start the editor. argc and argv are unused.
- * Return 77 when GUI tests or the local Swift runtime are unavailable.
- * RU: Готовит локальный проект SwiftPM и запускает редактор. argc и argv не нужны.
- * Возвращает 77 без режима GUI-проверок или инструментария Swift. */
+/* EN: Run the native Swift fixture. argc and argv select the refactoring scenario
+ * with --refactoring. Return 77 when GUI tests or the local Swift runtime are unavailable.
+ * RU: Запускает штатный сценарий Swift. argc и argv выбирают сценарий рефакторинга
+ * с --refactoring. Возвращает 77 без режима GUI-проверок либо инструментария Swift. */
 int main(int argc, char **argv)
 {
-	(void)argc;
-	(void)argv;
+	gboolean refactoring = argc > 1 && g_str_equal(argv[1], "--refactoring");
 	if (!g_getenv("GEANY_RUN_GUI_TESTS") || (!g_getenv("DISPLAY") && !g_getenv("WAYLAND_DISPLAY")))
 		return 77;
 	gchar *server = g_find_program_in_path("sourcekit-lsp");
@@ -310,13 +315,13 @@ int main(int argc, char **argv)
 	usage_path = g_build_filename(sources, "Measure.swift", NULL);
 	model_path = g_build_filename(sources, "Counter.swift", NULL);
 	g_assert_true(g_file_set_contents(package, manifest, -1, NULL));
-	g_assert_true(g_file_set_contents(usage_path, usage, -1, NULL));
-	g_assert_true(g_file_set_contents(model_path, model, -1, NULL));
+	g_assert_true(g_file_set_contents(usage_path, refactoring ? refactor_usage : usage, -1, NULL));
+	g_assert_true(g_file_set_contents(model_path, refactoring ? refactor_model : model, -1, NULL));
 	gchar *profile = g_build_filename(directory, "profile", NULL);
 	gchar *args[] = {"swift-language-test", "--new-instance", "--no-session", "--config",
 		profile, usage_path, NULL};
 	g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL);
-	g_timeout_add(125, step, NULL);
+	g_timeout_add(125, refactoring ? refactor_step : step, NULL);
 	g_timeout_add_seconds(75, timeout, NULL);
 	int result = main_lib(6, args);
 	g_free(profile);

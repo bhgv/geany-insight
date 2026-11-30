@@ -4,7 +4,7 @@
 
 C/C++ now offers [compiler-bound Rename Symbol](insight/docs/en/semantic-rename.md): complete project/open-file preview, shadowing/overload identities, proposed-source reparsing and guarded buffer-only Apply with Undo.
 
-Swift supports SourceKit-LSP completion, diagnostics and navigation in SwiftPM projects. Playground runs the current buffer and displays values beside the code. [Swift guide](insight/docs/en/swift-playground.md)
+SwiftPM projects support SourceKit-LSP completion, diagnostics, navigation, rename previews and call hierarchy. Playground runs the current buffer or the code through the caret line and displays values beside the source. [Swift guide](insight/docs/en/swift-playground.md)
 
 [Русский](README-ru.md)
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 254" role="img" aria-labelledby="title description">
   <title id="title">Swift editing, language service and Playground</title>
-  <desc id="description">The Swift buffer feeds a local declaration index, SourceKit-LSP for SwiftPM semantics, and Playground execution for inline values and output.</desc>
+  <desc id="description">The Swift buffer feeds a local declaration index, SourceKit-LSP for semantic actions and refactoring, and Playground execution for inline values and output.</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M0 0 8 4 0 8Z" fill="#50647c"/>
@@ -38,9 +38,9 @@
       <text x="99" y="143">Current editor text</text>
       <text x="343" y="68">Built-in tags</text>
       <text x="343" y="143">SwiftPM workspace</text>
-      <text x="343" y="218">Run a script snapshot</text>
+      <text x="343" y="218">Whole buffer or to cursor</text>
       <text x="590" y="68">Types, members and signatures</text>
-      <text x="590" y="143">Completion, diagnostics, navigation</text>
+      <text x="590" y="143">Navigation, rename, call hierarchy</text>
       <text x="590" y="218">Values as the script runs</text>
     </g>
   </g>

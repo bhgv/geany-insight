@@ -1132,3 +1132,5 @@ test('Insight native Swift Playground GUI', swift_playground_gui_test, timeout: 
 swift_language_gui_test = executable('test_insight_swift_language_gui',
  '../insight/tests/swift_language_gui_test.c', dependencies: test_deps)
 test('Insight native SwiftPM SourceKit-LSP GUI', swift_language_gui_test, timeout: 85, is_parallel: false)
+test('Insight native SwiftPM refactoring GUI', swift_language_gui_test,
+ args: ['--refactoring'], timeout: 85, is_parallel: false)

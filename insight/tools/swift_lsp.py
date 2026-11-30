@@ -3,15 +3,22 @@
 # EN: Bridges the editor's tab-separated Swift messages to SourceKit-LSP JSON-RPC.
 # RU: Передаёт табличные сообщения редактора Swift в JSON-RPC SourceKit-LSP.
 
-import base64
 import binascii
 import json
+import os
 import subprocess
 import sys
 import threading
 
 
-MAX_FRAME = 16 * 1024 * 1024
+# Python's isolated mode omits the installed script directory from sys.path.
+# Изолированный режим Python исключает каталог установленного скрипта из sys.path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+from swift_lsp_actions import dispatch_refactor
+from swift_lsp_protocol import coordinates, decode, field, read_frame, write_editor
+
+
 MAX_COMMAND = 4 * 1024 * 1024
 METHODS = {
     "completion": "textDocument/completion",
@@ -19,67 +26,6 @@ METHODS = {
     "references": "textDocument/references",
     "hover": "textDocument/hover",
 }
-
-
-# EN: Return UTF-8 text encoded as a single field, limited to size characters.
-# RU: Возвращает текст UTF-8 как одно поле, ограничивая его size символами.
-def field(value, size=4096):
-    return base64.b64encode(value[:size].encode("utf-8", errors="replace")).decode("ascii")
-
-
-# EN: Decode the Base64 UTF-8 bytes in value or raise on invalid input.
-# RU: Декодирует байты Base64 UTF-8 из value, выдавая ошибку при неверном вводе.
-def decode(value):
-    return base64.b64decode(value, validate=True).decode("utf-8")
-
-
-# EN: Send editor fields as a single ASCII line with a platform-independent terminator.
-# RU: Отправляет fields редактору строкой ASCII с единым окончанием для всех платформ.
-def write_editor(*fields):
-    packet = "\t".join(map(str, fields)).encode("ascii") + b"\n"
-    sys.stdout.buffer.write(packet)
-    sys.stdout.buffer.flush()
-
-
-# EN: Read one bounded LSP object from stream. EOF returns None, malformed frames raise.
-# RU: Читает один ограниченный объект LSP из stream. EOF даёт None, ошибки вызывают исключение.
-def read_frame(stream):
-    length = None
-    for index in range(32):
-        header = stream.readline(4097)
-        if not header and index == 0:
-            return None
-        if not header.endswith(b"\n"):
-            raise ValueError("Invalid SourceKit-LSP header")
-        if not header.strip():
-            break
-        key, separator, value = header.partition(b":")
-        if separator and key.lower() == b"content-length":
-            if length is not None or not value.strip().isdigit():
-                raise ValueError("Invalid SourceKit-LSP frame length")
-            length = int(value)
-    else:
-        raise ValueError("Too many SourceKit-LSP headers")
-    if length is None or not 0 < length <= MAX_FRAME:
-        raise ValueError("SourceKit-LSP frame exceeds the size limit")
-    payload = stream.read(length)
-    if len(payload) != length:
-        raise ValueError("Incomplete SourceKit-LSP frame")
-    packet = json.loads(payload)
-    if not isinstance(packet, dict):
-        raise ValueError("Expected a SourceKit-LSP object")
-    return packet
-
-
-# EN: Return four validated UTF-16 coordinates from extent, or None for invalid ranges.
-# RU: Возвращает четыре проверенные координаты UTF-16 из extent либо None при ошибке.
-def coordinates(extent):
-    try:
-        start, end = extent["start"], extent["end"]
-        numbers = (start["line"], start["character"], end["line"], end["character"])
-    except (TypeError, KeyError):
-        return None
-    return numbers if all(type(item) is int and 0 <= item < 2**31 for item in numbers) else None
 
 
 class Bridge:
@@ -329,6 +275,8 @@ class Bridge:
         elif action == b"query":
             kind, identifier = fields[1].decode(), int(fields[2])
             self.query(kind, identifier, decode(fields[3]), *map(int, fields[4:7]))
+        elif action in (b"refactor", b"calls-expand"):
+            dispatch_refactor(self, fields)
         else:
             raise ValueError("Unknown Swift editor message")
 
@@ -346,6 +294,7 @@ class Bridge:
                     "general": {"positionEncodings": ["utf-16"]},
                     "workspace": {
                         "workspaceFolders": True,
+                        "workspaceEdit": {"documentChanges": True},
                         "configuration": True,
                         "diagnostics": {"refreshSupport": True},
                     },
@@ -355,6 +304,8 @@ class Bridge:
                         "completion": {"completionItem": {"snippetSupport": False}},
                         "hover": {"contentFormat": ["plaintext", "markdown"]},
                         "definition": {"linkSupport": True},
+                        "rename": {"prepareSupport": True},
+                        "callHierarchy": {},
                     },
                 },
             }, self.initialized)

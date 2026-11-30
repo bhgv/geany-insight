@@ -14,6 +14,7 @@ enum
 };
 
 static void swift_stop_clicked(GtkWidget *widget, gpointer data);
+static GtkWidget *swift_calls_panel(void);
 
 /* EN: Open the file at uri and jump from the active buffer to span in UTF-16.
  * Return false when the source or position is unavailable.
@@ -57,28 +58,38 @@ static void swift_activate_row(GtkTreeView *tree, GtkTreePath *path, GtkTreeView
 	g_free(uri);
 }
 
+/* EN: Return an owned workspace-relative display path for uri, or NULL for non-local URIs.
+ * RU: Возвращает отображаемый путь uri относительно проекта либо NULL для нелокальных URI. */
+static gchar *swift_display_path(const gchar *uri)
+{
+	gchar *native = g_filename_from_uri(uri, NULL, NULL);
+	if (!native)
+		return NULL;
+	GFile *document = g_file_new_for_path(native);
+	GFile *root = g_file_new_for_path(swift.root);
+	gchar *relative = g_file_get_relative_path(root, document);
+	gchar *name = g_filename_display_name(relative ? relative : native);
+	g_free(relative);
+	g_free(native);
+	g_object_unref(document);
+	g_object_unref(root);
+	return name;
+}
+
 /* EN: Append span at uri to store, with optional severity and message.
  * RU: Добавляет span для uri в store с необязательными severity и message. */
 static void swift_add_row(GtkListStore *store, const gchar *uri, const SwiftSpan *span,
 	const gchar *severity, const gchar *message)
 {
-	gchar *native = g_filename_from_uri(uri, NULL, NULL);
-	if (!native)
+	gchar *name = swift_display_path(uri);
+	if (!name)
 		return;
-	GFile *document = g_file_new_for_path(native);
-	GFile *root = g_file_new_for_path(swift.root);
-	gchar *relative = g_file_get_relative_path(root, document);
-	gchar *name = g_filename_display_name(relative ? relative : native);
 	GtkTreeIter iter;
 	gtk_list_store_append(store, &iter);
 	gtk_list_store_set(store, &iter, SWIFT_ROW_FILE, name, SWIFT_ROW_LINE, span->line + 1,
 		SWIFT_ROW_SEVERITY, severity, SWIFT_ROW_MESSAGE, message, SWIFT_ROW_URI, uri,
 		SWIFT_ROW_COLUMN, span->column, -1);
 	g_free(name);
-	g_free(relative);
-	g_free(native);
-	g_object_unref(document);
-	g_object_unref(root);
 }
 
 /* EN: Make a source list and return its scroller, publishing store for updates.
@@ -112,8 +123,8 @@ static GtkWidget *swift_result_view(const gchar *id, GtkListStore **store, gbool
 	return scroll;
 }
 
-/* EN: Create the Swift page lazily with diagnostics and navigation result tabs.
- * RU: Создаёт по требованию панель Swift со вкладками диагностики и переходов. */
+/* EN: Create the Swift page lazily with diagnostics, locations and call hierarchy tabs.
+ * RU: Создаёт по требованию панель Swift со вкладками диагностики, переходов и иерархии вызовов. */
 static void swift_create_panel(void)
 {
 	if (swift.page)
@@ -147,6 +158,9 @@ static void swift_create_panel(void)
 	insight_i18n_key(G_OBJECT(label), "label", "Swift Locations");
 	gtk_notebook_append_page(GTK_NOTEBOOK(swift.tabs),
 		swift_result_view("insight-swift-locations", &swift.locations, FALSE), label);
+	label = gtk_label_new(NULL);
+	insight_i18n_key(G_OBJECT(label), "label", "Call Hierarchy");
+	gtk_notebook_append_page(GTK_NOTEBOOK(swift.tabs), swift_calls_panel(), label);
 	gtk_box_pack_start(GTK_BOX(swift.page), header, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(swift.page), swift.tabs, TRUE, TRUE, 0);
 	label = gtk_label_new(NULL);

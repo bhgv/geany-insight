@@ -215,10 +215,13 @@ libgeany_la_SOURCES += \
 	insight-swift-playground.h \
 	insight-swift-language.c \
 	insight-swift-language.h \
+	insight-swift/calls.inc \
 	insight-swift/completion.inc \
 	insight-swift/display.inc \
 	insight-swift/playground-values.inc \
 	insight-swift/positions.inc \
+	insight-swift/rename-plan.inc \
+	insight-swift/rename.inc \
 	insight-swift/requests.inc \
 	insight-swift/session.inc \
 	../insight/desktop/swift_playground.c \

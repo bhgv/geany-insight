@@ -108,6 +108,22 @@ static gboolean swift_span(gchar **coordinates, gint minimum, SwiftSpan *span)
 		swift_read_number(coordinates[3], minimum, &span->end_column);
 }
 
+/* EN: Send method for position in doc under identifier, with optional extra
+ * rename text in encoded_name. Return false if synchronization or sending fails.
+ * RU: Отправляет method для position в doc с номером identifier и необязательным
+ * именем encoded_name. Возвращает false при ошибке синхронизации или отправки. */
+static gboolean swift_source_request(const gchar *method, GeanyDocument *doc, gint position,
+	gint identifier, const gchar *encoded_name)
+{
+	SwiftBuffer *buffer = swift_buffer(doc);
+	gint line, column;
+	if (!buffer || !swift_lsp_point(doc->editor->sci, position, &line, &column) || !swift_sync_all())
+		return FALSE;
+	return insight_swift_lsp_send(swift.transport, g_strdup_printf("refactor\t%s\t%d\t%s\t%d\t%d%s%s\n",
+		method, identifier, buffer->encoded_uri, line, column, encoded_name ? "\t" : "",
+		encoded_name ? encoded_name : ""));
+}
+
 /* EN: Decode one completion from fields for request and validate its edit
  * against doc. Keep edits on the caret's line and reject invalid offsets.
  * RU: Разбирает дополнение fields для request и проверяет правку по doc.

@@ -3834,3 +3834,36 @@ No Swift information at the caret	Нет информации Swift для по�
 Inline values	Значения рядом с кодом
 Clear values	Очистить значения
 Swift or swiftc was not found in PATH	Swift или swiftc не найден в PATH
+Run Swift Playground to Cursor	Выполнить Swift Playground до курсора
+%s through line %d	%s по строку %d
+Call Hierarchy	Иерархия вызовов
+Show Swift Call Hierarchy	Показать иерархию вызовов Swift
+Callers	Вызывающие
+Callees	Вызываемые
+Call Sites	Места вызова
+Open Swift Call Hierarchy on a symbol	Откройте иерархию вызовов для символа Swift
+Swift source changed. Open Call Hierarchy again.	Исходник Swift изменился. Откройте иерархию вызовов снова.
+Expand to load calls	Раскройте для загрузки вызовов
+Loading Swift calls…	Загрузка вызовов Swift…
+Could not request Swift call hierarchy	Не удалось запросить иерархию вызовов Swift
+Expand a symbol to follow its calls	Раскройте символ, чтобы проследить его вызовы
+No Swift call hierarchy available	Иерархия вызовов для этого символа Swift недоступна
+No calls found	Вызовы не найдены
+More calls omitted	Остальные вызовы скрыты
+Rename Swift Symbol…	Переименовать символ Swift…
+Rename Swift Symbol	Переименование символа Swift
+Swift symbol {value}	Символ Swift «{value}»
+New Name	Новое имя
+Apply to Buffers	Применить в буферы
+Preview the Swift rename before applying	Просмотрите правки Swift перед применением
+Preparing Swift rename…	Подготовка переименования Swift…
+Swift source changed. Open Rename Swift Symbol again.	Исходник Swift изменился. Откройте переименование символа Swift снова.
+Could not request Swift rename	Не удалось запросить переименование Swift
+SourceKit-LSP found no renameable Swift symbol	SourceKit-LSP не нашёл символ Swift для переименования
+SourceKit-LSP returned no rename edits	SourceKit-LSP не вернул правок для переименования
+Could not validate every Swift rename edit	Не удалось проверить все правки Swift для переименования
+Swift rename supports text edits only	Переименование Swift поддерживает только правки текста
+Swift rename exceeds the preview limit	Переименование Swift превышает предел предпросмотра
+Swift rename sources changed or could not be opened. Preview again.	Исходники Swift изменились или их не удалось открыть. Повторите предпросмотр.
+Renamed in %u of %u buffers. Use Undo in each buffer.	Переименование в буферах: %u из %u. Отмените правку в каждом буфере при необходимости.
+%u edits in %u files. Apply changes the editor buffers.	Правок: %u. Файлов: %u. Правки будут применены в буферах редактора.

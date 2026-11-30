@@ -27,6 +27,7 @@ static const gchar live_source[] =
 	"let numbers = [1, 2, 3, 4]\n"
 	"numbers.map(Calculator.square)\n"
 	"print(\"Squares:\", numbers.map(Calculator.square))\n"
+	"let excluded = 42\n"
 	"print(\"Swift says hello — Привет!\")\n";
 
 static const gchar sleep_source[] =
@@ -39,6 +40,7 @@ static gchar *source_path;
 static GtkWidget *editor_window;
 static GtkWidget *page;
 static GtkWidget *run_button;
+static GtkWidget *cursor_button;
 static GtkWidget *stop_button;
 static GtkToggleButton *inline_values;
 static GtkLabel *status;
@@ -116,11 +118,13 @@ static void open_playground(void)
 	page = named(editor_window, "insight-swift-playground");
 	g_assert_nonnull(page);
 	run_button = named(page, "insight-swift-playground-run");
+	cursor_button = named(page, "insight-swift-playground-cursor-button");
 	stop_button = named(page, "insight-swift-playground-stop");
 	inline_values = GTK_TOGGLE_BUTTON(named(page, "insight-swift-playground-inline-values"));
 	status = GTK_LABEL(named(page, "insight-swift-playground-status"));
 	output = gtk_text_view_get_buffer(GTK_TEXT_VIEW(named(page, "insight-swift-playground-output")));
 	g_assert_false(gtk_widget_get_sensitive(run_button));
+	g_assert_false(gtk_widget_get_sensitive(cursor_button));
 	g_assert_true(gtk_widget_get_sensitive(stop_button));
 }
 
@@ -147,13 +151,14 @@ static gboolean verify_tags(const GeanyDocument *doc)
 	return FALSE;
 }
 
-/* EN: Verify that executing the dirty buffer changed neither the file nor editor text.
- * RU: Проверяет, что запуск изменённого буфера не тронул файл и текст редактора. */
-static void verify_snapshot(void)
+/* EN: Verify the dirty buffer and disk contents stayed intact, and that output
+ * matches the executed range selected by partial.
+ * RU: Проверяет сохранность текста буфера и диска и вывод диапазона по partial. */
+static void verify_snapshot(gboolean partial)
 {
 	g_assert_cmpstr(gtk_label_get_text(status), ==, "Swift finished");
 	g_assert_true(output_contains("Squares: [1, 4, 9, 16]"));
-	g_assert_true(output_contains("Привет!"));
+	g_assert_cmpint(output_contains("Привет!"), ==, !partial);
 	GeanyDocument *doc = document_get_current();
 	g_assert_true(doc->changed);
 	gchar *memory = sci_get_contents(doc->editor->sci, -1);
@@ -202,17 +207,30 @@ static gboolean step(gpointer data)
 		case 1:
 			if (!gtk_widget_get_sensitive(run_button))
 				break;
-			verify_snapshot();
+			verify_snapshot(FALSE);
 			gchar *binding = annotation(6);
 			g_assert_nonnull(strstr(binding, "numbers = [1, 2, 3, 4]"));
 			g_free(binding);
 			gchar *expression = annotation(7);
 			g_assert_nonnull(strstr(expression, "[1, 4, 9, 16]"));
 			g_free(expression);
+			gint start = sci_get_position_from_line(doc->editor->sci, 8);
+			sci_set_current_position(doc->editor->sci, start + 1, FALSE);
+			gtk_button_clicked(GTK_BUTTON(cursor_button));
+			g_assert_false(gtk_widget_get_sensitive(cursor_button));
 			phase++;
 			break;
 		case 2:
 		{
+			if (!gtk_widget_get_sensitive(cursor_button))
+				break;
+			verify_snapshot(TRUE);
+			gchar *retained = annotation(7);
+			g_assert_nonnull(strstr(retained, "[1, 4, 9, 16]"));
+			g_free(retained);
+			gchar *excluded = annotation(9);
+			g_assert_cmpstr(excluded, ==, "");
+			g_free(excluded);
 			GtkNotebook *messages = GTK_NOTEBOOK(gtk_widget_get_parent(page));
 			g_assert_cmpint(gtk_notebook_get_current_page(messages), ==, gtk_notebook_page_num(messages, page));
 			capture();
@@ -282,7 +300,7 @@ static gboolean step(gpointer data)
 		case 7:
 			if (!output_contains("started\n"))
 				break;
-			g_print("Swift Playground passed binding and expression values, stale result guards, plain execution and cancellation\n");
+			g_print("Swift Playground passed inline values, Run to Cursor, stale result guards, plain execution and cancellation\n");
 			gtk_menu_item_activate(GTK_MENU_ITEM(ui_lookup_widget(editor_window, "menu_quit1")));
 			return G_SOURCE_REMOVE;
 	}

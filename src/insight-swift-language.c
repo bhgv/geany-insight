@@ -19,6 +19,7 @@
 #include "sciwrappers.h"
 #include "ui_utils.h"
 #include "utils.h"
+#include "../insight/desktop/replace_files.h"
 #include "../insight/desktop/swift_lsp_transport.h"
 
 #define SWIFT_DOCUMENT_MAX (2 * 1024 * 1024)
@@ -83,6 +84,7 @@ static struct
 	gint next_version;
 	gint next_request;
 	guint64 revision;
+	guint64 edit_revision;
 	guint sync_timer;
 	guint completion_timer;
 	gulong handlers[5];
@@ -214,15 +216,18 @@ static gboolean swift_sync(SwiftBuffer *buffer)
 	return sent;
 }
 
-/* EN: Queue dirty snapshots for all open buffers in the current workspace.
- * RU: Ставит изменившиеся снимки всех открытых буферов текущего проекта в очередь. */
-static void swift_sync_all(void)
+/* EN: Queue dirty snapshots for all tracked Swift buffers. Return whether all were queued.
+ * RU: Ставит изменившиеся снимки отслеживаемых буферов Swift в очередь. Возвращает успех для всех. */
+static gboolean swift_sync_all(void)
 {
 	GHashTableIter iterator;
 	gpointer value;
+	gboolean complete = TRUE;
 	g_hash_table_iter_init(&iterator, swift.buffers);
 	while (g_hash_table_iter_next(&iterator, NULL, &value))
-		swift_sync(value);
+		if (!swift_sync(value))
+			complete = FALSE;
+	return complete;
 }
 
 /* EN: Flush debounced document updates. data is unused and the timer ends.
@@ -250,4 +255,7 @@ static void swift_forget(GeanyDocument *doc)
 }
 
 #include "insight-swift/requests.inc"
+#include "insight-swift/calls.inc"
+#include "insight-swift/rename-plan.inc"
+#include "insight-swift/rename.inc"
 #include "insight-swift/session.inc"

@@ -22,6 +22,7 @@ static struct
 {
 	GtkWidget *page;
 	GtkWidget *run_button;
+	GtkWidget *cursor_button;
 	GtkWidget *stop_button;
 	GtkWidget *inline_values;
 	GtkWidget *clear_values;
@@ -51,6 +52,8 @@ static void update_buttons(void)
 {
 	GeanyDocument *doc = document_get_current();
 	gtk_widget_set_sensitive(playground.run_button,
+		!playground.run && swift_document(doc));
+	gtk_widget_set_sensitive(playground.cursor_button,
 		!playground.run && swift_document(doc));
 	gtk_widget_set_sensitive(playground.stop_button, playground.run && !playground.stopping);
 	gtk_widget_set_sensitive(playground.inline_values, !playground.run);
@@ -191,12 +194,14 @@ static void create_page(void)
 	playground.output = GTK_TEXT_VIEW(output);
 	playground.scroll = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
 	playground.run_button = gtk_button_new();
+	playground.cursor_button = gtk_button_new();
 	playground.stop_button = gtk_button_new();
 	playground.inline_values = gtk_check_button_new();
 	playground.clear_values = gtk_button_new();
 	gtk_widget_set_name(page, "insight-swift-playground");
 	g_object_set_data(G_OBJECT(page), "insight-message-keep-active", GINT_TO_POINTER(1));
 	gtk_widget_set_name(playground.run_button, "insight-swift-playground-run");
+	gtk_widget_set_name(playground.cursor_button, "insight-swift-playground-cursor-button");
 	gtk_widget_set_name(playground.stop_button, "insight-swift-playground-stop");
 	gtk_widget_set_name(playground.inline_values, "insight-swift-playground-inline-values");
 	gtk_widget_set_name(playground.clear_values, "insight-swift-playground-clear-values");
@@ -204,6 +209,7 @@ static void create_page(void)
 	gtk_widget_set_name(status, "insight-swift-playground-status");
 	insight_i18n_key(G_OBJECT(tab), "label", "Swift Playground");
 	insight_i18n_key(G_OBJECT(playground.run_button), "label", "Run");
+	insight_i18n_key(G_OBJECT(playground.cursor_button), "label", "Run to Cursor");
 	insight_i18n_key(G_OBJECT(playground.stop_button), "label", "Stop");
 	insight_i18n_key(G_OBJECT(playground.inline_values), "label", "Inline values");
 	insight_i18n_key(G_OBJECT(playground.clear_values), "label", "Clear values");
@@ -224,6 +230,7 @@ static void create_page(void)
 	gtk_container_set_border_width(GTK_CONTAINER(page), 4);
 	gtk_box_pack_start(GTK_BOX(page), controls, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(controls), playground.run_button, FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(controls), playground.cursor_button, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(controls), playground.stop_button, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(controls), playground.inline_values, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(controls), playground.clear_values, FALSE, FALSE, 0);
@@ -234,6 +241,8 @@ static void create_page(void)
 	gtk_box_pack_start(GTK_BOX(page), scroll, TRUE, TRUE, 0);
 	gtk_notebook_append_page(GTK_NOTEBOOK(main_widgets.message_window_notebook), page, tab);
 	g_signal_connect(playground.run_button, "clicked", G_CALLBACK(insight_swift_playground_run), NULL);
+	g_signal_connect(playground.cursor_button, "clicked", G_CALLBACK(insight_swift_playground_run),
+		GINT_TO_POINTER(TRUE));
 	g_signal_connect(playground.stop_button, "clicked", G_CALLBACK(stop_clicked), NULL);
 	g_signal_connect(playground.clear_values, "clicked", G_CALLBACK(clear_values_clicked), NULL);
 	g_signal_connect(page, "destroy", G_CALLBACK(page_destroyed), NULL);
@@ -274,14 +283,13 @@ void insight_swift_playground_new(GtkWidget *widget, gpointer data)
 	update_buttons();
 }
 
-/* EN: Run the active Swift buffer from widget, including unsaved edits. data
- * is unused. Existing runs keep their output and prevent concurrent launches.
- * RU: Запускает активный буфер Swift из widget с несохранёнными правками. data
- * не используется. Активный запуск сохраняет вывод и блокирует новый запуск. */
+/* EN: Run the active Swift buffer, including unsaved edits. widget is unused.
+ * Non-NULL data limits execution to the caret line inclusive. An active run blocks new ones.
+ * RU: Запускает активный буфер Swift с несохранёнными правками. widget не используется.
+ * При ненулевом data выполняет код по строку курсора включительно. Повторный запуск блокируется. */
 void insight_swift_playground_run(GtkWidget *widget, gpointer data)
 {
 	(void)widget;
-	(void)data;
 	GeanyDocument *doc = document_get_current();
 	if (!swift_document(doc))
 	{
@@ -293,10 +301,23 @@ void insight_swift_playground_run(GtkWidget *widget, gpointer data)
 		return;
 	ScintillaObject *sci = doc->editor->sci;
 	gint length = sci_get_length(sci);
-	gchar *text = sci_get_contents(sci, length + 1);
+	gint line = -1;
+	if (data)
+	{
+		line = sci_get_line_from_position(sci, sci_get_current_position(sci));
+		if (line + 1 < sci_get_line_count(sci))
+			length = sci_get_position_from_line(sci, line + 1);
+	}
+	gchar *text = length ? sci_get_contents_range(sci, 0, length) : g_strdup("");
 	gchar *directory = doc->real_path ? g_path_get_dirname(doc->real_path) : NULL;
 	gchar *name = doc->file_name ? g_path_get_basename(doc->file_name) : NULL;
-	if (name)
+	if (line >= 0)
+	{
+		gchar *scope = insight_i18n_printf("%s through line %d", name ? name : insight_tr("Untitled"), line + 1);
+		insight_i18n_text(G_OBJECT(playground.source), "label", "{value}", scope);
+		g_free(scope);
+	}
+	else if (name)
 		insight_i18n_text(G_OBJECT(playground.source), "label", "{value}", name);
 	else
 		insight_i18n_key(G_OBJECT(playground.source), "label", "Untitled");

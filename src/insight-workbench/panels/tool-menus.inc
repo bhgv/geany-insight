@@ -55,6 +55,9 @@ static void create_native_lua(void)
     GtkWidget *swift_run = tool_command(swift, "Run Swift Buffer in Playground",
         G_CALLBACK(insight_swift_playground_run), NULL);
     gtk_widget_set_name(swift_run, "insight-tools-run-swift-playground");
+    GtkWidget *swift_cursor = tool_command(swift, "Run Swift Playground to Cursor",
+        G_CALLBACK(insight_swift_playground_run), GINT_TO_POINTER(TRUE));
+    gtk_widget_set_name(swift_cursor, "insight-tools-swift-playground-to-cursor");
     tool_help(swift, "Swift Playground Help…", "swift-playground.md");
 
     wb.lua_menu = tool_submenu("Lua");

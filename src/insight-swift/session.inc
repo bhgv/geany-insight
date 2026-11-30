@@ -2,10 +2,13 @@
 /* EN: Runs one SourceKit-LSP workspace and synchronizes editor lifecycle events.
  * RU: Запускает один проект SourceKit-LSP и синхронизирует события редактора. */
 
-/* EN: Stop the current service, clear its markers and release its pending requests.
- * RU: Останавливает текущую службу, очищает её маркеры и ожидающие запросы. */
+/* EN: Stop the service and clear its markers, pending requests and refactoring views.
+ * RU: Останавливает службу и очищает маркеры, ожидающие запросы и окна рефакторинга. */
 static void swift_stop(void)
 {
+	if (swift_rename)
+		gtk_widget_destroy(swift_rename->dialog);
+	swift_calls_clear("Open Swift Call Hierarchy on a symbol");
 	g_clear_handle_id(&swift.sync_timer, g_source_remove);
 	g_clear_handle_id(&swift.completion_timer, g_source_remove);
 	g_clear_pointer(&swift.completion, swift_request_free);
@@ -125,6 +128,10 @@ static void swift_receive(const gchar *line, gpointer data)
 	}
 	else if (g_strcmp0(fields[0], "diagnostics") == 0)
 		swift_receive_diagnostics(fields, count);
+	else if (count >= 3 && g_str_has_prefix(fields[0], "rename-"))
+		swift_rename_receive(fields, count);
+	else if (count >= 3 && g_str_has_prefix(fields[0], "calls-"))
+		swift_calls_receive(fields, count);
 	else
 		swift_receive_result(fields, count);
 	g_strfreev(fields);
@@ -194,9 +201,9 @@ static gboolean swift_start(GeanyDocument *doc, gboolean report)
 }
 
 /* EN: Register a newly opened doc with the current workspace. object and data
- * are unused. Opening a file alone does not start the language server.
+ * are unused. Notify any rename view of the changed set of open buffers.
  * RU: Регистрирует открытый doc в текущем проекте. object и data не используются.
- * Само открытие файла не запускает языковой сервер. */
+ * Уведомляет диалог переименования об изменении состава открытых буферов. */
 static void swift_opened(GObject *object, GeanyDocument *doc, gpointer data)
 {
 	(void)object;
@@ -204,19 +211,25 @@ static void swift_opened(GObject *object, GeanyDocument *doc, gpointer data)
 	SwiftBuffer *buffer = swift_remember(doc);
 	if (buffer)
 		swift_sync(buffer);
+	swift_rename_workspace_changed();
 }
 
-/* EN: Forget doc when object reports its closure. data is unused.
- * RU: Удаляет запись doc при сигнале object о закрытии. data не используется. */
+/* EN: Forget doc and invalidate refactoring results when a Swift buffer closes.
+ * object and data are unused.
+ * RU: Удаляет doc и сбрасывает результаты рефакторинга при закрытии буфера Swift.
+ * object и data не используются. */
 static void swift_closed(GObject *object, GeanyDocument *doc, gpointer data)
 {
 	(void)object;
 	(void)data;
+	if (swift_buffer(doc) && doc->changed)
+		swift_calls_source_changed();
 	swift_forget(doc);
+	swift_rename_workspace_changed();
 }
 
-/* EN: Reconcile doc after saving or renaming. object and data are unused.
- * RU: Синхронизирует doc после сохранения или переименования. object и data не нужны. */
+/* EN: Reconcile doc and refactoring views after saving or renaming. object and data are unused.
+ * RU: Синхронизирует doc и окна рефакторинга после сохранения. object и data не нужны. */
 static void swift_saved(GObject *object, GeanyDocument *doc, gpointer data)
 {
 	(void)object;
@@ -226,22 +239,28 @@ static void swift_saved(GObject *object, GeanyDocument *doc, gpointer data)
 	{
 		gchar *uri = doc->real_path ? g_filename_to_uri(doc->real_path, NULL, NULL) : NULL;
 		if (g_strcmp0(uri, buffer->uri))
+		{
 			swift_forget(doc);
+			swift_calls_source_changed();
+		}
 		g_free(uri);
 	}
 	buffer = swift_remember(doc);
 	if (buffer && swift_sync(buffer))
 		insight_swift_lsp_send(swift.transport, g_strdup_printf("save\t%s\n", buffer->encoded_uri));
+	swift_rename_workspace_changed();
 }
 
 /* EN: Refresh doc when object reports a new filetype. old_type and data are
- * unused. Clear Playground values and Swift marks from the previous type.
+ * unused. Clear Playground values and previous Swift results.
  * RU: Обновляет doc при смене типа файла от object. old_type и data не нужны.
- * Очищает значения Playground и маркеры Swift предыдущего типа. */
+ * Очищает значения Playground и прежние результаты Swift. */
 static void swift_type_changed(GObject *object, GeanyDocument *doc, GeanyFiletype *old_type, gpointer data)
 {
 	(void)old_type;
 	insight_swift_playground_text_changed(doc);
+	if (swift_buffer(doc))
+		swift_calls_source_changed();
 	swift_forget(doc);
 	swift_opened(object, doc, data);
 }
@@ -263,8 +282,11 @@ static gboolean swift_editor_notice(GObject *object, GeanyEditor *editor, SCNoti
 	if (buffer)
 	{
 		swift.revision++;
+		swift.edit_revision++;
 		buffer->version = ++swift.next_version;
 		swift_clear_diagnostics(buffer);
+		swift_calls_source_changed();
+		swift_rename_workspace_changed();
 		if (swift.locations)
 			gtk_list_store_clear(swift.locations);
 		g_clear_handle_id(&swift.sync_timer, g_source_remove);
@@ -303,19 +325,27 @@ static void swift_menu_action(GtkWidget *widget, gpointer data)
  * RU: Добавляет в menu пользовательские команды языка Swift. */
 void insight_swift_language_menu(GtkWidget *menu)
 {
-	static const struct { const gchar *label; const gchar *id; gint action; } items[] = {
-		{"Start Swift Language Server", "insight-swift-start", SWIFT_ACTION_COUNT},
-		{"Show Swift Diagnostics", "insight-swift-show-diagnostics", SWIFT_ACTION_COUNT + 1},
-		{"Go to Swift Definition", "insight-swift-definition", SWIFT_DEFINITION},
-		{"Find Swift References", "insight-swift-references", SWIFT_REFERENCES},
-		{"Swift Symbol Information", "insight-swift-hover", SWIFT_HOVER},
+	static const struct
+	{
+		const gchar *label;
+		const gchar *id;
+		void (*activate)(GtkWidget *, gpointer);
+		gint action;
+	} items[] = {
+		{"Start Swift Language Server", "insight-swift-start", swift_menu_action, SWIFT_ACTION_COUNT},
+		{"Show Swift Diagnostics", "insight-swift-show-diagnostics", swift_menu_action, SWIFT_ACTION_COUNT + 1},
+		{"Go to Swift Definition", "insight-swift-definition", swift_menu_action, SWIFT_DEFINITION},
+		{"Find Swift References", "insight-swift-references", swift_menu_action, SWIFT_REFERENCES},
+		{"Swift Symbol Information", "insight-swift-hover", swift_menu_action, SWIFT_HOVER},
+		{"Rename Swift Symbol…", "insight-swift-rename-symbol", swift_rename_open, 0},
+		{"Show Swift Call Hierarchy", "insight-swift-show-calls", swift_calls_open, 0},
 	};
 	for (guint i = 0; i < G_N_ELEMENTS(items); i++)
 	{
 		GtkWidget *item = gtk_menu_item_new();
 		gtk_widget_set_name(item, items[i].id);
 		insight_i18n_key(G_OBJECT(item), "label", items[i].label);
-		g_signal_connect(item, "activate", G_CALLBACK(swift_menu_action), GINT_TO_POINTER(items[i].action));
+		g_signal_connect(item, "activate", G_CALLBACK(items[i].activate), GINT_TO_POINTER(items[i].action));
 		gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
 		gtk_widget_show(item);
 	}
