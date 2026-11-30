@@ -1,6 +1,10 @@
 ## Process this file with automake to produce Makefile.in
 
-SUBDIRS = ctags scintilla src plugins icons po doc data tests
+if BUILD_TRANSLATIONS
+translation_subdir = po
+endif
+SUBDIRS = ctags scintilla src plugins icons $(translation_subdir) doc data tests
+DIST_SUBDIRS = ctags scintilla src plugins icons po doc data tests
 
 AUTOMAKE_OPTIONS =	1.7
 
@@ -86,8 +90,13 @@ desktopdir = $(datadir)/applications
 desktop_in_files = geany.desktop.in
 desktop_DATA = $(desktop_in_files:.desktop.in=.desktop)
 
-$(desktop_DATA): $(desktop_in_files) $(wildcard $(top_srcdir)/po/*.po)
+if BUILD_TRANSLATIONS
+$(desktop_DATA): $(desktop_in_files) Makefile $(wildcard $(top_srcdir)/po/*.po)
 	$(AM_V_GEN)$(MSGFMT) --desktop --template $< -d $(top_srcdir)/po -o $@
+else
+$(desktop_DATA): $(desktop_in_files) Makefile
+	$(AM_V_GEN)cp $< $@
+endif
 
 # Ship the Insight runtime, Android source, tests and documentation.
 EXTRA_DIST += \

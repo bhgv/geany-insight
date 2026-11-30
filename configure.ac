@@ -16,6 +16,16 @@ AC_USE_SYSTEM_EXTENSIONS
 AM_GNU_GETTEXT_VERSION([0.19.8])
 AM_GNU_GETTEXT([external])
 
+# EN: Reject gettext's no-op commands before make tries to generate catalogs.
+# RU: Отклоняем заглушки gettext до того, как make начнёт создание каталогов.
+AS_IF([test "x$USE_NLS" = xyes], [
+	AS_IF([test -z "$MSGFMT" || test "x$MSGFMT" = x: ||
+	       test -z "$XGETTEXT" || test "x$XGETTEXT" = x: ||
+	       test -z "$MSGMERGE" || test "x$MSGMERGE" = x:],
+		[AC_MSG_ERROR([GNU gettext tools (msgfmt, msgmerge and xgettext) are required for translations. Install gettext or configure with --disable-nls.])])
+])
+AM_CONDITIONAL([BUILD_TRANSLATIONS], [test "x$USE_NLS" = xyes])
+
 m4_ifdef([AM_SILENT_RULES],[AM_SILENT_RULES([yes])])
 
 GEANY_PREFIX

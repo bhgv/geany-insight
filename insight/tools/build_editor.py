@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
+# EN: Plans and executes editor builds with Meson or Autotools.
+# RU: Планирует и выполняет сборку редактора через Meson или Autotools.
 """Prepare the internal compiler, refresh build files, and build Geany Insight."""
 import argparse
 import json
@@ -16,6 +18,8 @@ from select_clang_sdk import resolve as resolve_sdk
 ROOT = Path(__file__).resolve().parents[2]
 
 
+# EN: Parse argv and resolve editor build paths relative to root.
+# RU: Разбирает argv и определяет пути сборки редактора относительно root.
 def arguments(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(
         prog='./build.sh', description=__doc__,
@@ -34,6 +38,8 @@ def arguments(argv=None, root=ROOT):
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--skip-sdk-build', action='store_true', help='Use an already prepared SDK; rebuild it yourself after editing Clang')
     parser.add_argument('--configure-only', action='store_true')
+    parser.add_argument('--no-html-docs', action='store_true', help='Skip HTML manual generation')
+    parser.add_argument('--no-translations', action='store_true', help='Skip gettext catalogs and desktop translations')
     parser.add_argument('--install', action='store_true', help='Install after building; never invokes sudo')
     parser.add_argument('--plan', action='store_true', help='Print commands as JSON without executing or writing files')
     parser.add_argument('extra', nargs=argparse.REMAINDER, help='Arguments after -- are passed to configure or meson setup')
@@ -70,8 +76,8 @@ def simulator_shell():
     return Path(shell).as_posix() if shell else 'bash'
 
 
-# EN: Return build commands for args and root; offline mode prohibits Meson downloads.
-# RU: Возвращает команды сборки args для root, запрещая загрузки Meson в режиме без сети.
+# EN: Return build commands for args and root, including optional documentation and locale settings.
+# RU: Возвращает команды сборки args для root с опциями документации и переводов.
 def plan(args, root=ROOT):
     steps = []
     def add(command, cwd=root, env=None):
@@ -98,7 +104,8 @@ def plan(args, root=ROOT):
             command += ['--with-clang-provider=system', '--with-clang=yes']
         else:
             command += ['--without-clang']
-        add(command + args.extra, args.build_dir)
+        add(command + args.extra + (['--disable-html-docs'] if args.no_html_docs else []) +
+            (['--disable-nls'] if args.no_translations else []), args.build_dir)
         if not args.configure_only:
             add(['make', '-j' + str(args.jobs)], args.build_dir)
             if args.install:
@@ -121,7 +128,8 @@ def plan(args, root=ROOT):
             command += ['-Dclang=enabled', '-Dclang-cpp=enabled']
         if args.clang_provider == 'internal':
             command += ['-Dclang-provider=internal']
-        add(command + args.extra)
+        add(command + args.extra + (['-Dhtml-docs=disabled'] if args.no_html_docs else []) +
+            (['-Dtranslations=false'] if args.no_translations else []))
         if not args.configure_only:
             add(['meson', 'compile', '-C', args.build_dir, '-j', args.jobs])
             if args.install:

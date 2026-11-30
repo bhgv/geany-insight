@@ -1,4 +1,5 @@
 option('html-docs', type : 'feature', description : 'enable to generate HTML documentation using rst2html')
+option('translations', type: 'boolean', value: true, description: 'Build gettext catalogs and localize the desktop launcher')
 option('pdf-docs', type : 'feature', description : 'enable to generate PDF documentation using rst2pdf')
 option('vte', type : 'boolean', description : 'enable if you want virtual terminal support')
 option('plugins', type : 'boolean', description : 'enable if you want plugin support')

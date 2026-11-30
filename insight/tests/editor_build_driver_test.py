@@ -219,6 +219,19 @@ class BuildFlow(unittest.TestCase):
         self.assertIn('-Dclang-sdk=', command)
         self.assertIn('-Dclang-provider=system', command)
 
+    # EN: Verify self's HTML and gettext switches map to separate flags in both build systems.
+    # RU: Проверяет в self независимые флаги HTML и gettext в обеих системах сборки.
+    def test_html_and_translations_can_be_disabled_independently(self):
+        for backend, html, translations in (
+                ('autotools', '--disable-html-docs', '--disable-nls'),
+                ('meson', '-Dhtml-docs=disabled', '-Dtranslations=false')):
+            for option, expected, other in (('--no-html-docs', html, translations),
+                                            ('--no-translations', translations, html)):
+                args = self.args('--backend', backend, '--configure-only', option)
+                commands = [step['command'] for step in build_editor.plan(args, self.root)]
+                self.assertTrue(any(expected in command for command in commands))
+                self.assertFalse(any(other in command for command in commands))
+
     def test_slang_is_automatic_for_both_build_systems(self):
         for backend in ('autotools', 'meson'):
             steps = build_editor.plan(self.args('--backend', backend, '--install'), self.root)

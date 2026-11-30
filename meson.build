@@ -185,7 +185,9 @@ cdata.set_quoted('PACKAGE_STRING', 'Geany ' + meson.project_version())
 cdata.set_quoted('PACKAGE_VERSION', meson.project_version())
 cdata.set('GETTEXT_PACKAGE', 'PACKAGE')
 cdata.set_quoted('VERSION', meson.project_version())
-cdata.set('ENABLE_NLS', 1)
+if get_option('translations')
+	cdata.set('ENABLE_NLS', 1)
+endif
 if (host_machine.system() != 'windows' and get_option('vte'))
 	cdata.set('HAVE_VTE', 1)
 endif
@@ -1165,16 +1167,20 @@ executable('geany-insight-askpass', 'src/insight-askpass.c', 'insight/desktop/re
  'insight/desktop/ssh_auth.c', dependencies: deps, install: true, win_subsystem: 'windows')
 
 desktop_file = 'geany.desktop'
-desktop_output_file = i18n.merge_file(
-	type: 'desktop',
-	input: desktop_file + '.in',
-	output: desktop_file,
-	po_dir: 'po',
-	install: true,
-	install_dir: join_paths(get_option('datadir'), 'applications')
-)
-
-subdir('po')
+if get_option('translations')
+	i18n.merge_file(
+		type: 'desktop',
+		input: desktop_file + '.in',
+		output: desktop_file,
+		po_dir: 'po',
+		install: true,
+		install_dir: join_paths(get_option('datadir'), 'applications')
+	)
+	subdir('po')
+else
+	install_data(desktop_file + '.in', rename: desktop_file,
+		install_dir: join_paths(get_option('datadir'), 'applications'))
+endif
 subdir('data')
 subdir('doc')
 subdir('icons')

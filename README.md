@@ -37,6 +37,8 @@ cd geany-insight
 
 The first build prepares the internal Clang SDK and adapted slang and can take substantial time and disk space. The driver reuses existing build trees. Run `./build.sh --help` for help or add `--plan` to preview the steps. For Meson, install `meson` (0.56+) and add `--backend meson`. Use `--clang-provider system` to select a compatible installed LLVM/Clang SDK, or `--clang-provider disabled` to build without C/C++ semantic analysis. `--slang-provider disabled` independently disables the HDL engine. See [Clang](insight/docs/en/clang.md) and [slang](insight/docs/en/slang.md) for compiler requirements and compatibility.
 
+To skip generating the HTML manual, add `--no-html-docs` to `build.sh`. To build without gettext catalogs, add `--no-translations`. Both options work with Meson and Autotools.
+
 ## Build on Windows x64
 
 From PowerShell in the checkout, run:
