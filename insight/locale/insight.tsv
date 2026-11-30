@@ -3901,3 +3901,11 @@ Send EOF	Закрыть ввод (EOF)
 Close the script's standard input	Закрывает стандартный ввод скрипта
 Go to Error	Перейти к ошибке
 Playground requires UTF-8 source without NUL bytes	Для Playground нужен текст UTF-8 без нулевых байтов
+Run Cell	Выполнить ячейку
+Run Cell and Advance	Выполнить и перейти к следующей ячейке
+Run Lua Cell in Playground	Выполнить ячейку Lua в Playground
+Run Lua Cell and Advance	Выполнить ячейку Lua и перейти к следующей
+Run Python Cell in Playground	Выполнить ячейку Python в Playground
+Run Python Cell and Advance	Выполнить ячейку Python и перейти к следующей
+This Playground cell is empty	Эта ячейка Playground пуста
+Cell	Ячейка

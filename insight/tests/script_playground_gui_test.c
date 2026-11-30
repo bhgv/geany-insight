@@ -340,7 +340,7 @@ static gboolean step(gpointer data)
 			break;
 		case PYTHON_EXAMPLE:
 			g_assert_true(output_contains("Squares: [1, 4, 9, 16]"));
-			g_assert_true(annotation_contains(2, "[1, 4, 9, 16]"));
+			g_assert_true(annotation_contains(3, "[1, 4, 9, 16]"));
 			edit("print('x' * (270 * 1024))\n");
 			gtk_button_clicked(GTK_BUTTON(run_button));
 			break;
@@ -367,14 +367,16 @@ static gboolean timeout(gpointer data)
 }
 
 #include "script_playground_interaction.inc"
+#include "script_playground_cells.inc"
 
-/* EN: Run Geany against temporary Lua and Python files. argc and argv select the interactive scenario.
+/* EN: Run Geany against temporary Lua and Python files. argc and argv select the test scenario.
  * Return 77 without an opted-in display or Python runtime.
- * RU: Запускает Geany с временными файлами Lua и Python. argc и argv выбирают интерактивный сценарий.
+ * RU: Запускает Geany с временными файлами Lua и Python. argc и argv выбирают сценарий проверки.
  * Возвращает 77 без включённой проверки GUI либо Python. */
 int main(int argc, char **argv)
 {
 	gboolean interactive = argc > 1 && g_str_equal(argv[1], "--interaction");
+	gboolean cells = argc > 1 && g_str_equal(argv[1], "--cells");
 	if (!g_getenv("GEANY_RUN_GUI_TESTS") || (!g_getenv("DISPLAY") && !g_getenv("WAYLAND_DISPLAY")))
 		return 77;
 	gchar *python = g_find_program_in_path("python3");
@@ -397,7 +399,8 @@ int main(int argc, char **argv)
 	g_assert_true(g_file_set_contents(python_module, "numbers = [1, 2, 3, 4]\n", -1, NULL));
 	gchar *args[] = {"script-playground-test", "--new-instance", "--no-session", "--config", profile, lua_path, NULL};
 	g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL);
-	g_timeout_add(125, interactive ? interaction_step : step, NULL);
+	GSourceFunc scenario = cells ? cells_step : interactive ? interaction_step : step;
+	g_timeout_add(125, scenario, NULL);
 	g_timeout_add_seconds(36, timeout, NULL);
 	int result = main_lib(6, args);
 	g_unlink(lua_path);

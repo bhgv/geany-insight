@@ -19,6 +19,14 @@ Each run starts a fresh interpreter. For a saved script, the working directory i
 
 Select a self-contained statement or block for **Run Selection**. Include any imports and definitions the selection needs. For an indented Python block, its common leading indentation is removed and the content of multiline strings is preserved.
 
+## Cells
+
+Start a cell with `# %%` in Python or `-- %%` in Lua in the first column. Add a title after a space if you want it shown in the panel. Code before the first marker forms its own cell. Marker-like text inside multiline strings and block comments stays in the current cell.
+
+Place the caret in a cell and choose **Cell → Run Cell** or **Cell → Run Cell and Advance** in the Playground panel. The second command moves to the next marker after a successful run if the caret and buffer stayed in place. Each cell starts a fresh interpreter. Include the definitions and imports the cell needs, or use **Run** to execute the file in order with shared state.
+
+Re-running a cell replaces its inline values and keeps the values of other cells in the unchanged buffer. **Clear values** clears the whole buffer's results. The **New Lua Playground** and **New Python Playground** examples include two cells to try.
+
 ## Interactive input
 
 Use **Script input** when the script reads from standard input, for example with Lua's `io.read()` or Python's `input()`. Type a line and press **Enter** or **Send**. **Send EOF** closes standard input so reads can finish. The input is line-oriented. Use a terminal for programs that require a terminal interface.

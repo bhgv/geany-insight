@@ -26,6 +26,45 @@ static GtkWidget *panel_control(PlaygroundView *view, const gchar *suffix, const
 	return widget;
 }
 
+/* EN: Start the cell action attached to item in the panel from data.
+ * RU: Запускает команду ячейки item в панели из data. */
+static void cell_action(GtkMenuItem *item, gpointer data)
+{
+	PlaygroundAction action = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "insight-playground-action"));
+	run_buffer(data, document_get_current(), action);
+}
+
+/* EN: Create the cell menu button for view and bind its two run commands.
+ * RU: Создаёт кнопку меню ячеек view и подключает две команды запуска. */
+static GtkWidget *panel_cell_menu(PlaygroundView *view)
+{
+	GtkWidget *button = gtk_menu_button_new();
+	GtkWidget *menu = gtk_menu_new();
+	panel_widget_name(view, button, "-cell");
+	insight_i18n_key(G_OBJECT(button), "label", "Cell");
+	static const struct
+	{
+		const gchar *name;
+		const gchar *label;
+		PlaygroundAction action;
+	} commands[] = {
+		{"-run-cell", "Run Cell", PLAYGROUND_CELL},
+		{"-run-cell-advance", "Run Cell and Advance", PLAYGROUND_CELL_ADVANCE},
+	};
+	for (guint i = 0; i < G_N_ELEMENTS(commands); i++)
+	{
+		GtkWidget *item = gtk_menu_item_new();
+		panel_widget_name(view, item, commands[i].name);
+		insight_i18n_key(G_OBJECT(item), "label", commands[i].label);
+		g_object_set_data(G_OBJECT(item), "insight-playground-action", GINT_TO_POINTER(commands[i].action));
+		g_signal_connect(item, "activate", G_CALLBACK(cell_action), view);
+		gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+	}
+	gtk_widget_show_all(menu);
+	gtk_menu_button_set_popup(GTK_MENU_BUTTON(button), menu);
+	return button;
+}
+
 /* EN: Build view's header controls and return their container widget.
  * RU: Создаёт команды заголовка view и возвращает их контейнер. */
 static GtkWidget *panel_controls(PlaygroundView *view)
@@ -42,6 +81,8 @@ static GtkWidget *panel_controls(PlaygroundView *view)
 	{
 		view->selection_button = panel_control(view, "-run-selection", "Run Selection", FALSE);
 		gtk_box_pack_start(GTK_BOX(row), view->selection_button, FALSE, FALSE, 0);
+		view->cell_button = panel_cell_menu(view);
+		gtk_box_pack_start(GTK_BOX(row), view->cell_button, FALSE, FALSE, 0);
 	}
 	gtk_box_pack_start(GTK_BOX(row), view->stop_button, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(row), view->inline_values, FALSE, FALSE, 0);

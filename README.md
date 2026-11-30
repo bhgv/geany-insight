@@ -6,7 +6,7 @@ C/C++ now offers [compiler-bound Rename Symbol](insight/docs/en/semantic-rename.
 
 SwiftPM projects support SourceKit-LSP completion, diagnostics, navigation, rename previews and call hierarchy. Playground runs the current buffer or the code through the caret line and displays values beside the source. [Swift guide](insight/docs/en/swift-playground.md)
 
-Lua and Python share a [Script Playground](insight/docs/en/script-playground.md) with selection and cursor runs, interactive input, jumps to error lines, and inline `watch(...)` values. Python can also show standalone expression results.
+Lua and Python share a [Script Playground](insight/docs/en/script-playground.md) with runnable cells, selection and cursor runs, interactive input, error navigation, and inline values.
 
 [Русский](README-ru.md)
 

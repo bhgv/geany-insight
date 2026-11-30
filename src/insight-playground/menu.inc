@@ -6,8 +6,8 @@ typedef struct
 {
 	const gchar *filetype;
 	const gchar *sample;
-	const gchar *labels[4];
-	const gchar *names[4];
+	const gchar *labels[6];
+	const gchar *names[6];
 } PlaygroundMenu;
 
 static const PlaygroundMenu playground_menus[] = {
@@ -20,28 +20,36 @@ static const PlaygroundMenu playground_menus[] = {
 	},
 	[INSIGHT_PLAYGROUND_LUA] = {
 		"Lua",
+		"-- %% Squares\n"
 		"local squares = {}\n"
 		"for index, value in ipairs({1, 2, 3, 4}) do\n"
 		"    squares[index] = value * value\n"
 		"end\n"
 		"watch(squares)\n"
-		"print(\"Squares:\", table.concat(squares, \", \"))\n",
+		"print(\"Squares:\", table.concat(squares, \", \"))\n"
+		"\n-- %% Powers\n"
+		"watch(2 ^ 10)\n",
 		{"New Lua Playground", "Run Lua Buffer in Playground", "Run Lua Playground to Cursor",
-			"Run Lua Selection in Playground"},
+			"Run Lua Selection in Playground", "Run Lua Cell in Playground", "Run Lua Cell and Advance"},
 		{"insight-tools-new-lua-playground", "insight-tools-run-lua-playground", "insight-tools-lua-playground-to-cursor",
-			"insight-tools-lua-playground-selection"},
+			"insight-tools-lua-playground-selection", "insight-tools-lua-playground-cell",
+			"insight-tools-lua-playground-advance"},
 	},
 	[INSIGHT_PLAYGROUND_PYTHON] = {
 		"Python",
+		"# %% Squares\n"
 		"numbers = [1, 2, 3, 4]\n"
 		"squares = [number * number for number in numbers]\n"
 		"squares\n"
 		"watch(sum(squares))\n"
-		"print(\"Squares:\", squares)\n",
+		"print(\"Squares:\", squares)\n"
+		"\n# %% Powers\n"
+		"2 ** 10\n",
 		{"New Python Playground", "Run Python Buffer in Playground", "Run Python Playground to Cursor",
-			"Run Python Selection in Playground"},
+			"Run Python Selection in Playground", "Run Python Cell in Playground", "Run Python Cell and Advance"},
 		{"insight-tools-new-python-playground", "insight-tools-run-python-playground", "insight-tools-python-playground-to-cursor",
-			"insight-tools-python-playground-selection"},
+			"insight-tools-python-playground-selection", "insight-tools-python-playground-cell",
+			"insight-tools-python-playground-advance"},
 	},
 };
 

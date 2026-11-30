@@ -3,6 +3,7 @@
  * RU: Предоставляет общие команды Playground, вывод и выполнение снимка буфера. */
 
 #include "geany.h"
+#include "SciLexer.h"
 
 #include <string.h>
 
@@ -25,6 +26,7 @@ typedef struct
 	GtkWidget *run_button;
 	GtkWidget *cursor_button;
 	GtkWidget *selection_button;
+	GtkWidget *cell_button;
 	GtkWidget *stop_button;
 	GtkWidget *inline_values;
 	GtkWidget *expressions;
@@ -45,6 +47,9 @@ typedef struct
 	guint source_first;
 	guint source_last;
 	guint error_line;
+	gint next_cell;
+	gint initial_caret;
+	gint initial_anchor;
 	gboolean stopping;
 } PlaygroundView;
 
@@ -52,6 +57,7 @@ static PlaygroundView swift_playground = {.swift = TRUE};
 static PlaygroundView script_playground;
 
 #include "insight-playground/snapshot.inc"
+#include "insight-playground/cells.inc"
 #include "insight-playground/interaction.inc"
 #include "insight-playground/values.inc"
 
@@ -91,6 +97,8 @@ static void update_buttons(PlaygroundView *view)
 	if (view->selection_button)
 		gtk_widget_set_sensitive(view->selection_button, supported && !view->run &&
 			has_run_selection(doc->editor->sci));
+	if (view->cell_button)
+		gtk_widget_set_sensitive(view->cell_button, supported && !view->run);
 	gtk_widget_set_sensitive(view->stop_button, view->run && !view->stopping);
 	gtk_widget_set_sensitive(view->inline_values, !view->run);
 	if (view->expressions)
@@ -172,9 +180,9 @@ static void append_error(PlaygroundView *view, const gchar *error)
 }
 
 /* EN: Present result and exit_status (including error details) and release the
- * completed run in panel data.
+ * completed run in panel data. Advance the editor after successful cell runs when requested.
  * RU: Показывает result и exit_status с деталями error и освобождает
- * завершившийся запуск панели из data. */
+ * завершившийся запуск панели из data. При необходимости переходит к следующей ячейке при успехе. */
 static void show_result(InsightPlaygroundRunResult result, gint exit_status, const gchar *error, gpointer data)
 {
 	PlaygroundView *view = data;
@@ -218,6 +226,8 @@ static void show_result(InsightPlaygroundRunResult result, gint exit_status, con
 	if (result != INSIGHT_PLAYGROUND_EXITED || !exit_status)
 		view->error_line = 0;
 	view->stopping = FALSE;
+	if (result == INSIGHT_PLAYGROUND_EXITED && exit_status == 0)
+		advance_cell(view);
 	update_buttons(view);
 }
 
@@ -265,10 +275,10 @@ static void run_clicked(GtkWidget *widget, gpointer data)
 
 #include "insight-playground/panel.inc"
 
-/* EN: Show doc and span in view according to action.
- * RU: Показывает doc и span в view согласно action. */
+/* EN: Show doc and span in view according to action, with the optional cell title.
+ * RU: Показывает doc и span в view согласно action с необязательным заголовком title. */
 static void show_source(PlaygroundView *view, GeanyDocument *doc, const PlaygroundSpan *span,
-	PlaygroundAction action)
+	PlaygroundAction action, const gchar *title)
 {
 	gtk_widget_set_tooltip_text(GTK_WIDGET(view->source), doc->file_name);
 	if (!doc->file_name && action == PLAYGROUND_BUFFER)
@@ -280,17 +290,25 @@ static void show_source(PlaygroundView *view, GeanyDocument *doc, const Playgrou
 	gchar *scope = NULL;
 	if (action == PLAYGROUND_TO_CURSOR)
 		scope = insight_i18n_printf("%s through line %d", name, span->last + 1);
-	else if (action == PLAYGROUND_SELECTION)
+	else if (title && *title)
+		scope = g_strdup_printf("%s · %s", name, title);
+	else if (action != PLAYGROUND_BUFFER)
 		scope = insight_i18n_printf("%s, lines %d–%d", name, span->first + 1, span->last + 1);
 	else
 		scope = g_strdup(name);
 	insight_i18n_text(G_OBJECT(view->source), "label", "{value}", scope);
+	if (title && *title)
+	{
+		gchar *tooltip = g_strconcat(scope, "\n", doc->file_name ? doc->file_name : "", NULL);
+		gtk_widget_set_tooltip_text(GTK_WIDGET(view->source), tooltip);
+		g_free(tooltip);
+	}
 	g_free(scope);
 	g_free(name);
 }
 
-/* EN: Execute doc's buffer range for action in view. A running script keeps its output.
- * RU: Выполняет диапазон буфера doc по action в view. Текущий запуск сохраняет свой вывод. */
+/* EN: Execute doc's buffer range for action in view. Cell runs replace values only in their range.
+ * RU: Выполняет диапазон doc по action в view. Ячейка обновляет значения только своего диапазона. */
 static void run_buffer(PlaygroundView *view, GeanyDocument *doc, PlaygroundAction action)
 {
 	InsightPlaygroundLanguage language = playground_language(doc);
@@ -312,12 +330,33 @@ static void run_buffer(PlaygroundView *view, GeanyDocument *doc, PlaygroundActio
 		return;
 	}
 
-	PlaygroundSpan span = snapshot_span(sci, action);
-	show_source(view, doc, &span, action);
+	gboolean cell = action == PLAYGROUND_CELL || action == PLAYGROUND_CELL_ADVANCE;
+	if (cell && sci_get_length(sci) > SCRIPT_PLAYGROUND_LIMIT)
+	{
+		ui_set_statusbar(FALSE, "%s", insight_tr("Playground script exceeds 4 MiB"));
+		return;
+	}
+	gint next_cell = -1;
+	gchar *title = NULL;
+	PlaygroundSpan span = cell ? cell_at_caret(sci, language, &next_cell, &title) : snapshot_span(sci, action);
+	if (cell && span.start == span.end)
+	{
+		ui_set_statusbar(FALSE, "%s", insight_tr("This Playground cell is empty"));
+		g_free(title);
+		return;
+	}
+	show_source(view, doc, &span, action, title);
+	g_free(title);
 	gtk_text_buffer_set_text(gtk_text_view_get_buffer(view->output), "", 0);
-	clear_inline_values(view, sci);
+	if (cell)
+		clear_value_lines(view, sci, span.first, span.last);
+	else
+		clear_inline_values(view, sci);
 	view->error_line = 0;
 	view->source_document = 0;
+	view->next_cell = action == PLAYGROUND_CELL_ADVANCE ? next_cell : -1;
+	view->initial_caret = sci_get_current_position(sci);
+	view->initial_anchor = scintilla_send_message(sci, SCI_GETANCHOR, 0, 0);
 	if (view->stdin_entry)
 		gtk_entry_set_text(GTK_ENTRY(view->stdin_entry), "");
 	const gchar *failure = NULL;

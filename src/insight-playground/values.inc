@@ -3,6 +3,7 @@
  * RU: Показывает и сбрасывает принадлежащие Playground аннотации Scintilla. */
 
 #define PLAYGROUND_INLINE_KEY "insight-playground-values"
+#define PLAYGROUND_VALUE_COUNT "insight-playground-value-count"
 #define PLAYGROUND_INLINE_STYLE 240
 #define PLAYGROUND_SCI(sci, message, wparam, lparam) scintilla_send_message(sci, message, wparam, lparam)
 
@@ -15,12 +16,34 @@ static void clear_inline_values(PlaygroundView *view, ScintillaObject *sci)
 	if (g_object_get_data(G_OBJECT(sci), PLAYGROUND_INLINE_KEY) != view)
 		return;
 	g_object_set_data(G_OBJECT(sci), PLAYGROUND_INLINE_KEY, NULL);
+	g_object_set_data(G_OBJECT(sci), PLAYGROUND_VALUE_COUNT, NULL);
 	gint total = sci_get_line_count(sci);
 	for (gint line = 0; line < total; line++)
 	{
 		if (PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONGETSTYLE, line, 0) == PLAYGROUND_INLINE_STYLE)
 			PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONSETTEXT, line, 0);
 	}
+}
+
+/* EN: Clear view's values in sci between first and last, preserving neighboring cells.
+ * RU: Удаляет значения view из sci между first и last, сохраняя соседние ячейки. */
+static void clear_value_lines(PlaygroundView *view, ScintillaObject *sci, gint first, gint last)
+{
+	if (g_object_get_data(G_OBJECT(sci), PLAYGROUND_INLINE_KEY) != view)
+		return;
+	guint count = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(sci), PLAYGROUND_VALUE_COUNT));
+	for (gint line = first; line <= last && count; line++)
+	{
+		if (PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONGETSTYLE, line, 0) == PLAYGROUND_INLINE_STYLE &&
+			PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONGETTEXT, line, 0) > 0)
+		{
+			PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONSETTEXT, line, 0);
+			count--;
+		}
+	}
+	g_object_set_data(G_OBJECT(sci), PLAYGROUND_VALUE_COUNT, GUINT_TO_POINTER(count));
+	if (!count)
+		g_object_set_data(G_OBJECT(sci), PLAYGROUND_INLINE_KEY, NULL);
 }
 
 /* EN: Invalidate view's annotations and queued values for doc without changing its text or undo history.
@@ -94,8 +117,8 @@ static gboolean prepare_annotation(PlaygroundView *view, ScintillaObject *sci)
 	return TRUE;
 }
 
-/* EN: Display value with optional name on one-based line in panel data's unchanged run buffer.
- * RU: Показывает value с необязательным name на строке line от единицы в неизменённом буфере панели data. */
+/* EN: Display value with optional name on one-based line inside panel data's unchanged run range.
+ * RU: Показывает value с необязательным name на строке line от единицы в неизменённом диапазоне запуска панели data. */
 static void show_inline_value(guint line, const gchar *name, const gchar *value, gpointer data)
 {
 	PlaygroundView *view = data;
@@ -107,8 +130,11 @@ static void show_inline_value(guint line, const gchar *name, const gchar *value,
 	ScintillaObject *sci = doc->editor->sci;
 	if (!line || line > (guint)sci_get_line_count(sci))
 		return;
+	if (!view->swift && (line < view->source_first || line > view->source_last))
+		return;
 	guint index = line - 1;
-	if (PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONGETTEXT, index, 0) > 0 &&
+	gboolean existing = PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONGETTEXT, index, 0) > 0;
+	if (existing &&
 		PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONGETSTYLE, index, 0) != PLAYGROUND_INLINE_STYLE)
 		return;
 	gboolean first = g_object_get_data(G_OBJECT(sci), PLAYGROUND_INLINE_KEY) != view;
@@ -120,6 +146,11 @@ static void show_inline_value(guint line, const gchar *name, const gchar *value,
 	PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONSETTEXT, index, (sptr_t)text);
 	PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONSETSTYLE, index, PLAYGROUND_INLINE_STYLE);
 	g_free(text);
+	if (!existing)
+	{
+		guint count = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(sci), PLAYGROUND_VALUE_COUNT));
+		g_object_set_data(G_OBJECT(sci), PLAYGROUND_VALUE_COUNT, GUINT_TO_POINTER(count + 1));
+	}
 	if (first && doc == document_get_current())
 		update_buttons(view);
 }
