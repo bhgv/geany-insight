@@ -25,7 +25,7 @@ static gboolean start_program(InsightPlaygroundRun *run, const InsightPlayground
 	}
 
 	GSubprocessLauncher *launcher = g_subprocess_launcher_new(
-		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_MERGE);
+		G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_MERGE);
 	if (run->working_directory)
 		g_subprocess_launcher_set_cwd(launcher, run->working_directory);
 	const gchar *events = run->events ? run->events : "";
@@ -33,7 +33,7 @@ static gboolean start_program(InsightPlaygroundRun *run, const InsightPlayground
 	if (options->language == INSIGHT_PLAYGROUND_LUA)
 	{
 		gchar *program = g_build_filename(options->tools_directory, LUA_PLAYGROUND_PROGRAM, NULL);
-		const gchar *argv[] = {program, run->snapshot, filename, events, NULL};
+		const gchar *argv[] = {program, run->snapshot, filename, events, run->value ? "1" : "0", NULL};
 		run->process = g_subprocess_launcher_spawnv(launcher, argv, error);
 		g_free(program);
 	}
@@ -46,8 +46,9 @@ static gboolean start_program(InsightPlaygroundRun *run, const InsightPlayground
 		if (python)
 		{
 			gchar *helper = g_build_filename(options->tools_directory, "python_playground.py", NULL);
+			const gchar *mode = !run->value ? "off" : options->python_expressions ? "expressions" : "watch";
 			const gchar *argv[] = {python, "-u", "-B", helper, run->snapshot, filename, events,
-				options->python_expressions ? "1" : "0", NULL};
+				mode, options->selection ? "1" : "0", NULL};
 			g_subprocess_launcher_setenv(launcher, "PYTHONIOENCODING", "UTF-8", TRUE);
 			run->process = g_subprocess_launcher_spawnv(launcher, argv, error);
 			g_free(helper);
@@ -61,6 +62,7 @@ static gboolean start_program(InsightPlaygroundRun *run, const InsightPlayground
 	g_object_unref(launcher);
 	if (!run->process)
 		return FALSE;
+	run->cancel_input = g_cancellable_new();
 	observe_process(run, TRUE);
 	return TRUE;
 }

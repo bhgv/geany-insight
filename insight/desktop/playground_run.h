@@ -8,6 +8,8 @@
 #include <gio/gio.h>
 
 typedef struct InsightPlaygroundRun InsightPlaygroundRun;
+typedef void (*InsightPlaygroundLocation)(guint line, gpointer data);
+typedef void (*InsightPlaygroundInput)(const gchar *error, gpointer data);
 
 typedef enum
 {
@@ -24,6 +26,9 @@ typedef struct
 	const gchar *directory;
 	const gchar *tools_directory;
 	gboolean python_expressions;
+	gboolean selection;
+	InsightPlaygroundLocation location;
+	InsightPlaygroundInput input_changed;
 } InsightPlaygroundOptions;
 
 typedef enum
@@ -46,5 +51,9 @@ InsightPlaygroundRun *insight_playground_run_start(const gchar *source, gsize le
 	InsightPlaygroundValue value, InsightPlaygroundFinished finished, gpointer data, GError **error);
 void insight_playground_run_stop(InsightPlaygroundRun *run);
 void insight_playground_run_close(InsightPlaygroundRun *run);
+gboolean insight_playground_run_has_input(const InsightPlaygroundRun *run);
+gboolean insight_playground_run_can_input(const InsightPlaygroundRun *run);
+gboolean insight_playground_run_send(InsightPlaygroundRun *run, const gchar *text);
+gboolean insight_playground_run_end_input(InsightPlaygroundRun *run);
 
 #endif

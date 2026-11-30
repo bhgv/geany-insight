@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 728 194" role="img" aria-labelledby="title description">
   <title id="title">Script Playground execution</title>
-  <desc id="description">An editor buffer or its prefix through the caret runs in a fresh Lua or Python process. Its output and values go to the Playground panel and the source lines.</desc>
+  <desc id="description">An editor buffer, its prefix or a selection runs in a fresh Lua or Python process. The Playground sends line input and displays output, inline values and error locations.</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M0 0 8 4 0 8Z" fill="#4f647d"/>
@@ -26,10 +26,10 @@
       <text x="607" y="141">Source annotations</text>
     </g>
     <g font-size="13">
-      <text x="125" y="112">Whole buffer or to cursor</text>
-      <text x="366" y="112">Fresh interpreter each run</text>
-      <text x="607" y="66">Output, errors and exit status</text>
-      <text x="607" y="160">Watch and expression values</text>
+      <text x="125" y="112">Buffer, cursor or selection</text>
+      <text x="366" y="112">Fresh interpreter with stdin</text>
+      <text x="607" y="66">Output, input and exit status</text>
+      <text x="607" y="160">Inline values and error jump</text>
     </g>
   </g>
 </svg>

@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import sys
 import threading
+import tokenize
 import traceback
 import types
 import uuid
@@ -61,12 +62,12 @@ def preview_collection(value, kind, depth):
 
 
 class Values:
-    # EN: Open the optional event path and remember filename for explicit watches.
-    # RU: Открывает необязательный path для событий и запоминает filename для watch.
-    def __init__(self, path, filename):
+    # EN: Open event path, retaining filename for watch; enabled controls value logging.
+    # RU: Открывает path событий и запоминает filename для watch; enabled включает запись значений.
+    def __init__(self, path, filename, enabled):
         self.file = open(path, "ab", buffering=0) if path else None
         self.filename = filename
-        self.remaining = EVENT_LIMIT
+        self.remaining = EVENT_LIMIT if enabled else 0
         self.lock = threading.Lock()
 
     # EN: Record the bounded preview of value on line without interrupting the script on failure.
@@ -107,6 +108,16 @@ class Values:
         if value is not None:
             self.record(line, value)
 
+    # EN: Record an error line independently of the inline-value quota.
+    # RU: Записывает строку ошибки line независимо от исчерпания лимита значений.
+    def error(self, line):
+        if self.file and isinstance(line, int) and line > 0:
+            with self.lock:
+                try:
+                    self.file.write(f"error\t{line}\n".encode("ascii"))
+                except OSError:
+                    pass
+
 
 class Expressions(ast.NodeTransformer):
     # EN: Prepare to instrument tree with recorder while preserving actual docstrings.
@@ -132,23 +143,66 @@ class Expressions(ast.NodeTransformer):
         return ast.copy_location(ast.Expr(value=call), node)
 
 
-# EN: Execute the UTF-8 snapshot at source_path as filename. events names the
-# values channel. expressions enables AST instrumentation when recording.
-# RU: Выполняет снимок UTF-8 из source_path как filename. events задаёт канал
-# значений. expressions включает преобразование AST при записи.
-def run(source_path, filename, events, expressions):
+# EN: Remove the selection's outer indent from source, preserving literal content and line numbers.
+# RU: Удаляет внешний отступ выделения из source, сохраняя содержимое строковых литералов и номера строк.
+def dedent_selection(source):
+    source = source.replace("\r\n", "\n").replace("\r", "\n")
+    ignored = {tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT}
+    protected = set()
+    strings = []
+    try:
+        tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+        first = next(token for token in tokens if token.type not in ignored)
+        if first.type != tokenize.INDENT:
+            return source
+        indent = first.string
+        for token in tokens:
+            kind = tokenize.tok_name[token.type]
+            if token.type == tokenize.STRING:
+                protected.update(range(token.start[0] + 1, token.end[0] + 1))
+            elif kind in ("FSTRING_START", "TSTRING_START"):
+                strings.append(token.start[0])
+            elif kind in ("FSTRING_END", "TSTRING_END"):
+                protected.update(range(strings.pop() + 1, token.end[0] + 1))
+    except (SyntaxError, tokenize.TokenError, StopIteration):
+        return source
+    return "\n".join(line[len(indent):] if number not in protected and line.startswith(indent)
+                     else line for number, line in enumerate(source.split("\n"), 1))
+
+
+# EN: Return the innermost line of filename in a runtime error's traceback chain, or zero.
+# RU: Возвращает строку ближайшего кадра filename в цепочке chain исключения либо ноль.
+def error_line(chain, filename):
+    line = 0
+    while chain:
+        if chain.tb_frame.f_code.co_filename == filename:
+            line = chain.tb_lineno
+        chain = chain.tb_next
+    return line
+
+
+# EN: Run the UTF-8 snapshot at source_path as filename. events records values/errors.
+# mode controls watches and expressions. selection enables indentation normalization.
+# RU: Запускает снимок UTF-8 из source_path как filename. events записывает значения и ошибки.
+# mode управляет watch и выражениями. selection включает нормализацию отступов.
+def run(source_path, filename, events, mode, selection):
     source = Path(source_path).read_bytes().decode("utf-8-sig")
-    values = Values(events, filename)
+    if selection == "1":
+        source = dedent_selection(source)
+    values = Values(events, filename, mode != "off")
     module = types.ModuleType("__main__")
     module.__dict__.update(__file__=filename, __spec__=None, __package__=None, watch=values.watch)
-    if expressions == "1" and events:
-        original = ast.parse(source, filename=filename)
-        recorder = "_geany_playground_" + uuid.uuid4().hex
-        module.__dict__[recorder] = values.expression
-        source_tree = ast.fix_missing_locations(Expressions(original, recorder).visit(original))
-    else:
+    try:
         source_tree = source
-    code = compile(source_tree, filename, "exec", dont_inherit=True)
+        if mode == "expressions":
+            original = ast.parse(source, filename=filename)
+            recorder = "_geany_playground_" + uuid.uuid4().hex
+            module.__dict__[recorder] = values.expression
+            source_tree = ast.fix_missing_locations(Expressions(original, recorder).visit(original))
+        code = compile(source_tree, filename, "exec", dont_inherit=True)
+    except SyntaxError as problem:
+        values.error(problem.lineno)
+        raise
     linecache.cache[filename] = (len(source), None, io.StringIO(source, newline=None).readlines(), filename)
     sys.modules["__main__"] = module
     sys.path[0:1] = [os.getcwd()]
@@ -158,6 +212,7 @@ def run(source_path, filename, events, expressions):
     except SystemExit:
         raise
     except BaseException as problem:
+        values.error(error_line(problem.__traceback__, filename))
         traceback.print_exception(type(problem), problem, problem.__traceback__.tb_next)
         return 1
     return 0
@@ -166,7 +221,7 @@ def run(source_path, filename, events, expressions):
 # EN: Use arguments from the editor, returning the script or startup exit status.
 # RU: Принимает arguments от редактора и возвращает код завершения скрипта или запуска.
 def main(arguments):
-    if sys.version_info < (3, 8) or len(arguments) != 4:
+    if sys.version_info < (3, 8) or len(arguments) != 5:
         print("Python Playground requires Python 3.8 or later", file=sys.stderr)
         return 2
     try:

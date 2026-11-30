@@ -38,6 +38,11 @@ static GtkWidget *panel_controls(PlaygroundView *view)
 	view->clear_values = panel_control(view, "-clear-values", "Clear values", FALSE);
 	gtk_box_pack_start(GTK_BOX(row), view->run_button, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(row), view->cursor_button, FALSE, FALSE, 0);
+	if (!view->swift)
+	{
+		view->selection_button = panel_control(view, "-run-selection", "Run Selection", FALSE);
+		gtk_box_pack_start(GTK_BOX(row), view->selection_button, FALSE, FALSE, 0);
+	}
 	gtk_box_pack_start(GTK_BOX(row), view->stop_button, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(row), view->inline_values, FALSE, FALSE, 0);
 	if (!view->swift)
@@ -86,6 +91,31 @@ static GtkWidget *panel_output(PlaygroundView *view)
 	return scroll;
 }
 
+/* EN: Build the stdin and error controls for view. Return their container.
+ * RU: Создаёт элементы stdin и перехода к ошибке для view. Возвращает контейнер. */
+static GtkWidget *panel_interaction(PlaygroundView *view)
+{
+	GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+	view->stdin_entry = gtk_entry_new();
+	panel_widget_name(view, view->stdin_entry, "-stdin");
+	gtk_entry_set_width_chars(GTK_ENTRY(view->stdin_entry), 12);
+	gtk_entry_set_max_length(GTK_ENTRY(view->stdin_entry), 4095);
+	insight_i18n_key(G_OBJECT(view->stdin_entry), "placeholder-text", "Script input");
+	view->send_input = panel_control(view, "-send", "Send", FALSE);
+	view->send_eof = panel_control(view, "-eof", "Send EOF", FALSE);
+	view->goto_error = panel_control(view, "-goto-error", "Go to Error", FALSE);
+	insight_i18n_key(G_OBJECT(view->send_eof), "tooltip-text", "Close the script's standard input");
+	gtk_box_pack_start(GTK_BOX(row), view->stdin_entry, TRUE, TRUE, 0);
+	gtk_box_pack_start(GTK_BOX(row), view->send_input, FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(row), view->send_eof, FALSE, FALSE, 0);
+	gtk_box_pack_end(GTK_BOX(row), view->goto_error, FALSE, FALSE, 0);
+	g_signal_connect(view->stdin_entry, "activate", G_CALLBACK(send_clicked), view);
+	g_signal_connect(view->send_input, "clicked", G_CALLBACK(send_clicked), view);
+	g_signal_connect(view->send_eof, "clicked", G_CALLBACK(eof_clicked), view);
+	g_signal_connect(view->goto_error, "clicked", G_CALLBACK(goto_error_clicked), view);
+	return row;
+}
+
 /* EN: Create view's message page and subscribe to its controls and editor events.
  * RU: Создаёт вкладку сообщений view и подключает элементы управления и события редактора. */
 static void create_page(PlaygroundView *view)
@@ -96,6 +126,11 @@ static void create_page(PlaygroundView *view)
 	gtk_container_set_border_width(GTK_CONTAINER(view->page), 4);
 	gtk_box_pack_start(GTK_BOX(view->page), panel_controls(view), FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(view->page), panel_output(view), TRUE, TRUE, 0);
+	if (!view->swift)
+	{
+		gtk_box_pack_start(GTK_BOX(view->page), panel_interaction(view), FALSE, FALSE, 0);
+		g_signal_connect(view->selection_button, "clicked", G_CALLBACK(run_clicked), view);
+	}
 	GtkWidget *tab = gtk_label_new(NULL);
 	insight_i18n_key(G_OBJECT(tab), "label", view->swift ? "Swift Playground" : "Script Playground");
 	gtk_notebook_append_page(GTK_NOTEBOOK(main_widgets.message_window_notebook), view->page, tab);
@@ -110,6 +145,8 @@ static void create_page(PlaygroundView *view)
 	view->handlers[1] = g_signal_connect_after(geany_object, "document-filetype-set",
 		G_CALLBACK(filetype_changed), view);
 	view->handlers[2] = g_signal_connect(geany_object, "editor-notify", G_CALLBACK(editor_notice), view);
+	view->handlers[3] = g_signal_connect(geany_object, "document-close", G_CALLBACK(snapshot_document_changed), view);
+	view->handlers[4] = g_signal_connect(geany_object, "document-reload", G_CALLBACK(snapshot_document_changed), view);
 	gtk_widget_show(tab);
 	gtk_widget_show_all(view->page);
 	update_buttons(view);

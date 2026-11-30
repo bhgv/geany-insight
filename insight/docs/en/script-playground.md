@@ -8,12 +8,20 @@
 | --- | --- |
 | **Run** | Executes the current buffer with its unsaved edits. |
 | **Run to Cursor** | Executes from the first line through the caret line inclusive. Put the caret at the end of a complete statement or block. |
+| **Run Selection** | Executes one continuous selection as a fresh script, with original line numbers for values and errors. |
 | **Stop** | Ends the active interpreter and keeps the collected output. |
 | **Inline values** | Turns source annotations on or off for the next run. |
 | **Expressions** | In Python, shows results of standalone expressions, skipping `None`. |
 | **Clear values** | Clears the annotations for the active buffer. |
+| **Go to Error** | Opens the error line in the unchanged source buffer after a syntax error or uncaught exception. |
 
 Each run starts a fresh interpreter. For a saved script, the working directory is the directory of its resolved source path, so local modules can be loaded from disk. An unnamed buffer inherits Geany's working directory. The panel combines standard output and standard error and shows the exit status. Saving the editor buffer is a separate action.
+
+Select a self-contained statement or block for **Run Selection**. Include any imports and definitions the selection needs. For an indented Python block, its common leading indentation is removed and the content of multiline strings is preserved.
+
+## Interactive input
+
+Use **Script input** when the script reads from standard input, for example with Lua's `io.read()` or Python's `input()`. Type a line and press **Enter** or **Send**. **Send EOF** closes standard input so reads can finish. The input is line-oriented. Use a terminal for programs that require a terminal interface.
 
 ## Lua
 
@@ -25,7 +33,7 @@ watch(values)
 print(table.concat(values, ", "))
 ```
 
-![Lua Run to Cursor with a watched table and ordinary output in the test project](../media/lua-playground.jpg)
+![Lua Run to Cursor with a watched table and ordinary output in the original Playground test](../media/lua-playground.jpg)
 
 ## Python
 
@@ -40,8 +48,8 @@ print(squares)
 
 **Expressions** is enabled by default. Python evaluates each standalone expression once. To display only explicit `watch(...)` calls, turn off **Expressions** and leave **Inline values** enabled. `watch(value)` returns the original value.
 
-![Python Run to Cursor with automatic expression values, an explicit watch and ordinary output in the test project](../media/python-playground.jpg)
+![Python Run to Cursor with expression results and a watch in the original Playground test](../media/python-playground.jpg)
 
 ## Output and values
 
-The Playground keeps the latest value on each line. Editing the source clears annotations and discards late values from that run. Each run accepts up to 4 MiB of source, collects up to 96 KiB of inline values, and stops if console output exceeds 256 KiB. Use the debugger or a terminal for scripts that need interactive input. [Lua debugger](lua-debugger.md) · [Python debugger](python-debugger.md)
+The Playground keeps the latest value on each line. Editing the source clears annotations, discards late values and disables the error jump for that run. **Go to Error** uses the closest stack frame in the executed buffer when one is available. Each run accepts a source snapshot up to 4 MiB, collects up to 96 KiB of inline values, and stops if console output exceeds 256 KiB. [Lua debugger](lua-debugger.md) · [Python debugger](python-debugger.md)

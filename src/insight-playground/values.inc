@@ -39,16 +39,33 @@ static void invalidate_values(PlaygroundView *view, GeanyDocument *doc)
 	}
 }
 
-/* EN: Invalidate panel data for text changes in editor reported by notice.
- * object is unused. Return false to continue dispatching editor events.
- * RU: Сбрасывает значения панели из data при изменении текста editor по notice.
- * object не используется. Возвращает false для обычной обработки события. */
+/* EN: Invalidate panel data's snapshot when notice reports text edits in editor.
+ * Update selection availability after selection changes. object is unused.
+ * RU: Сбрасывает снимок панели из data при изменениях editor по notice.
+ * Обновляет доступность запуска выделения. object не используется. */
 static gboolean editor_notice(GObject *object, GeanyEditor *editor, SCNotification *notice, gpointer data)
 {
 	(void)object;
+	PlaygroundView *view = data;
 	if (notice->nmhdr.code == SCN_MODIFIED && (notice->modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)))
-		invalidate_values(data, editor->document);
+	{
+		invalidate_values(view, editor->document);
+		invalidate_error(view, editor->document);
+	}
+	else if (view->selection_button && notice->nmhdr.code == SCN_UPDATEUI &&
+		(notice->updated & SC_UPDATE_SELECTION) && editor->document == document_get_current())
+		update_buttons(view);
 	return FALSE;
+}
+
+/* EN: Clear panel data's stored results for doc when object reports close or reload.
+ * RU: Сбрасывает сохранённые результаты doc в панели из data при закрытии или перезагрузке от object. */
+static void snapshot_document_changed(GObject *object, GeanyDocument *doc, gpointer data)
+{
+	(void)object;
+	PlaygroundView *view = data;
+	invalidate_values(view, doc);
+	invalidate_error(view, doc);
 }
 
 /* EN: Clear the active buffer's annotations in panel data. widget is unused.

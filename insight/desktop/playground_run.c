@@ -8,7 +8,7 @@
 #include <string.h>
 
 #define PLAYGROUND_OUTPUT_LIMIT (256u * 1024u)
-#define PLAYGROUND_VALUES_LIMIT (96u * 1024u)
+#define PLAYGROUND_EVENT_LIMIT (96u * 1024u + 256u)
 #define SWIFT_LOGGER_MODULE "GeanyPlaygroundLogger"
 #ifdef G_OS_WIN32
 # define SWIFT_LOGGER_LIBRARY SWIFT_LOGGER_MODULE ".dll"
@@ -22,6 +22,8 @@ struct InsightPlaygroundRun
 {
 	GSubprocess *process;
 	GCancellable *cancel_read;
+	GCancellable *cancel_input;
+	GBytes *input_bytes;
 	gchar *directory;
 	gchar *working_directory;
 	gchar *snapshot;
@@ -35,11 +37,15 @@ struct InsightPlaygroundRun
 	gboolean waiting;
 	gboolean reading;
 	gboolean preparing;
+	gboolean input_pending;
+	gboolean input_closed;
 	InsightPlaygroundRunResult result;
 	gint status;
 	GError *error;
 	InsightPlaygroundOutput output;
 	InsightPlaygroundValue value;
+	InsightPlaygroundLocation location;
+	InsightPlaygroundInput input_changed;
 	InsightPlaygroundFinished finished;
 	gpointer data;
 };
@@ -89,13 +95,13 @@ static gchar *event_field(const gchar *encoded)
 	return decoded;
 }
 
-/* EN: Deliver complete records from run, retaining a partial trailing line.
- * RU: Передаёт полные записи run, сохраняя неполную последнюю строку. */
-static void dispatch_values(InsightPlaygroundRun *run)
+/* EN: Deliver complete value and error-location records for run. Keep an incomplete line.
+ * RU: Передаёт полные записи значений и позиции ошибки для run. Сохраняет неполную строку. */
+static void dispatch_events(InsightPlaygroundRun *run)
 {
 	GString *pending = run->pending_events;
 	gsize offset = 0;
-	while (offset < pending->len && run->value)
+	while (offset < pending->len && (run->value || run->location))
 	{
 		const gchar *start = pending->str + offset;
 		const gchar *end = memchr(start, '\n', pending->len - offset);
@@ -108,7 +114,11 @@ static void dispatch_values(InsightPlaygroundRun *run)
 		gchar *record = g_strndup(start, length);
 		gchar **columns = g_strsplit(record, "\t", 4);
 		guint64 line = 0;
-		if (g_strv_length(columns) == 3 &&
+		guint fields = g_strv_length(columns);
+		if (run->location && fields == 2 && g_str_equal(columns[0], "error") &&
+			g_ascii_string_to_unsigned(columns[1], 10, 1, G_MAXINT, &line, NULL))
+			run->location(line, run->data);
+		else if (run->value && fields == 3 &&
 			g_ascii_string_to_unsigned(columns[0], 10, 1, G_MAXINT, &line, NULL))
 		{
 			gchar *name = event_field(columns[1]);
@@ -131,19 +141,19 @@ static void dispatch_values(InsightPlaygroundRun *run)
 static void publish_values(InsightPlaygroundRun *run, gsize budget)
 {
 	gchar bytes[4096];
-	budget = MIN(budget, PLAYGROUND_VALUES_LIMIT - run->received_events);
-	while (run->event_input && run->value && budget)
+	budget = MIN(budget, PLAYGROUND_EVENT_LIMIT - run->received_events);
+	while (run->event_input && (run->value || run->location) && budget)
 	{
 		gssize length = g_input_stream_read(G_INPUT_STREAM(run->event_input), bytes,
 			MIN(budget, sizeof bytes), NULL, NULL);
 		if (length < 0)
-			run->received_events = PLAYGROUND_VALUES_LIMIT;
+			run->received_events = PLAYGROUND_EVENT_LIMIT;
 		if (length <= 0)
 			break;
 		run->received_events += length;
 		budget -= length;
 		g_string_append_len(run->pending_events, bytes, length);
-		dispatch_values(run);
+		dispatch_events(run);
 	}
 }
 
@@ -153,19 +163,21 @@ static gboolean poll_values(gpointer data)
 {
 	InsightPlaygroundRun *run = data;
 	publish_values(run, 8192);
-	if (run->received_events < PLAYGROUND_VALUES_LIMIT)
+	if (run->received_events < PLAYGROUND_EVENT_LIMIT)
 		return G_SOURCE_CONTINUE;
 	run->value_timer = 0;
 	return G_SOURCE_REMOVE;
 }
 
-/* EN: Release run after its asynchronous read and process wait have completed.
- * RU: Освобождает run после завершения асинхронного чтения и ожидания процесса. */
+/* EN: Release run after asynchronous reads, input and process wait have completed.
+ * RU: Освобождает run после завершения асинхронного чтения, ввода и ожидания процесса. */
 static void free_run(InsightPlaygroundRun *run)
 {
 	remove_snapshot(run);
 	g_clear_object(&run->process);
 	g_clear_object(&run->cancel_read);
+	g_clear_object(&run->cancel_input);
+	g_clear_pointer(&run->input_bytes, g_bytes_unref);
 	g_clear_error(&run->error);
 	g_string_free(run->pending, TRUE);
 	if (run->pending_events)
@@ -176,13 +188,13 @@ static void free_run(InsightPlaygroundRun *run)
 
 static gboolean spawn_swift(InsightPlaygroundRun *run, const gchar *logger, GError **error);
 
-/* EN: After both operations on run finish, launch the instrumented script
+/* EN: After pending operations on run finish, launch the instrumented script
  * if its logger compiled successfully. Otherwise report the result and release run.
- * RU: После завершения обеих операций run запускает скрипт, если модуль
+ * RU: После завершения операций run запускает скрипт, если модуль
  * записи собран. В остальных случаях сообщает результат и освобождает run. */
 static void finish_if_ready(InsightPlaygroundRun *run)
 {
-	if (run->reading || run->waiting)
+	if (run->reading || run->waiting || run->input_pending)
 		return;
 	if (run->preparing && run->result == INSIGHT_PLAYGROUND_EXITED && run->status == 0)
 	{
@@ -193,20 +205,23 @@ static void finish_if_ready(InsightPlaygroundRun *run)
 		run->result = INSIGHT_PLAYGROUND_LAUNCH_ERROR;
 	}
 	g_clear_handle_id(&run->value_timer, g_source_remove);
-	publish_values(run, PLAYGROUND_VALUES_LIMIT);
+	publish_values(run, PLAYGROUND_EVENT_LIMIT);
 	if (run->finished)
 		run->finished(run->result, run->status, run->error ? run->error->message : NULL, run->data);
 	free_run(run);
 }
 
-/* EN: Mark run with result, terminate its process and cancel pending output reads.
- * RU: Записывает result для run, завершает процесс и отменяет чтение вывода. */
+#include "playground_input.inc"
+
+/* EN: Mark run with result, terminate its process and cancel pending I/O.
+ * RU: Записывает result для run, завершает процесс и отменяет ввод-вывод. */
 static void interrupt_run(InsightPlaygroundRun *run, InsightPlaygroundRunResult result)
 {
 	run->result = result;
 	if (run->waiting)
 		g_subprocess_force_exit(run->process);
 	g_cancellable_cancel(run->cancel_read);
+	cancel_input(run);
 }
 
 /* EN: Return the number of complete bytes at the front of pending, preserving
@@ -288,15 +303,16 @@ static void output_ready(GObject *stream, GAsyncResult *result, gpointer data)
 }
 
 /* EN: Collect the termination status of process from result for run in data.
- * Preserve a stop or output failure already recorded by the reader.
+ * Preserve a stop or output failure recorded by the reader and disable input.
  * RU: Получает статус завершения process из result для run в data.
- * Сохраняет уже записанную остановку или ошибку чтения. */
+ * Сохраняет записанную остановку или ошибку чтения и отключает ввод. */
 static void process_ready(GObject *process, GAsyncResult *result, gpointer data)
 {
 	InsightPlaygroundRun *run = data;
 	GError *error = NULL;
 	gboolean waited = g_subprocess_wait_finish(G_SUBPROCESS(process), result, &error);
 	run->waiting = FALSE;
+	cancel_input(run);
 	if (run->result == INSIGHT_PLAYGROUND_EXITED)
 	{
 		if (!waited)
@@ -393,6 +409,8 @@ InsightPlaygroundRun *insight_playground_run_start(const gchar *source, gsize le
 	InsightPlaygroundRun *run = g_new0(InsightPlaygroundRun, 1);
 	run->output = output;
 	run->value = value;
+	run->location = options->location;
+	run->input_changed = options->input_changed;
 	run->finished = finished;
 	run->data = data;
 	run->pending = g_string_new(NULL);
@@ -406,7 +424,7 @@ InsightPlaygroundRun *insight_playground_run_start(const gchar *source, gsize le
 		if (options->language == INSIGHT_PLAYGROUND_SWIFT)
 			name = run->preparing ? "main.swift" : "Playground.swift";
 		run->snapshot = g_build_filename(run->directory, name, NULL);
-		if (value)
+		if (value || run->location)
 			run->events = g_build_filename(run->directory, "values.tsv", NULL);
 		if (g_file_set_contents(run->snapshot, source, length, error) &&
 			(!run->events || prepare_events(run, error)))
@@ -439,6 +457,8 @@ void insight_playground_run_close(InsightPlaygroundRun *run)
 		return;
 	run->output = NULL;
 	run->value = NULL;
+	run->location = NULL;
+	run->input_changed = NULL;
 	run->finished = NULL;
 	insight_playground_run_stop(run);
 	if (run->waiting)

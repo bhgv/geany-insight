@@ -19,6 +19,7 @@ typedef struct
 {
 	FILE *stream;
 	gsize remaining;
+	int error_line;
 } WatchOutput;
 
 /* EN: Append a quoted, bounded Lua string of size bytes from text to preview.
@@ -164,20 +165,53 @@ static int watch_value(lua_State *lua)
 	return count;
 }
 
-/* EN: Convert the current error on lua's stack to a readable traceback.
- * RU: Превращает ошибку на стеке lua в читаемую трассировку стека. */
+/* EN: Find the closest snapshot frame in lua, store its line, and format the traceback.
+ * RU: Находит ближайший кадр снимка в lua, сохраняет строку и формирует трассировку. */
 static int stack_trace(lua_State *lua)
 {
+	WatchOutput *output = lua_touserdata(lua, lua_upvalueindex(1));
+	const char *chunk = lua_tostring(lua, lua_upvalueindex(2));
+	lua_Debug frame;
+	for (int level = 1; lua_getstack(lua, level, &frame); level++)
+	{
+		if (lua_getinfo(lua, "Sl", &frame) && frame.currentline > 0 && !g_strcmp0(frame.source, chunk))
+		{
+			output->error_line = frame.currentline;
+			break;
+		}
+	}
 	const char *message = lua_tostring(lua, 1);
 	luaL_traceback(lua, lua, message ? message : "Lua raised a non-string error", 1);
 	return 1;
 }
 
-/* EN: Execute snapshot under its displayed filename, sending watches to events if given.
+/* EN: Read the line after filename in Lua's syntax diagnostic message.
+ * Lua shortens long filenames to fit LUA_IDSIZE. Return zero without a match.
+ * RU: Читает номер строки после filename в сообщении message о синтаксисе Lua.
+ * Lua сокращает длинные имена до LUA_IDSIZE. Возвращает ноль без совпадения. */
+static int syntax_line(const gchar *message, const gchar *filename)
+{
+	if (!message)
+		return 0;
+	gsize size = strlen(filename);
+	gchar *display = size < LUA_IDSIZE ? g_strdup(filename) :
+		g_strconcat("...", filename + size - (LUA_IDSIZE - 4), NULL);
+	const gchar *number = g_str_has_prefix(message, display) ? message + strlen(display) : "";
+	g_free(display);
+	if (*number != ':' || !g_ascii_isdigit(number[1]))
+		return 0;
+	gchar *end = NULL;
+	guint64 line = g_ascii_strtoull(number + 1, &end, 10);
+	return *end == ':' && line <= G_MAXINT ? (int)line : 0;
+}
+
+/* EN: Execute snapshot under filename, sending error lines and optional watches to events.
+ * enabled turns watch logging on.
  * Return a shell status and report errors on stderr.
- * RU: Выполняет snapshot с отображаемым именем filename и передаёт watch в events при наличии.
+ * RU: Выполняет snapshot под именем filename и передаёт строки ошибок и значения watch в events.
+ * enabled включает запись watch.
  * Возвращает код процесса и сообщает ошибки в stderr. */
-static int execute(const gchar *snapshot, const gchar *filename, const gchar *events)
+static int execute(const gchar *snapshot, const gchar *filename, const gchar *events, gboolean enabled)
 {
 	GError *error = NULL;
 	gchar *source = NULL;
@@ -189,7 +223,7 @@ static int execute(const gchar *snapshot, const gchar *filename, const gchar *ev
 		return 1;
 	}
 
-	WatchOutput output = {*events ? g_fopen(events, "ab") : NULL, WATCH_BYTES};
+	WatchOutput output = {*events ? g_fopen(events, "ab") : NULL, enabled ? WATCH_BYTES : 0, 0};
 	lua_State *lua = luaL_newstate();
 	gboolean ready = lua && (!*events || output.stream);
 	int status = LUA_ERRRUN;
@@ -216,14 +250,20 @@ static int execute(const gchar *snapshot, const gchar *filename, const gchar *ev
 			for (gchar *cursor = script; *cursor && *cursor != '\n' && *cursor != '\r'; cursor++)
 				*cursor = ' ';
 		}
-		lua_pushcfunction(lua, stack_trace);
+		lua_pushlightuserdata(lua, &output);
+		lua_pushstring(lua, chunk);
+		lua_pushcclosure(lua, stack_trace, 2);
 		status = luaL_loadbufferx(lua, script, length - (script - source), chunk, "t");
 		if (status == LUA_OK)
 			status = lua_pcall(lua, 0, 0, 1);
+		else if (status == LUA_ERRSYNTAX)
+			output.error_line = syntax_line(lua_tostring(lua, -1), filename);
 		if (status != LUA_OK)
 		{
 			const char *message = lua_tostring(lua, -1);
 			fprintf(stderr, "%s\n", message ? message : "Lua execution failed");
+			if (output.stream && output.error_line > 0)
+				fprintf(output.stream, "error\t%d\n", output.error_line);
 		}
 		g_free(chunk);
 	}
@@ -252,10 +292,10 @@ int main(int argc, char **argv)
 #endif
 	setvbuf(stdout, NULL, _IONBF, 0);
 	int status = 2;
-	if (argc == 4)
-		status = execute(argv[1], argv[2], argv[3]);
+	if (argc == 5)
+		status = execute(argv[1], argv[2], argv[3], g_str_equal(argv[4], "1"));
 	else
-		fprintf(stderr, "Usage: geany-insight-lua-playground SNAPSHOT FILENAME EVENTS\n");
+		fprintf(stderr, "Usage: geany-insight-lua-playground SNAPSHOT FILENAME EVENTS WATCH\n");
 	g_strfreev(native_arguments);
 	return status;
 }

@@ -215,6 +215,8 @@ libgeany_la_SOURCES += \
 	insight-playground.h \
 	insight-playground/menu.inc \
 	insight-playground/panel.inc \
+	insight-playground/interaction.inc \
+	insight-playground/snapshot.inc \
 	insight-playground/values.inc \
 	insight-swift-language.c \
 	insight-swift-language.h \
@@ -228,6 +230,7 @@ libgeany_la_SOURCES += \
 	insight-swift/session.inc \
 	../insight/desktop/playground_run.c \
 	../insight/desktop/playground_run.h \
+	../insight/desktop/playground_input.inc \
 	../insight/desktop/playground_programs.inc \
 	../insight/desktop/swift_lsp_transport.c \
 	../insight/desktop/swift_lsp_transport.h \

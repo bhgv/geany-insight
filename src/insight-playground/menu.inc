@@ -6,8 +6,8 @@ typedef struct
 {
 	const gchar *filetype;
 	const gchar *sample;
-	const gchar *labels[3];
-	const gchar *names[3];
+	const gchar *labels[4];
+	const gchar *names[4];
 } PlaygroundMenu;
 
 static const PlaygroundMenu playground_menus[] = {
@@ -26,8 +26,10 @@ static const PlaygroundMenu playground_menus[] = {
 		"end\n"
 		"watch(squares)\n"
 		"print(\"Squares:\", table.concat(squares, \", \"))\n",
-		{"New Lua Playground", "Run Lua Buffer in Playground", "Run Lua Playground to Cursor"},
-		{"insight-tools-new-lua-playground", "insight-tools-run-lua-playground", "insight-tools-lua-playground-to-cursor"},
+		{"New Lua Playground", "Run Lua Buffer in Playground", "Run Lua Playground to Cursor",
+			"Run Lua Selection in Playground"},
+		{"insight-tools-new-lua-playground", "insight-tools-run-lua-playground", "insight-tools-lua-playground-to-cursor",
+			"insight-tools-lua-playground-selection"},
 	},
 	[INSIGHT_PLAYGROUND_PYTHON] = {
 		"Python",
@@ -36,8 +38,10 @@ static const PlaygroundMenu playground_menus[] = {
 		"squares\n"
 		"watch(sum(squares))\n"
 		"print(\"Squares:\", squares)\n",
-		{"New Python Playground", "Run Python Buffer in Playground", "Run Python Playground to Cursor"},
-		{"insight-tools-new-python-playground", "insight-tools-run-python-playground", "insight-tools-python-playground-to-cursor"},
+		{"New Python Playground", "Run Python Buffer in Playground", "Run Python Playground to Cursor",
+			"Run Python Selection in Playground"},
+		{"insight-tools-new-python-playground", "insight-tools-run-python-playground", "insight-tools-python-playground-to-cursor",
+			"insight-tools-python-playground-selection"},
 	},
 };
 
@@ -48,8 +52,8 @@ static void menu_action(GtkWidget *widget, gpointer data)
 	InsightPlaygroundLanguage language = GPOINTER_TO_INT(data);
 	PlaygroundView *view = language == INSIGHT_PLAYGROUND_SWIFT ? &swift_playground : &script_playground;
 	const PlaygroundMenu *menu = &playground_menus[language];
-	gint action = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(widget), "insight-playground-action"));
-	if (action == 0)
+	PlaygroundAction action = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(widget), "insight-playground-action"));
+	if (action == PLAYGROUND_NEW)
 	{
 		GeanyFiletype *filetype = filetypes_lookup_by_name(menu->filetype);
 		if (filetype)
@@ -71,7 +75,7 @@ static void menu_action(GtkWidget *widget, gpointer data)
 		ui_set_statusbar(FALSE, "%s", insight_tr(keys[language]));
 		return;
 	}
-	run_buffer(view, doc, action == 2);
+	run_buffer(view, doc, action);
 }
 
 /* EN: Append the Playground commands for language to the specified GTK menu.
@@ -79,7 +83,7 @@ static void menu_action(GtkWidget *widget, gpointer data)
 void insight_playground_menu(GtkWidget *menu, InsightPlaygroundLanguage language)
 {
 	const PlaygroundMenu *items = &playground_menus[language];
-	for (guint i = 0; i < G_N_ELEMENTS(items->labels); i++)
+	for (guint i = 0; i < G_N_ELEMENTS(items->labels) && items->labels[i]; i++)
 	{
 		GtkWidget *item = gtk_menu_item_new();
 		gtk_widget_set_name(item, items->names[i]);

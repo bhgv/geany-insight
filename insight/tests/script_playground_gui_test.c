@@ -366,14 +366,15 @@ static gboolean timeout(gpointer data)
 	return G_SOURCE_REMOVE;
 }
 
-/* EN: Run Geany against temporary Lua and Python files. argc and argv are unused.
+#include "script_playground_interaction.inc"
+
+/* EN: Run Geany against temporary Lua and Python files. argc and argv select the interactive scenario.
  * Return 77 without an opted-in display or Python runtime.
- * RU: Запускает Geany с временными файлами Lua и Python. argc и argv не используются.
+ * RU: Запускает Geany с временными файлами Lua и Python. argc и argv выбирают интерактивный сценарий.
  * Возвращает 77 без включённой проверки GUI либо Python. */
 int main(int argc, char **argv)
 {
-	(void)argc;
-	(void)argv;
+	gboolean interactive = argc > 1 && g_str_equal(argv[1], "--interaction");
 	if (!g_getenv("GEANY_RUN_GUI_TESTS") || (!g_getenv("DISPLAY") && !g_getenv("WAYLAND_DISPLAY")))
 		return 77;
 	gchar *python = g_find_program_in_path("python3");
@@ -396,7 +397,7 @@ int main(int argc, char **argv)
 	g_assert_true(g_file_set_contents(python_module, "numbers = [1, 2, 3, 4]\n", -1, NULL));
 	gchar *args[] = {"script-playground-test", "--new-instance", "--no-session", "--config", profile, lua_path, NULL};
 	g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL);
-	g_timeout_add(125, step, NULL);
+	g_timeout_add(125, interactive ? interaction_step : step, NULL);
 	g_timeout_add_seconds(36, timeout, NULL);
 	int result = main_lib(6, args);
 	g_unlink(lua_path);

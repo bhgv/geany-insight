@@ -607,7 +607,7 @@ dist_insightdocmedia_DATA += insight/docs/media/swift-rename.jpg insight/docs/me
 dist_insightdocmedia_DATA += insight/docs/media/script-playground.svg \
 	insight/docs/media/lua-playground.jpg insight/docs/media/python-playground.jpg
 EXTRA_DIST += insight/tests/swift_playground_gui_test.c
-EXTRA_DIST += insight/tests/script_playground_gui_test.c
+EXTRA_DIST += insight/tests/script_playground_gui_test.c insight/tests/script_playground_interaction.inc
 EXTRA_DIST += insight/tests/swift_language_gui_test.c
 EXTRA_DIST += insight/tests/swift_refactoring_gui.inc
 dist_insightdocmedia_DATA += insight/docs/media/project-database.svg insight/docs/media/aligned-diff.jpg

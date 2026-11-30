@@ -1133,6 +1133,8 @@ script_playground_gui_test = executable('test_insight_script_playground_gui',
  '../insight/tests/script_playground_gui_test.c', dependencies: test_deps)
 test('Insight native Lua and Python Playground GUI', script_playground_gui_test,
  depends: lua_playground, timeout: 45, is_parallel: false)
+test('Insight native interactive Playground GUI', script_playground_gui_test,
+ args: ['--interaction'], depends: lua_playground, timeout: 45, is_parallel: false)
 
 swift_language_gui_test = executable('test_insight_swift_language_gui',
  '../insight/tests/swift_language_gui_test.c', dependencies: test_deps)

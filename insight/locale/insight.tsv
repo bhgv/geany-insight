@@ -3891,3 +3891,13 @@ Playground stopped at the output limit	Playground остановлен из-за
 Could not start Playground	Не удалось запустить Playground
 Could not read Playground output	Не удалось прочитать вывод Playground
 Playground script exceeds 4 MiB	Размер скрипта Playground превышает 4 МиБ
+Run Selection	Выполнить выделение
+Run Lua Selection in Playground	Выполнить выделение Lua в Playground
+Run Python Selection in Playground	Выполнить выделение Python в Playground
+Select one continuous range to run it	Выделите один непрерывный фрагмент для запуска
+%s, lines %d–%d	%s, строки %d–%d
+Script input	Ввод для скрипта
+Send EOF	Закрыть ввод (EOF)
+Close the script's standard input	Закрывает стандартный ввод скрипта
+Go to Error	Перейти к ошибке
+Playground requires UTF-8 source without NUL bytes	Для Playground нужен текст UTF-8 без нулевых байтов

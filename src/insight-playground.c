@@ -4,6 +4,8 @@
 
 #include "geany.h"
 
+#include <string.h>
+
 #include "document.h"
 #include "editor.h"
 #include "filetypes.h"
@@ -12,10 +14,9 @@
 #include "insight-i18n.h"
 #include "insight-playground.h"
 #include "msgwindow.h"
+#include "navqueue.h"
 #include "sciwrappers.h"
 #include "ui_utils.h"
-
-#define SCRIPT_PLAYGROUND_LIMIT (4 * 1024 * 1024)
 
 typedef struct
 {
@@ -23,24 +24,35 @@ typedef struct
 	GtkWidget *page;
 	GtkWidget *run_button;
 	GtkWidget *cursor_button;
+	GtkWidget *selection_button;
 	GtkWidget *stop_button;
 	GtkWidget *inline_values;
 	GtkWidget *expressions;
 	GtkWidget *clear_values;
+	GtkWidget *stdin_entry;
+	GtkWidget *send_input;
+	GtkWidget *send_eof;
+	GtkWidget *goto_error;
 	GtkLabel *source;
 	GtkLabel *status;
 	GtkTextView *output;
 	GtkTextMark *end;
 	GtkAdjustment *scroll;
-	gulong handlers[3];
+	gulong handlers[5];
 	InsightPlaygroundRun *run;
 	guint value_document;
+	guint source_document;
+	guint source_first;
+	guint source_last;
+	guint error_line;
 	gboolean stopping;
 } PlaygroundView;
 
 static PlaygroundView swift_playground = {.swift = TRUE};
 static PlaygroundView script_playground;
 
+#include "insight-playground/snapshot.inc"
+#include "insight-playground/interaction.inc"
 #include "insight-playground/values.inc"
 
 /* EN: Return the Playground language for open doc, or NONE for an unsupported buffer.
@@ -76,6 +88,9 @@ static void update_buttons(PlaygroundView *view)
 	gboolean supported = uses_view(view, language);
 	gtk_widget_set_sensitive(view->run_button, supported && !view->run);
 	gtk_widget_set_sensitive(view->cursor_button, supported && !view->run);
+	if (view->selection_button)
+		gtk_widget_set_sensitive(view->selection_button, supported && !view->run &&
+			has_run_selection(doc->editor->sci));
 	gtk_widget_set_sensitive(view->stop_button, view->run && !view->stopping);
 	gtk_widget_set_sensitive(view->inline_values, !view->run);
 	if (view->expressions)
@@ -86,6 +101,11 @@ static void update_buttons(PlaygroundView *view)
 	}
 	gtk_widget_set_sensitive(view->clear_values, supported &&
 		g_object_get_data(G_OBJECT(doc->editor->sci), PLAYGROUND_INLINE_KEY) == view);
+	if (view->stdin_entry)
+	{
+		input_changed(NULL, view);
+		gtk_widget_set_sensitive(view->goto_error, !view->run && view->error_line != 0);
+	}
 }
 
 /* EN: Refresh the panel in data after object activates doc. object and doc are unused.
@@ -98,13 +118,14 @@ static void document_activated(GObject *object, GeanyDocument *doc, gpointer dat
 }
 
 /* EN: Clear stale values when object reports a filetype change in doc.
- * old_type is unused. data points to the affected panel.
+ * old_type is unused. data points to the affected panel and its error location.
  * RU: Удаляет устаревшие значения при смене типа doc от object.
- * old_type не используется. data указывает на панель. */
+ * old_type не используется. data указывает на панель и её позицию ошибки. */
 static void filetype_changed(GObject *object, GeanyDocument *doc, GeanyFiletype *old_type, gpointer data)
 {
 	(void)object;
 	(void)old_type;
+	invalidate_error(data, doc);
 	invalidate_values(data, doc);
 	update_buttons(data);
 }
@@ -194,6 +215,8 @@ static void show_result(InsightPlaygroundRunResult result, gint exit_status, con
 	}
 	view->run = NULL;
 	view->value_document = 0;
+	if (result != INSIGHT_PLAYGROUND_EXITED || !exit_status)
+		view->error_line = 0;
 	view->stopping = FALSE;
 	update_buttons(view);
 }
@@ -225,40 +248,50 @@ static void page_destroyed(GtkWidget *widget, gpointer data)
 	*view = (PlaygroundView){.swift = view->swift};
 }
 
-static void run_buffer(PlaygroundView *view, GeanyDocument *doc, gboolean through_cursor);
+static void run_buffer(PlaygroundView *view, GeanyDocument *doc, PlaygroundAction action);
 
 /* EN: Execute the active buffer for panel data with the range selected by widget.
  * RU: Выполняет активный буфер панели из data в диапазоне, заданном widget. */
 static void run_clicked(GtkWidget *widget, gpointer data)
 {
 	PlaygroundView *view = data;
-	run_buffer(view, document_get_current(), widget == view->cursor_button);
+	PlaygroundAction action = PLAYGROUND_BUFFER;
+	if (widget == view->cursor_button)
+		action = PLAYGROUND_TO_CURSOR;
+	else if (widget == view->selection_button)
+		action = PLAYGROUND_SELECTION;
+	run_buffer(view, document_get_current(), action);
 }
 
 #include "insight-playground/panel.inc"
 
-/* EN: Show doc and optional one-based through_line in view. A zero line means the full buffer.
- * RU: Показывает doc и необязательную строку through_line от единицы в view. Ноль означает весь буфер. */
-static void show_source(PlaygroundView *view, GeanyDocument *doc, gint through_line)
+/* EN: Show doc and span in view according to action.
+ * RU: Показывает doc и span в view согласно action. */
+static void show_source(PlaygroundView *view, GeanyDocument *doc, const PlaygroundSpan *span,
+	PlaygroundAction action)
 {
 	gtk_widget_set_tooltip_text(GTK_WIDGET(view->source), doc->file_name);
-	if (!doc->file_name && !through_line)
+	if (!doc->file_name && action == PLAYGROUND_BUFFER)
 	{
 		insight_i18n_key(G_OBJECT(view->source), "label", "Untitled");
 		return;
 	}
 	gchar *name = doc->file_name ? g_path_get_basename(doc->file_name) : g_strdup(insight_tr("Untitled"));
-	gchar *scope = through_line ? insight_i18n_printf("%s through line %d", name, through_line) : g_strdup(name);
+	gchar *scope = NULL;
+	if (action == PLAYGROUND_TO_CURSOR)
+		scope = insight_i18n_printf("%s through line %d", name, span->last + 1);
+	else if (action == PLAYGROUND_SELECTION)
+		scope = insight_i18n_printf("%s, lines %d–%d", name, span->first + 1, span->last + 1);
+	else
+		scope = g_strdup(name);
 	insight_i18n_text(G_OBJECT(view->source), "label", "{value}", scope);
 	g_free(scope);
 	g_free(name);
 }
 
-/* EN: Execute doc's current buffer in view. through_cursor executes the prefix
- * through the caret line inclusive. A running script keeps its output.
- * RU: Выполняет текущий буфер doc в view. through_cursor ограничивает код строкой
- * курсора включительно. Текущий запуск сохраняет свой вывод. */
-static void run_buffer(PlaygroundView *view, GeanyDocument *doc, gboolean through_cursor)
+/* EN: Execute doc's buffer range for action in view. A running script keeps its output.
+ * RU: Выполняет диапазон буфера doc по action в view. Текущий запуск сохраняет свой вывод. */
+static void run_buffer(PlaygroundView *view, GeanyDocument *doc, PlaygroundAction action)
 {
 	InsightPlaygroundLanguage language = playground_language(doc);
 	if (!uses_view(view, language))
@@ -273,25 +306,29 @@ static void run_buffer(PlaygroundView *view, GeanyDocument *doc, gboolean throug
 		return;
 
 	ScintillaObject *sci = doc->editor->sci;
-	gint length = sci_get_length(sci);
-	gint line = -1;
-	if (through_cursor)
+	if (action == PLAYGROUND_SELECTION && !has_run_selection(sci))
 	{
-		line = sci_get_line_from_position(sci, sci_get_current_position(sci));
-		if (line + 1 < sci_get_line_count(sci))
-			length = sci_get_position_from_line(sci, line + 1);
+		ui_set_statusbar(FALSE, "%s", insight_tr("Select one continuous range to run it"));
+		return;
 	}
 
-	show_source(view, doc, line + 1);
+	PlaygroundSpan span = snapshot_span(sci, action);
+	show_source(view, doc, &span, action);
 	gtk_text_buffer_set_text(gtk_text_view_get_buffer(view->output), "", 0);
 	clear_inline_values(view, sci);
-	if (!view->swift && length > SCRIPT_PLAYGROUND_LIMIT)
+	view->error_line = 0;
+	view->source_document = 0;
+	if (view->stdin_entry)
+		gtk_entry_set_text(GTK_ENTRY(view->stdin_entry), "");
+	const gchar *failure = NULL;
+	gsize length = 0;
+	gchar *text = snapshot_text(sci, &span, language, action, &length, &failure);
+	if (!text)
 	{
-		insight_i18n_key(G_OBJECT(view->status), "label", "Playground script exceeds 4 MiB");
+		insight_i18n_key(G_OBJECT(view->status), "label", failure);
 		update_buttons(view);
 		return;
 	}
-	gchar *text = length ? sci_get_contents_range(sci, 0, length) : g_strdup("");
 	gchar *directory = doc->real_path ? g_path_get_dirname(doc->real_path) : NULL;
 	gchar *tools = g_build_filename(app->datadir, "insight", "tools", NULL);
 	gboolean values = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(view->inline_values));
@@ -302,6 +339,9 @@ static void run_buffer(PlaygroundView *view, GeanyDocument *doc, gboolean throug
 		.tools_directory = tools,
 		.python_expressions = view->expressions &&
 			gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(view->expressions)),
+		.selection = action == PLAYGROUND_SELECTION,
+		.location = view->swift ? NULL : remember_error,
+		.input_changed = view->swift ? NULL : input_changed,
 	};
 	view->value_document = values ? doc->id : 0;
 	GError *error = NULL;
@@ -311,7 +351,15 @@ static void run_buffer(PlaygroundView *view, GeanyDocument *doc, gboolean throug
 	g_free(text);
 	g_free(directory);
 	if (view->run)
+	{
+		if (!view->swift)
+		{
+			view->source_document = doc->id;
+			view->source_first = span.first + 1;
+			view->source_last = span.last + 1;
+		}
 		set_status(view, "Swift is running…", "Playground is running…");
+	}
 	else
 	{
 		view->value_document = 0;
