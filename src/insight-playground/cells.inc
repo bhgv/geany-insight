@@ -31,31 +31,26 @@ static gsize cell_marker(ScintillaObject *sci, InsightPlaygroundLanguage languag
 	return cursor - text;
 }
 
-/* EN: Return the body around sci's caret for language. next is the offset of
- * the next marker, or -1. title receives the optional owned label.
- * The caller has checked the script size.
- * RU: Возвращает содержимое ячейки у курсора sci для language. next получает
- * смещение следующего маркера либо -1. title получает необязательный заголовок.
- * Вызывающий проверяет размер скрипта. */
-static PlaygroundSpan cell_at_caret(ScintillaObject *sci, InsightPlaygroundLanguage language,
-	gint *next, gchar **title)
+typedef gboolean (*CellVisitor)(gint line, gint position, gint following,
+	const gchar *title, gsize title_length, gpointer data);
+
+/* EN: Scan styled markers in sci for language, calling visit with data until it stops.
+ * RU: Просматривает размеченные маркеры language в sci, вызывая visit с data до остановки. */
+static void scan_cells(ScintillaObject *sci, InsightPlaygroundLanguage language,
+	CellVisitor visit, gpointer data)
 {
 	gint length = sci_get_length(sci);
-	gint last = sci_get_line_count(sci) - 1;
-	PlaygroundSpan span = {0, length, 0, last};
-	gint caret = sci_get_line_from_position(sci, sci_get_current_position(sci));
-	*next = -1;
-	*title = NULL;
 	if (sci_get_end_styled(sci) < length)
 		scintilla_send_message(sci, SCI_COLOURISE, 0, length);
 
 	gchar *text = sci_get_contents(sci, length + 1);
+	const gchar *limit = text + length;
 	const gchar *line = text;
-	for (gint number = 0; number <= last; number++)
+	for (gint number = 0; line < limit; number++)
 	{
 		gint position = line - text;
 		const gchar *end = line;
-		while (end < text + length && *end != '\r' && *end != '\n')
+		while (end < limit && *end != '\r' && *end != '\n')
 			end++;
 		const gchar *following = end;
 		if (*following == '\r')
@@ -63,25 +58,62 @@ static PlaygroundSpan cell_at_caret(ScintillaObject *sci, InsightPlaygroundLangu
 		if (*following == '\n')
 			following++;
 		gsize marker = cell_marker(sci, language, line, end, position);
-		if (marker)
-		{
-			if (number > caret)
-			{
-				*next = position;
-				span.end = position;
-				span.last = number - 1;
-				break;
-			}
-			span.start = following - text;
-			span.first = MIN(number + 1, last);
-			g_free(*title);
-			*title = g_utf8_make_valid(line + marker, MIN(end - line - marker, 160));
-			g_strstrip(*title);
-		}
+		if (marker && !visit(number, position, following - text, line + marker,
+			end - line - marker, data))
+			break;
 		line = following;
 	}
 	g_free(text);
-	return span;
+}
+
+/* EN: Return an owned, display-safe copy of title up to length bytes.
+ * RU: Возвращает безопасную для отображения копию title длиной до length байтов. */
+static gchar *cell_title(const gchar *title, gsize length)
+{
+	return g_strstrip(g_utf8_make_valid(title, MIN(length, 160)));
+}
+
+typedef struct
+{
+	PlaygroundSpan span;
+	gint caret;
+	gint next;
+	gchar *title;
+} CellAtCaret;
+
+/* EN: Build the current range in data from the marker's line, position and
+ * following byte. Keep title of title_length bytes. Stop at the next marker.
+ * RU: Формирует диапазон в data по строке line, позиции position и следующему
+ * байту following. Сохраняет title размером title_length. Останавливается на следующем маркере. */
+static gboolean visit_current_cell(gint line, gint position, gint following,
+	const gchar *title, gsize title_length, gpointer data)
+{
+	CellAtCaret *cell = data;
+	if (line > cell->caret)
+	{
+		cell->next = position;
+		cell->span.end = position;
+		cell->span.last = line - 1;
+		return FALSE;
+	}
+	cell->span.start = following;
+	cell->span.first = MIN(line + 1, cell->span.last);
+	g_free(cell->title);
+	cell->title = cell_title(title, title_length);
+	return TRUE;
+}
+
+/* EN: Return the cell around sci's caret for language, with its next marker or -1.
+ * RU: Возвращает ячейку language у курсора sci со следующим маркером либо -1. */
+static CellAtCaret cell_at_caret(ScintillaObject *sci, InsightPlaygroundLanguage language)
+{
+	CellAtCaret cell = {
+		.span = {0, sci_get_length(sci), 0, sci_get_line_count(sci) - 1},
+		.caret = sci_get_line_from_position(sci, sci_get_current_position(sci)),
+		.next = -1,
+	};
+	scan_cells(sci, language, visit_current_cell, &cell);
+	return cell;
 }
 
 /* EN: Advance view's successful run if the original editor and caret still match.

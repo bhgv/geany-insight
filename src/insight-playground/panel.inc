@@ -34,8 +34,8 @@ static void cell_action(GtkMenuItem *item, gpointer data)
 	run_buffer(data, document_get_current(), action);
 }
 
-/* EN: Create the cell menu button for view and bind its two run commands.
- * RU: Создаёт кнопку меню ячеек view и подключает две команды запуска. */
+/* EN: Create view's cell menu with execution and navigation commands.
+ * RU: Создаёт меню ячеек view с командами выполнения и перехода. */
 static GtkWidget *panel_cell_menu(PlaygroundView *view)
 {
 	GtkWidget *button = gtk_menu_button_new();
@@ -50,6 +50,8 @@ static GtkWidget *panel_cell_menu(PlaygroundView *view)
 	} commands[] = {
 		{"-run-cell", "Run Cell", PLAYGROUND_CELL},
 		{"-run-cell-advance", "Run Cell and Advance", PLAYGROUND_CELL_ADVANCE},
+		{"-run-through-cell", "Run Through Cell", PLAYGROUND_THROUGH_CELL},
+		{"-pick-cell", "Go to Cell…", PLAYGROUND_PICK_CELL},
 	};
 	for (guint i = 0; i < G_N_ELEMENTS(commands); i++)
 	{

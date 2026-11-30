@@ -2,10 +2,11 @@
 /* EN: Connects the script panel to stdin and navigates back to snapshot errors.
  * RU: Подключает панель скриптов к stdin и возвращается к строкам ошибок снимка. */
 
-/* EN: Discard source navigation for view after doc's snapshot becomes stale.
- * RU: Сбрасывает переходы view после устаревания снимка doc. */
+/* EN: Invalidate view's cell catalog and any error jump into an outdated doc snapshot.
+ * RU: Сбрасывает список ячеек view и переход к ошибке в устаревшем снимке doc. */
 static void invalidate_error(PlaygroundView *view, const GeanyDocument *doc)
 {
+	view->cell_revision++;
 	if (DOC_VALID(doc) && doc->id == view->source_document)
 	{
 		view->source_document = 0;

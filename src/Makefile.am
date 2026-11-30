@@ -215,6 +215,7 @@ libgeany_la_SOURCES += \
 	insight-playground.h \
 	insight-playground/menu.inc \
 	insight-playground/cells.inc \
+	insight-playground/cell-picker.inc \
 	insight-playground/panel.inc \
 	insight-playground/interaction.inc \
 	insight-playground/snapshot.inc \

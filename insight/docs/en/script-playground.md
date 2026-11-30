@@ -25,6 +25,10 @@ Start a cell with `# %%` in Python or `-- %%` in Lua in the first column. Add a 
 
 Place the caret in a cell and choose **Cell → Run Cell** or **Cell → Run Cell and Advance** in the Playground panel. The second command moves to the next marker after a successful run if the caret and buffer stayed in place. Each cell starts a fresh interpreter. Include the definitions and imports the cell needs, or use **Run** to execute the file in order with shared state.
 
+**Cell → Go to Cell…** opens the list for the active buffer with titles and line numbers. Type to search by title, or pick a row and press Enter. The list includes code before the first marker and shows the first 4096 entries in larger files.
+
+**Cell → Run Through Cell** starts a fresh process and executes the buffer from the beginning through the end of the current cell. This lets the cell use definitions and imports from earlier blocks. Each invocation reruns that code, including its side effects and input prompts.
+
 Re-running a cell replaces its inline values and keeps the values of other cells in the unchanged buffer. **Clear values** clears the whole buffer's results. The **New Lua Playground** and **New Python Playground** examples include two cells to try.
 
 ## Interactive input

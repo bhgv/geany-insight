@@ -50,6 +50,7 @@ typedef struct
 	gint next_cell;
 	gint initial_caret;
 	gint initial_anchor;
+	guint64 cell_revision;
 	gboolean stopping;
 } PlaygroundView;
 
@@ -58,6 +59,7 @@ static PlaygroundView script_playground;
 
 #include "insight-playground/snapshot.inc"
 #include "insight-playground/cells.inc"
+#include "insight-playground/cell-picker.inc"
 #include "insight-playground/interaction.inc"
 #include "insight-playground/values.inc"
 
@@ -307,8 +309,10 @@ static void show_source(PlaygroundView *view, GeanyDocument *doc, const Playgrou
 	g_free(name);
 }
 
-/* EN: Execute doc's buffer range for action in view. Cell runs replace values only in their range.
- * RU: Выполняет диапазон doc по action в view. Ячейка обновляет значения только своего диапазона. */
+/* EN: Execute doc's range for action in view, or open the cell chooser.
+ * Cell runs replace only the values inside the executed range.
+ * RU: Выполняет диапазон doc по action в view либо открывает список ячеек.
+ * Запуск ячейки меняет значения только в выполненном диапазоне. */
 static void run_buffer(PlaygroundView *view, GeanyDocument *doc, PlaygroundAction action)
 {
 	InsightPlaygroundLanguage language = playground_language(doc);
@@ -320,33 +324,46 @@ static void run_buffer(PlaygroundView *view, GeanyDocument *doc, PlaygroundActio
 		return;
 	}
 	reveal_page(view);
+	ScintillaObject *sci = doc->editor->sci;
+	gboolean replay = action == PLAYGROUND_THROUGH_CELL;
+	gboolean cell = action == PLAYGROUND_CELL || action == PLAYGROUND_CELL_ADVANCE || replay;
+	if ((cell || action == PLAYGROUND_PICK_CELL) && sci_get_length(sci) > SCRIPT_PLAYGROUND_LIMIT)
+	{
+		ui_set_statusbar(FALSE, "%s", insight_tr("Playground script exceeds 4 MiB"));
+		return;
+	}
+	if (action == PLAYGROUND_PICK_CELL)
+	{
+		pick_cell(view, doc, language);
+		return;
+	}
 	if (view->run)
 		return;
-
-	ScintillaObject *sci = doc->editor->sci;
 	if (action == PLAYGROUND_SELECTION && !has_run_selection(sci))
 	{
 		ui_set_statusbar(FALSE, "%s", insight_tr("Select one continuous range to run it"));
 		return;
 	}
 
-	gboolean cell = action == PLAYGROUND_CELL || action == PLAYGROUND_CELL_ADVANCE;
-	if (cell && sci_get_length(sci) > SCRIPT_PLAYGROUND_LIMIT)
+	CellAtCaret current = {.next = -1};
+	PlaygroundSpan span;
+	if (cell)
 	{
-		ui_set_statusbar(FALSE, "%s", insight_tr("Playground script exceeds 4 MiB"));
-		return;
+		current = cell_at_caret(sci, language);
+		span = current.span;
 	}
-	gint next_cell = -1;
-	gchar *title = NULL;
-	PlaygroundSpan span = cell ? cell_at_caret(sci, language, &next_cell, &title) : snapshot_span(sci, action);
+	else
+		span = snapshot_span(sci, action);
+	if (replay)
+		span.first = span.start = 0;
 	if (cell && span.start == span.end)
 	{
 		ui_set_statusbar(FALSE, "%s", insight_tr("This Playground cell is empty"));
-		g_free(title);
+		g_free(current.title);
 		return;
 	}
-	show_source(view, doc, &span, action, title);
-	g_free(title);
+	show_source(view, doc, &span, action, replay ? NULL : current.title);
+	g_free(current.title);
 	gtk_text_buffer_set_text(gtk_text_view_get_buffer(view->output), "", 0);
 	if (cell)
 		clear_value_lines(view, sci, span.first, span.last);
@@ -354,7 +371,7 @@ static void run_buffer(PlaygroundView *view, GeanyDocument *doc, PlaygroundActio
 		clear_inline_values(view, sci);
 	view->error_line = 0;
 	view->source_document = 0;
-	view->next_cell = action == PLAYGROUND_CELL_ADVANCE ? next_cell : -1;
+	view->next_cell = action == PLAYGROUND_CELL_ADVANCE ? current.next : -1;
 	view->initial_caret = sci_get_current_position(sci);
 	view->initial_anchor = scintilla_send_message(sci, SCI_GETANCHOR, 0, 0);
 	if (view->stdin_entry)

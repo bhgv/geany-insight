@@ -35,6 +35,23 @@ static const gchar python_cells[] =
 	"# %% End\n"
 	"error_outside_the_prompt()\n";
 
+static const gchar python_replay[] =
+	"# %% Setup\n"
+	"from math import sqrt\n"
+	"number = 81\n"
+	"# %% Result\n"
+	"watch(sqrt(number))\n"
+	"# %% Unreached\n"
+	"raise RuntimeError('executed a later cell')\n";
+
+static const gchar lua_replay[] =
+	"local count = 3\n"
+	"-- %% Double\n"
+	"local result = count * 2\n"
+	"watch(result)\n"
+	"-- %% Unreached\n"
+	"error('executed a later cell')\n";
+
 /* EN: Set the caret in doc to the beginning of zero-based line.
  * RU: Ставит курсор doc в начало строки line от нуля. */
 static void choose_cell_line(GeanyDocument *doc, gint line)
@@ -61,6 +78,31 @@ static void panel_cell_command(const gchar *name)
 	GtkWidget *item = named(GTK_WIDGET(popup), name);
 	g_assert_true(GTK_IS_MENU_ITEM(item));
 	gtk_menu_item_activate(GTK_MENU_ITEM(item));
+}
+
+/* EN: Select the second row in the native chooser. data is its expected title.
+ * RU: Выбирает вторую строку в штатном списке. data содержит ожидаемый заголовок. */
+static gboolean choose_second_cell(gpointer data)
+{
+	GList *windows = gtk_window_list_toplevels();
+	GtkWidget *dialog = NULL;
+	for (GList *item = windows; item && !dialog; item = item->next)
+		if (g_strcmp0(gtk_widget_get_name(item->data), "insight-playground-cell-picker") == 0)
+			dialog = item->data;
+	g_list_free(windows);
+	g_assert_true(GTK_IS_DIALOG(dialog));
+	GtkTreeView *tree = GTK_TREE_VIEW(named(dialog, "insight-playground-cell-list"));
+	GtkTreeModel *model = gtk_tree_view_get_model(tree);
+	g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 3);
+	GtkTreeIter iter;
+	g_assert_true(gtk_tree_model_iter_nth_child(model, &iter, NULL, 1));
+	gchar *title = NULL;
+	gtk_tree_model_get(model, &iter, 1, &title, -1);
+	g_assert_cmpstr(title, ==, data);
+	g_free(title);
+	gtk_tree_selection_select_iter(gtk_tree_view_get_selection(tree), &iter);
+	gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+	return G_SOURCE_REMOVE;
 }
 
 /* EN: Exercise both interpreters and finish through the native quit action. data is unused.
@@ -155,8 +197,37 @@ static gboolean cells_step(gpointer data)
 		case 10:
 			assert_cell_line(doc, 0);
 			g_assert_cmpstr(gtk_label_get_text(status), ==, "Playground finished");
+			edit(python_replay);
+			choose_cell_line(doc, 0);
+			g_idle_add(choose_second_cell, "Result");
+			panel_cell_command("insight-script-playground-pick-cell");
+			assert_cell_line(doc, 3);
+			panel_cell_command("insight-script-playground-run-through-cell");
+			break;
+		case 11:
+			assert_cell_line(doc, 3);
+			g_assert_cmpstr(gtk_label_get_text(status), ==, "Playground finished");
+			g_assert_true(annotation_contains(4, "9.0"));
+			g_assert_false(output_contains("executed a later cell"));
+			check_snapshot(python_path, python_disk, python_replay);
 			document_set_text_changed(doc, FALSE);
-			g_print("Lua and Python cells passed CRLF, multiline strings, local values, and guarded advancement\n");
+			doc = document_open_file(lua_path, FALSE, NULL, NULL);
+			g_assert_true(DOC_VALID(doc));
+			edit(lua_replay);
+			choose_cell_line(doc, 0);
+			g_idle_add(choose_second_cell, "Double");
+			command("insight-tools-lua-playground-pick-cell");
+			assert_cell_line(doc, 1);
+			command("insight-tools-lua-playground-through-cell");
+			break;
+		case 12:
+			assert_cell_line(doc, 1);
+			g_assert_cmpstr(gtk_label_get_text(status), ==, "Playground finished");
+			g_assert_true(annotation_contains(3, "6"));
+			g_assert_false(output_contains("executed a later cell"));
+			check_snapshot(lua_path, lua_disk, lua_replay);
+			document_set_text_changed(doc, FALSE);
+			g_print("Lua and Python cells passed boundaries, guarded advancement, navigation and shared-prefix execution\n");
 			gtk_menu_item_activate(GTK_MENU_ITEM(ui_lookup_widget(window, "menu_quit1")));
 			return G_SOURCE_REMOVE;
 	}

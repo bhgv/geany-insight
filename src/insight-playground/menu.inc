@@ -6,8 +6,8 @@ typedef struct
 {
 	const gchar *filetype;
 	const gchar *sample;
-	const gchar *labels[6];
-	const gchar *names[6];
+	const gchar *labels[8];
+	const gchar *names[8];
 } PlaygroundMenu;
 
 static const PlaygroundMenu playground_menus[] = {
@@ -27,13 +27,15 @@ static const PlaygroundMenu playground_menus[] = {
 		"end\n"
 		"watch(squares)\n"
 		"print(\"Squares:\", table.concat(squares, \", \"))\n"
-		"\n-- %% Powers\n"
-		"watch(2 ^ 10)\n",
+		"\n-- %% Count\n"
+		"watch(#squares)\n",
 		{"New Lua Playground", "Run Lua Buffer in Playground", "Run Lua Playground to Cursor",
-			"Run Lua Selection in Playground", "Run Lua Cell in Playground", "Run Lua Cell and Advance"},
+			"Run Lua Selection in Playground", "Run Lua Cell in Playground", "Run Lua Cell and Advance",
+			"Run Through Lua Cell", "Go to Lua Cell…"},
 		{"insight-tools-new-lua-playground", "insight-tools-run-lua-playground", "insight-tools-lua-playground-to-cursor",
 			"insight-tools-lua-playground-selection", "insight-tools-lua-playground-cell",
-			"insight-tools-lua-playground-advance"},
+			"insight-tools-lua-playground-advance", "insight-tools-lua-playground-through-cell",
+			"insight-tools-lua-playground-pick-cell"},
 	},
 	[INSIGHT_PLAYGROUND_PYTHON] = {
 		"Python",
@@ -43,13 +45,15 @@ static const PlaygroundMenu playground_menus[] = {
 		"squares\n"
 		"watch(sum(squares))\n"
 		"print(\"Squares:\", squares)\n"
-		"\n# %% Powers\n"
-		"2 ** 10\n",
+		"\n# %% Largest\n"
+		"max(squares)\n",
 		{"New Python Playground", "Run Python Buffer in Playground", "Run Python Playground to Cursor",
-			"Run Python Selection in Playground", "Run Python Cell in Playground", "Run Python Cell and Advance"},
+			"Run Python Selection in Playground", "Run Python Cell in Playground", "Run Python Cell and Advance",
+			"Run Through Python Cell", "Go to Python Cell…"},
 		{"insight-tools-new-python-playground", "insight-tools-run-python-playground", "insight-tools-python-playground-to-cursor",
 			"insight-tools-python-playground-selection", "insight-tools-python-playground-cell",
-			"insight-tools-python-playground-advance"},
+			"insight-tools-python-playground-advance", "insight-tools-python-playground-through-cell",
+			"insight-tools-python-playground-pick-cell"},
 	},
 };
 

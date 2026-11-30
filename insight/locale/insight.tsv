@@ -3909,3 +3909,13 @@ Run Python Cell in Playground	Выполнить ячейку Python в Playgrou
 Run Python Cell and Advance	Выполнить ячейку Python и перейти к следующей
 This Playground cell is empty	Эта ячейка Playground пуста
 Cell	Ячейка
+Go to Cell	Перейти к ячейке
+Go to Cell…	Перейти к ячейке…
+Go to Lua Cell…	Перейти к ячейке Lua…
+Go to Python Cell…	Перейти к ячейке Python…
+Run Through Cell	Выполнить до конца ячейки
+Run Through Lua Cell	Выполнить до конца ячейки Lua
+Run Through Python Cell	Выполнить до конца ячейки Python
+Untitled cell	Ячейка без заголовка
+Before the first marker	До первого маркера
+Showing the first 4096 Playground cells	Показаны первые 4096 ячеек Playground

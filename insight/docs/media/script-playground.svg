@@ -26,7 +26,7 @@
       <text x="607" y="141">Source annotations</text>
     </g>
     <g font-size="13">
-      <text x="125" y="112">Buffer, range or cell</text>
+      <text x="125" y="112">Buffer, range or cell prefix</text>
       <text x="366" y="112">Fresh interpreter with stdin</text>
       <text x="607" y="66">Output, input and exit status</text>
       <text x="607" y="160">Inline values and error jump</text>
