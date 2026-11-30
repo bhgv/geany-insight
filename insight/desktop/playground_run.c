@@ -10,6 +10,9 @@
 # include <signal.h>
 # include <unistd.h>
 #endif
+#ifdef G_OS_WIN32
+# include <windows.h>
+#endif
 
 #define PLAYGROUND_OUTPUT_LIMIT (256u * 1024u)
 #define PLAYGROUND_EVENT_LIMIT (96u * 1024u + 256u)
@@ -32,9 +35,14 @@ struct InsightPlaygroundRun
 	gchar *working_directory;
 	gchar *snapshot;
 	gchar *events;
-	gchar *shell_control;
+	gchar *debug_control;
 	guint shell_serial;
-	gint shell_group;
+	gint script_group;
+	gboolean java_run;
+	guint java_serial;
+#ifdef G_OS_WIN32
+	HANDLE java_job;
+#endif
 	GFileInputStream *event_input;
 	GString *pending;
 	GString *pending_events;
@@ -53,7 +61,7 @@ struct InsightPlaygroundRun
 	InsightPlaygroundOutput output;
 	InsightPlaygroundValue value;
 	InsightPlaygroundLocation location;
-	InsightPlaygroundLocation shell_paused;
+	InsightPlaygroundLocation paused;
 	InsightShellRange shell_range;
 	InsightShellVariable shell_variable;
 	InsightPlaygroundInput input_changed;
@@ -63,10 +71,32 @@ struct InsightPlaygroundRun
 
 static void interrupt_run(InsightPlaygroundRun *run, InsightPlaygroundRunResult result);
 
-/* EN: Remove the private inputs and compiler files of run. Only immediate
- * files inside the owned directory are removed.
- * RU: Удаляет закрытые исходники и файлы компилятора run. Удаляются только
- * файлы непосредственно в принадлежащем запуску каталоге. */
+/* EN: Delete the private Java compiler directory at path without following symlinks.
+ * RU: Удаляет закрытый каталог компилятора Java по path без обхода символических ссылок. */
+static void remove_java_classes(const gchar *path)
+{
+	if (!g_file_test(path, G_FILE_TEST_IS_SYMLINK))
+	{
+		GDir *dir = g_dir_open(path, 0, NULL);
+		if (dir)
+		{
+			const gchar *name;
+			while ((name = g_dir_read_name(dir)))
+			{
+				gchar *child = g_build_filename(path, name, NULL);
+				remove_java_classes(child);
+				g_free(child);
+			}
+			g_dir_close(dir);
+			g_rmdir(path);
+			return;
+		}
+	}
+	g_unlink(path);
+}
+
+/* EN: Remove private files of run, including its Java classes when present.
+ * RU: Удаляет закрытые файлы run, включая классы Java при наличии. */
 static void remove_snapshot(InsightPlaygroundRun *run)
 {
 	g_clear_handle_id(&run->value_timer, g_source_remove);
@@ -80,7 +110,10 @@ static void remove_snapshot(InsightPlaygroundRun *run)
 			while ((name = g_dir_read_name(directory)))
 			{
 				gchar *path = g_build_filename(run->directory, name, NULL);
-				g_unlink(path);
+				if (run->java_run && g_str_equal(name, "classes"))
+					remove_java_classes(path);
+				else
+					g_unlink(path);
 				g_free(path);
 			}
 			g_dir_close(directory);
@@ -89,7 +122,7 @@ static void remove_snapshot(InsightPlaygroundRun *run)
 	}
 	g_clear_pointer(&run->snapshot, g_free);
 	g_clear_pointer(&run->events, g_free);
-	g_clear_pointer(&run->shell_control, g_free);
+	g_clear_pointer(&run->debug_control, g_free);
 	g_clear_pointer(&run->directory, g_free);
 }
 
@@ -99,6 +132,10 @@ static void remove_snapshot(InsightPlaygroundRun *run)
  * RU: Освобождает run после завершения асинхронного чтения, ввода и ожидания процесса. */
 static void free_run(InsightPlaygroundRun *run)
 {
+#ifdef G_OS_WIN32
+	if (run->java_job)
+		CloseHandle(run->java_job);
+#endif
 	remove_snapshot(run);
 	g_clear_object(&run->process);
 	g_clear_object(&run->cancel_read);
@@ -150,8 +187,12 @@ static void interrupt_run(InsightPlaygroundRun *run, InsightPlaygroundRunResult 
 	if (run->waiting)
 	{
 #ifdef G_OS_UNIX
-		if (run->shell_group > 0)
-			kill(-run->shell_group, SIGKILL);
+		if (run->script_group > 0)
+			kill(-run->script_group, SIGKILL);
+#endif
+#ifdef G_OS_WIN32
+		if (run->java_job)
+			TerminateJobObject(run->java_job, 1);
 #endif
 		g_subprocess_force_exit(run->process);
 	}
@@ -350,7 +391,7 @@ InsightPlaygroundRun *insight_playground_run_start(const gchar *source, gsize le
 	run->location = options->location;
 	if (options->shell_check && options->location)
 		run->shell_check_output = g_string_new(NULL);
-	run->shell_paused = options->shell_paused;
+	run->paused = options->paused;
 	run->shell_range = options->shell_range;
 	run->shell_variable = options->shell_variable;
 	run->input_changed = options->input_changed;
@@ -360,6 +401,7 @@ InsightPlaygroundRun *insight_playground_run_start(const gchar *source, gsize le
 	run->working_directory = g_strdup(options->directory);
 	run->cancel_read = g_cancellable_new();
 	run->preparing = options->language == INSIGHT_PLAYGROUND_SWIFT && value != NULL;
+	run->java_run = options->language == INSIGHT_SCRIPT_JAVA;
 	run->directory = g_dir_make_tmp("geany-playground-XXXXXX", error);
 	if (run->directory)
 	{
@@ -367,7 +409,7 @@ InsightPlaygroundRun *insight_playground_run_start(const gchar *source, gsize le
 		if (options->language == INSIGHT_PLAYGROUND_SWIFT)
 			name = run->preparing ? "main.swift" : "Playground.swift";
 		run->snapshot = g_build_filename(run->directory, name, NULL);
-		if (value || (run->location && !options->shell_check) || run->shell_paused)
+		if (value || (run->location && !options->shell_check) || run->paused)
 			run->events = g_build_filename(run->directory, "values.tsv", NULL);
 		if (g_file_set_contents(run->snapshot, source, length, error) &&
 			(!run->events || prepare_events(run, error)))
@@ -401,7 +443,7 @@ void insight_playground_run_close(InsightPlaygroundRun *run)
 	run->output = NULL;
 	run->value = NULL;
 	run->location = NULL;
-	run->shell_paused = NULL;
+	run->paused = NULL;
 	run->shell_range = NULL;
 	run->shell_variable = NULL;
 	run->input_changed = NULL;

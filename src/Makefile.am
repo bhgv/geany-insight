@@ -214,6 +214,7 @@ libgeany_la_SOURCES += \
 	insight-workbench.c \
 	insight-playground.c \
 	insight-shell.c insight-shell.h \
+	insight-java.c insight-java.h insight-java-window.inc \
 	insight-shell-breakpoints.inc insight-shell-inspect.inc \
 	insight-shell-settings.inc insight-shell-source.inc insight-shell-window.inc \
 	insight-shell-state.inc insight-shell-breakpoint-state.inc insight-shell-editor.inc \
@@ -241,6 +242,7 @@ libgeany_la_SOURCES += \
 	../insight/desktop/playground_events.inc \
 	../insight/desktop/playground_programs.inc \
 	../insight/desktop/shell_program.inc \
+	../insight/desktop/java_program.inc \
 	../insight/desktop/swift_lsp_transport.c \
 	../insight/desktop/swift_lsp_transport.h \
 	insight-workbench/workspace/panel-state.inc \

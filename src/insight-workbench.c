@@ -54,6 +54,7 @@
 #include "insight-overview.h"
 #include "insight-help.h"
 #include "insight-shell.h"
+#include "insight-java.h"
 #include "insight-symbol-view.h"
 #include "toolbar.h"
 #include "search.h"

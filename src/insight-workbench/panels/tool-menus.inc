@@ -53,6 +53,10 @@ static void create_native_lua(void)
     insight_shell_menu(ash, TRUE);
     tool_help(ash, "Shell Scripting Help…", "shell-scripting.md");
 
+    GtkWidget *java = tool_submenu("Java");
+    insight_java_menu(java);
+    tool_help(java, "Java Debugger Help…", "java-debugger.md");
+
     GtkWidget *swift_language = tool_submenu("Swift Language");
     insight_swift_language_menu(swift_language);
     tool_help(swift_language, "Swift Language Help…", "swift-playground.md");

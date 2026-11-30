@@ -370,25 +370,27 @@ static gboolean timeout(gpointer data)
 #include "script_playground_interaction.inc"
 #include "script_playground_cells.inc"
 #include "shell_editor_gui.inc"
+#include "java_editor_gui.inc"
 
-/* EN: Run Geany against temporary scripts. argc and argv select the test scenario.
- * Return 77 without an opted-in display or Python runtime.
- * RU: Запускает Geany с временными скриптами. argc и argv выбирают сценарий проверки.
- * Возвращает 77 без включённой проверки GUI либо Python. */
+/* EN: Run Geany against temporary sources. argc and argv select the test scenario.
+ * Return 77 without an opted-in display or the chosen runtime.
+ * RU: Запускает Geany с временными исходниками. argc и argv выбирают сценарий проверки.
+ * Возвращает 77 без включённой проверки GUI либо выбранной среды. */
 int main(int argc, char **argv)
 {
 	gboolean interactive = argc > 1 && g_str_equal(argv[1], "--interaction");
 	gboolean cells = argc > 1 && g_str_equal(argv[1], "--cells");
+	gboolean java = argc > 1 && g_str_equal(argv[1], "--java");
 	shell_fixture_ash = argc > 1 && g_str_equal(argv[1], "--ash");
 	gboolean shell = shell_fixture_ash || (argc > 1 && g_str_equal(argv[1], "--bash"));
 	if (!g_getenv("GEANY_RUN_GUI_TESTS") || (!g_getenv("DISPLAY") && !g_getenv("WAYLAND_DISPLAY")))
 		return 77;
-	gchar *python = g_find_program_in_path("python3");
-	if (!python)
-		python = g_find_program_in_path("python");
-	if (!python)
+	gchar *runtime = java ? (java_runtime_available() ? g_strdup("java") : NULL) : g_find_program_in_path("python3");
+	if (!runtime && !java)
+		runtime = g_find_program_in_path("python");
+	if (!runtime)
 		return 77;
-	g_free(python);
+	g_free(runtime);
 	if (shell)
 	{
 #ifndef G_OS_UNIX
@@ -405,20 +407,27 @@ int main(int argc, char **argv)
 
 	gchar *directory = g_dir_make_tmp("script-playground-native-XXXXXX", NULL);
 	g_assert_nonnull(directory);
-	lua_path = g_build_filename(directory, shell ? "Steps.sh" : "Squares Lua.lua", NULL);
-	const gchar *second = shell ? (shell_fixture_ash ? "Plain.ash" : "Plain.bash") : "Squares Python.py";
-	python_path = g_build_filename(directory, second, NULL);
+	gchar *source_directory = java ? g_build_filename(directory, "Source Tree", "demo", NULL) : g_strdup(directory);
+	g_assert_cmpint(g_mkdir_with_parents(source_directory, 0700), ==, 0);
+	lua_path = g_build_filename(source_directory, java ? "Demo.java" : shell ? "Steps.sh" : "Squares Lua.lua", NULL);
+	const gchar *second = java ? "Seed.java" : shell ? (shell_fixture_ash ? "Plain.ash" : "Plain.bash") : "Squares Python.py";
+	python_path = g_build_filename(source_directory, second, NULL);
+	g_free(source_directory);
 	gchar *lua_module = g_build_filename(directory, "playground_seed.lua", NULL);
 	gchar *python_module = g_build_filename(directory, "playground_seed.py", NULL);
 	gchar *profile = g_build_filename(directory, "profile", NULL);
 	const gchar *shell_disk = shell_fixture_ash ? "#!/usr/bin/busybox ash\n" : "#!/usr/bin/env -S bash -e\n";
-	g_assert_true(g_file_set_contents(lua_path, shell ? shell_disk : lua_disk, -1, NULL));
-	g_assert_true(g_file_set_contents(python_path, shell ? "# an extension-only shell script\n" : python_disk, -1, NULL));
+	const gchar *first_source = java ? "package demo; public class Demo {}\n" : shell ? shell_disk : lua_disk;
+	const gchar *second_source = java ? "package demo; class Seed { static int base() { return 21; } }\n" :
+		shell ? "# an extension-only shell script\n" : python_disk;
+	g_assert_true(g_file_set_contents(lua_path, first_source, -1, NULL));
+	g_assert_true(g_file_set_contents(python_path, second_source, -1, NULL));
 	g_assert_true(g_file_set_contents(lua_module, "return {1, 2, 3, 4}\n", -1, NULL));
 	g_assert_true(g_file_set_contents(python_module, "numbers = [1, 2, 3, 4]\n", -1, NULL));
 	gchar *args[] = {"script-playground-test", "--new-instance", "--no-session", "--config", profile, lua_path, NULL};
 	g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL);
-	GSourceFunc scenario = shell ? shell_test_step : cells ? cells_step : interactive ? interaction_step : step;
+	GSourceFunc scenario = java ? java_test_step : shell ? shell_test_step : cells ? cells_step :
+		interactive ? interaction_step : step;
 	g_timeout_add(125, scenario, NULL);
 	g_timeout_add_seconds(36, timeout, NULL);
 	int result = main_lib(6, args);

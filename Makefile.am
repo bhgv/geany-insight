@@ -562,7 +562,7 @@ insighttooldir = $(pkgdatadir)/insight/tools
 dist_insighttool_DATA = insight/tools/ai_client.py insight/tools/remote_pack.py insight/tools/python_debug.py
 dist_insighttool_DATA += insight/tools/swift_lsp.py insight/tools/swift_lsp_actions.py \
 	insight/tools/swift_lsp_protocol.py insight/tools/swift_playground_logger.swift
-dist_insighttool_DATA += insight/tools/python_playground.py insight/tools/shell_debug.py
+dist_insighttool_DATA += insight/tools/python_playground.py insight/tools/shell_debug.py insight/tools/JavaRunner.java
 
 insightdoc_DATA += insight/docs/console-ai.md
 dist_insightdocmedia_DATA += insight/docs/media/console-ai.svg
@@ -611,7 +611,9 @@ insightdoc_DATA += insight/docs/project-database.md
 insightdoc_DATA += insight/docs/swift-playground.md
 insightdoc_DATA += insight/docs/script-playground.md
 insightdoc_DATA += insight/docs/shell-scripting.md
+insightdoc_DATA += insight/docs/java-debugger.md
 dist_insightdocmedia_DATA += insight/docs/media/shell-scripting.svg
+dist_insightdocmedia_DATA += insight/docs/media/java-debugger.svg
 dist_insightdocmedia_DATA += insight/docs/media/swift-playground.svg insight/docs/media/swift-playground.jpg
 dist_insightdocmedia_DATA += insight/docs/media/swift-language.jpg
 dist_insightdocmedia_DATA += insight/docs/media/swift-rename.jpg insight/docs/media/swift-calls.jpg
@@ -620,7 +622,7 @@ dist_insightdocmedia_DATA += insight/docs/media/script-playground.svg \
 EXTRA_DIST += insight/tests/swift_playground_gui_test.c
 EXTRA_DIST += insight/tests/script_playground_gui_test.c insight/tests/script_playground_interaction.inc
 EXTRA_DIST += insight/tests/script_playground_cells.inc
-EXTRA_DIST += insight/tests/shell_editor_gui.inc
+EXTRA_DIST += insight/tests/shell_editor_gui.inc insight/tests/java_editor_gui.inc
 EXTRA_DIST += insight/tests/swift_language_gui_test.c
 EXTRA_DIST += insight/tests/swift_refactoring_gui.inc
 dist_insightdocmedia_DATA += insight/docs/media/project-database.svg insight/docs/media/aligned-diff.jpg

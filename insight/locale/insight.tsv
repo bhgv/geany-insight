@@ -3920,6 +3920,32 @@ Untitled cell	Ячейка без заголовка
 Before the first marker	До первого маркера
 Showing the first 4096 Playground cells	Показаны первые 4096 ячеек Playground
 Shell Scripting Help…	Справка по Bash и ash…
+Java Debugger	Отладчик Java
+Java Debugger Help…	Справка по отладчику Java…
+Run Current Java Buffer	Выполнить текущий буфер Java
+Check Java Compilation	Проверить компиляцию Java
+Debug Current Java Buffer…	Отладить текущий буфер Java…
+Clear Java Breakpoints	Снять все точки останова Java
+Open a Java source file in the editor	Откройте исходник Java в редакторе
+Java source exceeds 4 MiB	Размер исходника Java превышает 4 МиБ
+Java tools require UTF-8 source without NUL bytes	Для инструментов Java нужен исходник UTF-8 без нулевых байтов
+Could not start Java	Не удалось запустить Java
+Install JDK 17 or newer to run Java	Для запуска Java установите JDK 17 или новее
+Could not manage the Java process group	Не удалось создать группу процессов Java
+Java running…	Java выполняется…
+Java paused at line {value}	Java остановлена на строке {value}
+Java debugger paused	Пауза отладчика Java
+Java exited with status {value}	Java завершилась с кодом {value}
+Java compilation check passed	Проверка компиляции Java прошла
+Java finished	Выполнение Java завершено
+Java stopped	Выполнение Java остановлено
+Java reached the output limit	Java достигла предела вывода
+Java interrupted	Выполнение Java прервано
+Step Into	Шаг с заходом
+Step Over	Шаг с обходом
+Step Out	Выйти из метода
+Stack	Стек
+Locals	Локальные переменные
 Shell Run Settings	Параметры запуска скрипта оболочки
 Shell Run Settings…	Параметры запуска скрипта оболочки…
 Remember for this file	Запомнить для этого файла

@@ -1141,6 +1141,8 @@ test('Insight native Bash editor and stepping GUI', script_playground_gui_test,
  args: ['--bash'], timeout: 45, is_parallel: false)
 test('Insight native ash editor and stepping GUI', script_playground_gui_test,
  args: ['--ash'], timeout: 45, is_parallel: false)
+test('Insight native Java compiler and debugger GUI', script_playground_gui_test,
+ args: ['--java'], timeout: 45, is_parallel: false)
 
 swift_language_gui_test = executable('test_insight_swift_language_gui',
  '../insight/tests/swift_language_gui_test.c', dependencies: test_deps)

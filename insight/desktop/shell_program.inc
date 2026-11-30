@@ -5,7 +5,7 @@
 #ifdef G_OS_UNIX
 /* EN: Put the child in its own session before exec. data is unused.
  * RU: Помещает дочерний процесс в собственный сеанс до exec. data не используется. */
-static void shell_child_setup(gpointer data)
+static void script_child_setup(gpointer data)
 {
 	(void)data;
 	if (setsid() < 0)
@@ -44,9 +44,9 @@ static void spawn_shell(InsightPlaygroundRun *run, const InsightPlaygroundOption
 	}
 
 #ifdef G_OS_UNIX
-	g_subprocess_launcher_set_child_setup(launcher, shell_child_setup, NULL, NULL);
+	g_subprocess_launcher_set_child_setup(launcher, script_child_setup, NULL, NULL);
 #endif
-	if (options->shell_paused || options->shell_check)
+	if (options->paused || options->shell_check)
 	{
 		g_subprocess_launcher_unsetenv(launcher, "BASH_ENV");
 		g_subprocess_launcher_unsetenv(launcher, "ENV");
@@ -54,7 +54,7 @@ static void spawn_shell(InsightPlaygroundRun *run, const InsightPlaygroundOption
 	if (options->shell_check)
 		g_subprocess_launcher_setenv(launcher, "LC_ALL", "C", TRUE);
 
-	if (options->shell_paused)
+	if (options->paused)
 	{
 #ifdef G_OS_UNIX
 		const gchar *configured = g_getenv("GEANY_INSIGHT_PYTHON");
@@ -64,15 +64,15 @@ static void spawn_shell(InsightPlaygroundRun *run, const InsightPlaygroundOption
 		if (python)
 		{
 			gchar *helper = g_build_filename(options->tools_directory, "shell_debug.py", NULL);
-			run->shell_control = g_build_filename(run->directory, "control", NULL);
+			run->debug_control = g_build_filename(run->directory, "control", NULL);
 			const gchar *prefix[] = {python, "-I", "-u", helper, run->snapshot, run->events,
-				run->shell_control, program, applet ? applet : ""};
+				run->debug_control, program, applet ? applet : ""};
 			GPtrArray *argv = g_ptr_array_sized_new(G_N_ELEMENTS(prefix) + 1);
 			for (guint i = 0; i < G_N_ELEMENTS(prefix); i++)
 				g_ptr_array_add(argv, (gpointer)prefix[i]);
 			append_shell_arguments(argv, options);
-			if (g_file_set_contents(run->shell_control, "", 0, error) &&
-				insight_script_breakpoints(run, options->shell_breakpoints, error))
+			if (g_file_set_contents(run->debug_control, "", 0, error) &&
+				insight_script_breakpoints(run, options->breakpoints, error))
 				run->process = g_subprocess_launcher_spawnv(launcher, (const gchar *const *)argv->pdata, error);
 			g_ptr_array_unref(argv);
 			g_free(helper);
@@ -105,7 +105,7 @@ static void spawn_shell(InsightPlaygroundRun *run, const InsightPlaygroundOption
 		guint64 id = 0;
 		const gchar *identifier = g_subprocess_get_identifier(run->process);
 		if (identifier && g_ascii_string_to_unsigned(identifier, 10, 1, G_MAXINT, &id, NULL))
-			run->shell_group = id;
+			run->script_group = id;
 	}
 #endif
 	g_free(program);
@@ -116,10 +116,10 @@ static void spawn_shell(InsightPlaygroundRun *run, const InsightPlaygroundOption
 static gboolean shell_request(InsightPlaygroundRun *run, guint line, const gchar *action,
 	const gchar *argument, GError **error)
 {
-	if (!run || !run->shell_control || !run->waiting || !line)
+	if (!run || !run->debug_control || !run->waiting || !line)
 		return FALSE;
 	gchar *record = g_strdup_printf("%u %u %s %s\n", line, ++run->shell_serial, action, argument);
-	gboolean sent = g_file_set_contents(run->shell_control, record, -1, error);
+	gboolean sent = g_file_set_contents(run->debug_control, record, -1, error);
 	g_free(record);
 	return sent;
 }
@@ -140,7 +140,7 @@ gboolean insight_script_resume(InsightPlaygroundRun *run, guint line, gboolean c
  * RU: Заменяет строки точек останова lines для run. При сбое записи возвращает false с error. */
 gboolean insight_script_breakpoints(InsightPlaygroundRun *run, const gchar *lines, GError **error)
 {
-	if (!run || !run->shell_control)
+	if (!run || !run->debug_control)
 		return FALSE;
 	gchar *path = g_build_filename(run->directory, "breakpoints", NULL);
 	gboolean saved = g_file_set_contents(path, lines ? lines : "", -1, error);

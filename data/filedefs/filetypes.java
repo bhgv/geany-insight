@@ -46,6 +46,5 @@ context_action_cmd=
 
 [build_settings]
 # %f will be replaced by the complete filename
-# %e will be replaced by the filename without extension
-compiler=javac "%f"
-run_cmd=java "%e"
+compiler=javac -g "%f"
+run_cmd=java "%f"

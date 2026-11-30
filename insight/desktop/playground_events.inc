@@ -78,13 +78,13 @@ static void publish_shell_variable(InsightPlaygroundRun *run, gboolean failed)
 	g_free(value);
 }
 
-/* EN: Deliver complete value, source and shell debugger records for run. Keep an incomplete line.
- * RU: Передаёт полные записи значений, позиций и отладки оболочки для run. Сохраняет неполную строку. */
+/* EN: Deliver complete value, source and debugger records for run. Keep an incomplete line.
+ * RU: Передаёт полные записи значений, позиций и отладки для run. Сохраняет неполную строку. */
 static void dispatch_events(InsightPlaygroundRun *run)
 {
 	GString *pending = run->pending_events;
 	gsize offset = 0;
-	while (offset < pending->len && (run->value || run->location || run->shell_paused))
+	while (offset < pending->len && (run->value || run->location || run->paused))
 	{
 		const gchar *start = pending->str + offset;
 		const gchar *end = memchr(start, '\n', pending->len - offset);
@@ -102,9 +102,9 @@ static void dispatch_events(InsightPlaygroundRun *run)
 		if (run->location && fields == 2 && g_str_equal(columns[0], "error") &&
 			g_ascii_string_to_unsigned(columns[1], 10, 1, G_MAXINT, &line, NULL))
 			run->location(line, run->data);
-		else if (run->shell_paused && fields == 2 && g_str_equal(columns[0], "step") &&
-			g_ascii_string_to_unsigned(columns[1], 10, 1, G_MAXINT, &line, NULL))
-			run->shell_paused(line, run->data);
+		else if (run->paused && fields == 2 && g_str_equal(columns[0], "step") &&
+			g_ascii_string_to_unsigned(columns[1], 10, run->java_run ? 0 : 1, G_MAXINT, &line, NULL))
+			run->paused(line, run->data);
 		else if (run->shell_range && fields == 3 && g_str_equal(columns[0], "range") &&
 			g_ascii_string_to_unsigned(columns[1], 10, 1, G_MAXINT, &line, NULL) &&
 			g_ascii_string_to_unsigned(columns[2], 10, line, G_MAXINT, &last, NULL))
@@ -136,7 +136,7 @@ static void publish_values(InsightPlaygroundRun *run, gsize budget)
 {
 	gchar bytes[4096];
 	budget = MIN(budget, PLAYGROUND_EVENT_LIMIT - run->received_events);
-	while (run->event_input && (run->value || run->location || run->shell_paused) && budget)
+	while (run->event_input && (run->value || run->location || run->paused) && budget)
 	{
 		gssize length = g_input_stream_read(G_INPUT_STREAM(run->event_input), bytes,
 			MIN(budget, sizeof bytes), NULL, NULL);
@@ -151,8 +151,8 @@ static void publish_values(InsightPlaygroundRun *run, gsize budget)
 	}
 }
 
-/* EN: Deliver new events for the run in data. At the byte cap end shell debugging so no gate is left waiting.
- * RU: Передаёт новые события запуска из data. При пределе байтов завершает отладку оболочки без зависшей паузы. */
+/* EN: Deliver new events for the run in data. End debugging at the byte cap to release a paused program.
+ * RU: Передаёт новые события запуска из data. При пределе байтов завершает отладку без зависшей паузы. */
 static gboolean poll_values(gpointer data)
 {
 	InsightPlaygroundRun *run = data;
@@ -160,7 +160,7 @@ static gboolean poll_values(gpointer data)
 	if (run->received_events < PLAYGROUND_EVENT_LIMIT)
 		return G_SOURCE_CONTINUE;
 	run->value_timer = 0;
-	if (run->shell_paused && run->result == INSIGHT_PLAYGROUND_EXITED)
+	if (run->paused && run->result == INSIGHT_PLAYGROUND_EXITED)
 		interrupt_run(run, INSIGHT_PLAYGROUND_OUTPUT_LIMIT);
 	return G_SOURCE_REMOVE;
 }

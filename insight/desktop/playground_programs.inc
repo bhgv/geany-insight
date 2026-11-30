@@ -9,6 +9,7 @@
 #endif
 
 #include "shell_program.inc"
+#include "java_program.inc"
 
 /* EN: Launch the new snapshot in run using options. Return false with error
  * when the interpreter or helper cannot be started.
@@ -34,6 +35,8 @@ static gboolean start_program(InsightPlaygroundRun *run, const InsightPlayground
 	const gchar *filename = options->filename ? options->filename : "<playground>";
 	if (options->language == INSIGHT_SCRIPT_BASH || options->language == INSIGHT_SCRIPT_ASH)
 		spawn_shell(run, options, launcher, error);
+	else if (options->language == INSIGHT_SCRIPT_JAVA)
+		spawn_java(run, options, launcher, error);
 	else if (options->language == INSIGHT_PLAYGROUND_LUA)
 	{
 		gchar *program = g_build_filename(options->tools_directory, LUA_PLAYGROUND_PROGRAM, NULL);

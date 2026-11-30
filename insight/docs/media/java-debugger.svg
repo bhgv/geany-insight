@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 690 136" role="img" aria-labelledby="title">
+  <title id="title">Java buffer, compiler and JVM</title>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 0L7 3.5L0 7Z" fill="#52677e"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="688" height="134" rx="12" fill="#f6f8fc" stroke="#bfcddd"/>
+  <g fill="none" stroke="#52677e" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M204 68h37"/><path d="M441 68h37"/>
+  </g>
+  <rect x="22" y="32" width="182" height="72" rx="8" fill="#e7eef9" stroke="#8fabc9"/>
+  <rect x="244" y="32" width="197" height="72" rx="8" fill="#e8f5ee" stroke="#85b29b"/>
+  <rect x="481" y="32" width="187" height="72" rx="8" fill="#fff1e6" stroke="#cfaa88"/>
+  <g fill="#253b51" text-anchor="middle" font-family="sans-serif">
+    <text x="113" y="62" font-weight="bold">Editor buffer</text>
+    <text x="113" y="82" font-size="13">Unsaved Java source</text>
+    <text x="343" y="62" font-weight="bold">JDK compiler</text>
+    <text x="343" y="82" font-size="13">Diagnostics and classes</text>
+    <text x="575" y="62" font-weight="bold">JVM and debugger</text>
+    <text x="575" y="82" font-size="13">Breakpoints, stack, locals</text>
+  </g>
+</svg>

@@ -8,6 +8,8 @@ SwiftPM projects support SourceKit-LSP completion, diagnostics, navigation, rena
 
 Lua and Python share a [Script Playground](insight/docs/en/script-playground.md) with runnable cells, selection and cursor runs, interactive input, error navigation, and inline values.
 
+[Java](insight/docs/en/java-debugger.md) can compile, run and debug the current buffer on a JDK, with breakpoints, line stepping, stack and local variables.
+
 [Bash and ash](insight/docs/en/shell-scripting.md) have dedicated editor filetypes, syntax checks and a debugger with stepping, breakpoints, run to cursor and variable inspection.
 
 [Русский](README-ru.md)
