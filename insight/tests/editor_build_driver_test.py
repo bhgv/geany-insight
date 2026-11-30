@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
+# EN: Exercises editor build planning and the internal Clang SDK preparation paths.
+# RU: Проверяет планирование сборки редактора и подготовку внутреннего Clang SDK.
 import contextlib
 import io
 import json
@@ -69,6 +71,85 @@ class BuildFlow(unittest.TestCase):
                 check_cmake(lambda *a, **k: 'cmake version ' + version)
         for version in ('3.10.2', '3.10.3', '3.19.8', '3.20.0', '3.31.6', '4.0.0'):
             check_cmake(lambda *a, **k: 'cmake version ' + version)
+
+    # EN: Create the two relevant header fixtures and source entry points below self's temporary tree.
+    # RU: Создаёт в тестовом дереве self два нужных заголовка и точки входа сборки.
+    def compiler_fixture(self):
+        source = self.root / 'compiler'
+        for name in ('llvm/CMakeLists.txt', 'clang/CMakeLists.txt', 'llvm/LICENSE.TXT', 'clang/LICENSE.TXT'):
+            path = source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('fixture')
+        for name, anchor in build_external_clang.CSTDINT_ANCHORS.items():
+            header = source / name
+            header.parent.mkdir(parents=True, exist_ok=True)
+            header.write_bytes(b'#include ' + anchor + b'\n// Local text\n')
+        return source
+
+    # EN: Check the real build entry point in self without starting CMake.
+    # RU: Проверяет в self штатную точку входа сборки без запуска CMake.
+    def test_linux_build_patches_headers_before_configure(self):
+        source = self.compiler_fixture()
+        argv = ['build_external_clang.py', '--source', str(source)]
+
+        # EN: Verify the CMake command receives already prepared sources.
+        # RU: Проверяет, что команда CMake получает уже подготовленные исходники.
+        def configure(command):
+            self.assertEqual(command[0], 'cmake')
+            for name in build_external_clang.CSTDINT_ANCHORS:
+                text = (source / name).read_text()
+                self.assertEqual(text.count('#include <cstdint>'), 1)
+                self.assertIn('// Local text', text)
+
+        with patch.object(build_external_clang.platform, 'system', return_value='Linux'), \
+                patch.object(build_external_clang, 'check_cmake', return_value=(3, 25, 0)), \
+                patch.object(build_external_clang.subprocess, 'check_output', return_value=PIN), \
+                patch.object(build_external_clang, 'run', side_effect=configure) as run:
+            with patch.object(sys, 'argv', argv + ['--plan']), contextlib.redirect_stdout(io.StringIO()):
+                build_external_clang.main()
+            run.assert_not_called()
+            for name in build_external_clang.CSTDINT_ANCHORS:
+                self.assertNotIn(b'<cstdint>', (source / name).read_bytes())
+            with patch.object(sys, 'argv', argv + ['--configure-only']):
+                build_external_clang.main()
+                build_external_clang.main()
+            self.assertEqual(run.call_count, 2)
+
+    # EN: Confirm self's reused builds stage a fixed public header without editing the source checkout.
+    # RU: Проверяет в self, что готовая сборка получает исправленный публичный заголовок без правки исходника.
+    def test_reuse_build_stages_compatible_public_header(self):
+        source = self.compiler_fixture()
+        build, sdk = self.root / 'build', self.root / 'sdk'
+        llvm_config = 'llvm-config.exe' if os.name == 'nt' else 'llvm-config'
+        for name in ('CMakeCache.txt', 'bin/' + llvm_config, 'lib/libclang-cpp.so', 'lib/libLLVM.so'):
+            path = build / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('fixture')
+        argv = ['build_external_clang.py', '--source', str(source), '--build', str(build),
+                '--sdk', str(sdk), '--reuse-build']
+        with patch.object(sys, 'argv', argv), contextlib.redirect_stdout(io.StringIO()), \
+                patch.object(build_external_clang.platform, 'system', return_value='Linux'), \
+                patch.object(build_external_clang.subprocess, 'check_output', side_effect=[PIN, '', b'']):
+            build_external_clang.main()
+        self.assertIn(b'<cstdint>', (sdk / 'include/llvm/ADT/SmallVector.h').read_bytes())
+        self.assertNotIn(b'<cstdint>', (source / build_external_clang.SMALL_VECTOR).read_bytes())
+
+    # EN: Confirm self's automatic header edits are reusable and additional user edits still trigger a rebuild.
+    # RU: Проверяет в self, что автоматические правки не требуют пересборки, а пользовательские требуют.
+    def test_only_automatic_header_edits_are_ignored(self):
+        source = self.compiler_fixture()
+        git = ['git', '-C', str(source)]
+        subprocess.run(git + ['init', '-q'], check=True)
+        subprocess.run(git + ['add', '.'], check=True)
+        subprocess.run(git + ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                              'commit', '-qm', 'Pinned test source'], check=True)
+        for name, anchor in build_external_clang.CSTDINT_ANCHORS.items():
+            build_external_clang.ensure_cstdint_include(source / name, anchor)
+        self.assertFalse(build_external_clang.source_is_modified(source))
+        header = source / build_external_clang.SMALL_VECTOR
+        with header.open('ab') as stream:
+            stream.write(b'// User change\n')
+        self.assertTrue(build_external_clang.source_is_modified(source))
 
     def test_header_copy_merges_existing_tree_on_python37(self):
         source = self.root / 'headers'

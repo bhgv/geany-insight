@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
+# EN: Builds the pinned editable LLVM/Clang source and stages an editor SDK.
+# RU: Собирает закреплённые исходники LLVM/Clang и подготавливает SDK редактора.
 """Build the pinned, editable external LLVM/Clang source into a local editor SDK."""
 import argparse
 import json
@@ -14,6 +16,11 @@ import tempfile
 
 PIN = '3b5b5c1ec4a3095ab096dd780e84d7ab81f3d7ff'
 ROOT = Path(__file__).resolve().parents[2]
+SMALL_VECTOR = 'llvm/include/llvm/ADT/SmallVector.h'
+CSTDINT_ANCHORS = {
+    SMALL_VECTOR: b'<cstddef>',
+    'llvm/lib/Target/X86/MCTargetDesc/X86MCTargetDesc.h': b'<string>',
+}
 
 
 def check_cmake(check_output=subprocess.check_output):
@@ -38,20 +45,52 @@ def apply_cmake310_patch(source, run=subprocess.run):
     run(command + [str(patch)], check=True)
 
 
-def ensure_cstdint_include(header, anchor):
-    contents = header.read_bytes()
+# EN: Add <cstdint> after anchor in contents. Return bytes, or None when the anchor is missing.
+# RU: Добавляет <cstdint> после anchor в contents. Возвращает байты или None, если anchor отсутствует.
+def with_cstdint_include(contents, anchor):
     if re.search(rb'(?m)^[ \t]*#[ \t]*include[ \t]+<cstdint>', contents):
-        return
+        return contents
     updated, count = re.subn(
         rb'(?m)^(#include ' + re.escape(anchor) + rb'[ \t]*)(\r?\n)',
         rb'\1\2#include <cstdint>\2', contents, count=1)
-    if not count:
+    return updated if count else None
+
+
+# EN: Ensure header declares fixed-width integer types after anchor. Preserve its other contents and mode.
+# RU: Подключает типы фиксированной ширины после anchor в header, сохраняя остальной текст и права.
+def ensure_cstdint_include(header, anchor):
+    contents = header.read_bytes()
+    updated = with_cstdint_include(contents, anchor)
+    if updated is None:
         raise ValueError('Cannot locate ' + anchor.decode('ascii') + ' in ' + str(header))
+    if updated == contents:
+        return
     with tempfile.TemporaryDirectory(dir=str(header.parent)) as temp:
         replacement = Path(temp) / header.name
         replacement.write_bytes(updated)
         shutil.copymode(header, replacement)
         os.replace(replacement, header)
+
+
+# EN: Detect user edits in source while ignoring exact unstaged header backports from this builder.
+# RU: Находит пользовательские правки source, исключая только точные неиндексированные правки заголовков сборщика.
+def source_is_modified(source):
+    git = ['git', '-C', str(source)]
+    status = subprocess.check_output(git + ['status', '--porcelain', '-z'])
+    if not status:
+        return False
+    anchors = {os.fsencode(name): anchor for name, anchor in CSTDINT_ANCHORS.items()}
+    for record in status.rstrip(b'\0').split(b'\0'):
+        path = record[3:]
+        if not record.startswith(b' M ') or path not in anchors:
+            return True
+        name = os.fsdecode(path)
+        original = subprocess.check_output(git + ['show', 'HEAD:' + name])
+        working = (source / name).read_bytes()
+        if working.replace(b'\r\n', b'\n') != with_cstdint_include(
+                original.replace(b'\r\n', b'\n'), anchors[path]):
+            return True
+    return False
 
 
 def copy_tree(source, destination):
@@ -67,6 +106,8 @@ def run(args):
     subprocess.run([str(a) for a in args], check=True)
 
 
+# EN: Build or stage the SDK according to the command line. Raise on failed configuration or staging.
+# RU: Собирает или подготавливает SDK по аргументам командной строки. Передаёт сбои настройки и установки.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, default=ROOT / 'external/llvm-project')
@@ -122,10 +163,8 @@ def main():
     else:
         if legacy_cmake:
             apply_cmake310_patch(source)
-        if os.name == 'nt':
-            ensure_cstdint_include(source / 'llvm/include/llvm/ADT/SmallVector.h', b'<cstddef>')
-            ensure_cstdint_include(source / 'llvm/lib/Target/X86/MCTargetDesc/X86MCTargetDesc.h',
-                                  b'<string>')
+        for path, anchor in CSTDINT_ANCHORS.items():
+            ensure_cstdint_include(source / path, anchor)
         run(configure)
         if args.configure_only:
             return
@@ -134,6 +173,8 @@ def main():
     for folder in (source / 'llvm/include', build / 'include', source / 'clang/include', build / 'tools/clang/include'):
         if folder.is_dir():
             copy_tree(folder, include)
+    if args.reuse_build:
+        ensure_cstdint_include(sdk / Path(SMALL_VECTOR).relative_to('llvm'), CSTDINT_ANCHORS[SMALL_VECTOR])
     (sdk / 'bin').mkdir(parents=True, exist_ok=True)
     executable = 'llvm-config.exe' if os.name == 'nt' else 'llvm-config'
     shutil.copy2(build / 'bin' / executable, sdk / 'bin' / executable)
@@ -162,8 +203,8 @@ def main():
         licenses.mkdir(parents=True, exist_ok=True)
         for project in ('llvm', 'clang'):
             shutil.copy2(source / project / 'LICENSE.TXT', licenses / (project + '-LICENSE.TXT'))
-    changes = subprocess.check_output(['git', '-C', str(source), 'diff', '--binary', 'HEAD'])
-    (sdk / 'source-manifest.json').write_text(json.dumps({'revision': revision, 'source': str(source), 'locally_modified': bool(changes)}, indent=2))
+    (sdk / 'source-manifest.json').write_text(json.dumps({'revision': revision, 'source': str(source),
+                                                        'locally_modified': source_is_modified(source)}, indent=2))
     print('SDK ready:', sdk)
     print('Editor: meson setup build-editor -Dclang-sdk=' + str(sdk) + ' -Dclang=enabled -Dclang-cpp=enabled -Dclang-bundle=true')
 

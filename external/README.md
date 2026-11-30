@@ -28,6 +28,9 @@ python3 insight/tools/build_external_clang.py --jobs 2
 ```
 
 CMake >= 3.10, Ninja and a C++17 compiler build the source SDK.
+The builder adds the required `<cstdint>` includes to the pinned LLVM headers
+on every host before configuring the source build. An SDK staged from a compiler
+cache also receives the corrected public `SmallVector.h`.
 On Linux, build.sh automatically applies the bundled CMake 3.10–3.19
 compatibility patch in `external/cmake310/`; no CMake upgrade is needed. GTK development packages,
 Meson and gettext build the editor; Linux portable bundling also needs patchelf.

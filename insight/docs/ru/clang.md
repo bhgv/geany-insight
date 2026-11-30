@@ -288,7 +288,7 @@ After configure changes, both are relinked automatically; deleting the LLVM
 build or running make clean is unnecessary. CI builds and installs both
 Autotools and Meson editors against the internal SDK and checks unresolved symbols.
 
-При сборке внутреннего SDK на Windows скрипт автоматически добавляет недостающий `#include <cstdint>` в заголовки `SmallVector.h` и `X86MCTargetDesc.h` закреплённой версии LLVM перед настройкой CMake.
+Перед настройкой CMake скрипт сборки внутреннего SDK добавляет недостающий `#include <cstdint>` в заголовки `SmallVector.h` и `X86MCTargetDesc.h` закреплённой версии LLVM на всех платформах. При подготовке SDK из кэша сборки публичный `SmallVector.h` также получает исправление.
 
 Инструменты и сборка Windows x64: [инструкция и автоматическая подготовка](windows-build.md).
 

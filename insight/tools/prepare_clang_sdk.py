@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
+# EN: Prepares and locates the SDK from the pinned Clang source checkout.
+# RU: Подготавливает и находит SDK из закреплённых исходников Clang.
 """Automatically prepare the internal SDK; print its four resolved paths."""
 import argparse
 import json
@@ -10,12 +12,16 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from build_external_clang import PIN
+from build_external_clang import PIN, source_is_modified
 from select_clang_sdk import resolve
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
+# EN: Resolve sdk or build it from root with jobs, using run to launch commands.
+# force requests an incremental build even when a compatible SDK already exists.
+# RU: Находит sdk или собирает его из root с jobs заданиями, запуская команды через run.
+# force запрашивает повторную сборку даже при наличии подходящего SDK.
 def prepare(sdk, jobs=2, force=False, root=ROOT, run=subprocess.run):
     if jobs < 1:
         raise ValueError('Compiler jobs must be positive')
@@ -30,7 +36,7 @@ def prepare(sdk, jobs=2, force=False, root=ROOT, run=subprocess.run):
         # Do not use a valid but stale SDK after local compiler edits. Never
         # reset those edits or change an already initialized source checkout.
         revision = subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip()
-        changed = revision != PIN or bool(subprocess.check_output(['git', '-C', str(source), 'status', '--porcelain']))
+        changed = revision != PIN or source_is_modified(source)
         info = json.loads((sdk / 'source-manifest.json').read_text(encoding='utf-8'))
         if info.get('source') and not isinstance(info['source'], str):
             raise ValueError('Invalid source path in SDK manifest')
