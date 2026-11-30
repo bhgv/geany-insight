@@ -12,7 +12,6 @@
 #include "insight-help.h"
 #include "insight-i18n.h"
 #include "insight-swift-language.h"
-#include "insight-swift-playground.h"
 #include "insight-workbench.h"
 #include "msgwindow.h"
 #include "navqueue.h"

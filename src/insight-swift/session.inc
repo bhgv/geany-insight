@@ -252,13 +252,12 @@ static void swift_saved(GObject *object, GeanyDocument *doc, gpointer data)
 }
 
 /* EN: Refresh doc when object reports a new filetype. old_type and data are
- * unused. Clear Playground values and previous Swift results.
+ * forwarded to swift_opened. Clear previous Swift results.
  * RU: Обновляет doc при смене типа файла от object. old_type и data не нужны.
- * Очищает значения Playground и прежние результаты Swift. */
+ * передаются swift_opened. Очищает прежние результаты Swift. */
 static void swift_type_changed(GObject *object, GeanyDocument *doc, GeanyFiletype *old_type, gpointer data)
 {
 	(void)old_type;
-	insight_swift_playground_text_changed(doc);
 	if (swift_buffer(doc))
 		swift_calls_source_changed();
 	swift_forget(doc);
@@ -277,7 +276,6 @@ static gboolean swift_editor_notice(GObject *object, GeanyEditor *editor, SCNoti
 		!(notice->modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)))
 		return FALSE;
 	GeanyDocument *doc = editor->document;
-	insight_swift_playground_text_changed(doc);
 	SwiftBuffer *buffer = swift_buffer(doc);
 	if (buffer)
 	{

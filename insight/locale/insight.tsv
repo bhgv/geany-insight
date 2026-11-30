@@ -3867,3 +3867,27 @@ Swift rename exceeds the preview limit	Переименование Swift пре
 Swift rename sources changed or could not be opened. Preview again.	Исходники Swift изменились или их не удалось открыть. Повторите предпросмотр.
 Renamed in %u of %u buffers. Use Undo in each buffer.	Переименование в буферах: %u из %u. Отмените правку в каждом буфере при необходимости.
 %u edits in %u files. Apply changes the editor buffers.	Правок: %u. Файлов: %u. Правки будут применены в буферах редактора.
+Script Playground	Playground Lua и Python
+Script Playground Help…	Справка по Playground Lua и Python…
+New Lua Playground	Новый Lua Playground
+Run Lua Buffer in Playground	Выполнить буфер Lua в Playground
+Run Lua Playground to Cursor	Выполнить Lua Playground до курсора
+New Python Playground	Новый Python Playground
+Run Python Buffer in Playground	Выполнить буфер Python в Playground
+Run Python Playground to Cursor	Выполнить Python Playground до курсора
+Expressions	Выражения
+Show Python expression results beside the code	Показывать результаты выражений Python рядом с кодом
+Ready to run a script	Скрипт готов к запуску
+Open a Lua or Python buffer to run Playground	Для запуска Playground откройте буфер Lua или Python
+Open a Lua buffer to run Playground	Для запуска Playground откройте буфер Lua
+Open a Python buffer to run Playground	Для запуска Playground откройте буфер Python
+Playground is running…	Playground выполняет скрипт…
+Stopping Playground…	Остановка Playground…
+Playground finished	Playground завершил выполнение
+Script exited with status {value}	Скрипт завершился с кодом {value}
+Script terminated unexpectedly	Скрипт неожиданно завершился
+Playground stopped	Playground остановлен
+Playground stopped at the output limit	Playground остановлен из-за предела вывода
+Could not start Playground	Не удалось запустить Playground
+Could not read Playground output	Не удалось прочитать вывод Playground
+Playground script exceeds 4 MiB	Размер скрипта Playground превышает 4 МиБ

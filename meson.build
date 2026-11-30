@@ -917,8 +917,6 @@ install_headers(
 )
 
 insight_lua_sources = [
-	'insight/desktop/swift_playground.c', 'insight/desktop/swift_playground.h',
-	'insight/desktop/swift_lsp_transport.c', 'insight/desktop/swift_lsp_transport.h',
  'insight/vendor/lua/lapi.c',
  'insight/vendor/lua/lauxlib.c',
  'insight/vendor/lua/lbaselib.c',
@@ -948,6 +946,8 @@ insight_lua_sources = [
  'insight/vendor/lua/lzio.c',
 ]
 insight_native = static_library('insight_native',
+ 'insight/desktop/playground_run.c', 'insight/desktop/playground_run.h',
+ 'insight/desktop/swift_lsp_transport.c', 'insight/desktop/swift_lsp_transport.h',
  'insight/desktop/keyword_search.c',
  'insight/desktop/remote_io.c',
  'insight/desktop/remote_credentials.c',
@@ -1012,7 +1012,7 @@ libgeany = shared_library('geany',
 	'src/log.h',
 	'src/libmain.c',
 	'src/insight-git.c', 'src/insight-git.h', 'src/insight-workbench.c', 'src/insight-python-debug.c', 'src/insight-python-debug.h', 'src/insight-waveforms.c', 'src/insight-waveforms.h', 'src/insight-project-membership.h', 'src/insight-virtual-list.c', 'src/insight-virtual-list.h', 'src/insight-symbol-view.c', 'src/insight-symbol-view.h',
-	'src/insight-swift-playground.c', 'src/insight-swift-playground.h',
+	'src/insight-playground.c', 'src/insight-playground.h',
 	'src/insight-swift-language.c', 'src/insight-swift-language.h',
 	'src/insight-directory.c', 'src/insight-directory.h',
 	'insight/desktop/directory_compare.c', 'insight/desktop/directory_compare.h',
@@ -1138,6 +1138,27 @@ executable('geany',
 executable('geany-insight-ssh-console', 'src/insight-ssh-console.c',
  dependencies: deps, install: true, win_subsystem: 'console')
 
+lua_playground_args = []
+lua_playground_deps = [glib, cc.find_library('m', required: false)]
+if host_machine.system() != 'windows'
+ lua_playground_args += '-DLUA_USE_POSIX'
+ lua_dlopen = cc.find_library('dl', required: false)
+ if lua_dlopen.found()
+  lua_playground_deps += lua_dlopen
+ endif
+ if cc.has_function('dlopen', prefix: '#include <dlfcn.h>', dependencies: lua_playground_deps)
+  lua_playground_args += '-DLUA_USE_DLOPEN'
+ endif
+endif
+lua_playground = executable('geany-insight-lua-playground', 'insight/tools/lua_playground.c',
+ insight_lua_sources, 'insight/vendor/lua/lcorolib.c', 'insight/vendor/lua/ldblib.c',
+ 'insight/vendor/lua/liolib.c', 'insight/vendor/lua/linit.c', 'insight/vendor/lua/loadlib.c',
+ 'insight/vendor/lua/loslib.c',
+ include_directories: include_directories('insight/vendor/lua'),
+ c_args: lua_playground_args, dependencies: lua_playground_deps,
+ export_dynamic: true, install: true, win_subsystem: 'console',
+ install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
+
 i18n = import('i18n')
 executable('geany-insight-askpass', 'src/insight-askpass.c', 'insight/desktop/remote_credentials.c',
  'insight/desktop/ssh_auth.c', dependencies: deps, install: true, win_subsystem: 'windows')
@@ -1194,6 +1215,7 @@ endif
 install_data(
   'insight/docs/project-database.md', 'insight/docs/guide.md', 'insight/docs/tutorials.md', 'insight/docs/languages.md',
   'insight/docs/swift-playground.md',
+  'insight/docs/script-playground.md',
   'insight/docs/scripting.md', 'insight/docs/markup-viewer.rst',
   'insight/docs/directory-compare.md', 'insight/docs/lua-api.md', 'insight/docs/lua-debugger.md', 'insight/docs/python-debugger.md', 'insight/docs/native-debugger.md', 'insight/docs/native-disassembly.md', 'insight/docs/verilog-debugger.md', 'insight/docs/verilog-lua-spi.md', 'insight/docs/verilog-lua-i2c.md', 'insight/docs/verilog-sdram.md', 'insight/docs/internal-diff.md',
   'insight/docs/desktop-check-builds.md',
@@ -1245,6 +1267,7 @@ install_data('insight/tools/swift_lsp.py', 'insight/tools/swift_lsp_actions.py',
   'insight/tools/swift_lsp_protocol.py', 'insight/tools/swift_playground_logger.swift',
   install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
 install_data('insight/tools/python-debug/io.py', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools' / 'python-debug')
+install_data('insight/tools/python_playground.py', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
 
 install_data('insight/docs/relation-results.md', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'docs')
 

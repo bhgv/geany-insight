@@ -1,0 +1,340 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Provides the shared Playground controls, output and buffer snapshot execution.
+ * RU: Предоставляет общие команды Playground, вывод и выполнение снимка буфера. */
+
+#include "geany.h"
+
+#include "document.h"
+#include "editor.h"
+#include "filetypes.h"
+#include "geanyobject.h"
+#include "insight-help.h"
+#include "insight-i18n.h"
+#include "insight-playground.h"
+#include "msgwindow.h"
+#include "sciwrappers.h"
+#include "ui_utils.h"
+
+#define SCRIPT_PLAYGROUND_LIMIT (4 * 1024 * 1024)
+
+typedef struct
+{
+	gboolean swift;
+	GtkWidget *page;
+	GtkWidget *run_button;
+	GtkWidget *cursor_button;
+	GtkWidget *stop_button;
+	GtkWidget *inline_values;
+	GtkWidget *expressions;
+	GtkWidget *clear_values;
+	GtkLabel *source;
+	GtkLabel *status;
+	GtkTextView *output;
+	GtkTextMark *end;
+	GtkAdjustment *scroll;
+	gulong handlers[3];
+	InsightPlaygroundRun *run;
+	guint value_document;
+	gboolean stopping;
+} PlaygroundView;
+
+static PlaygroundView swift_playground = {.swift = TRUE};
+static PlaygroundView script_playground;
+
+#include "insight-playground/values.inc"
+
+/* EN: Return the Playground language for open doc, or NONE for an unsupported buffer.
+ * RU: Возвращает язык Playground для открытого doc либо NONE для другого буфера. */
+static InsightPlaygroundLanguage playground_language(const GeanyDocument *doc)
+{
+	if (!DOC_VALID(doc) || !doc->file_type)
+		return INSIGHT_PLAYGROUND_NONE;
+	if (doc->file_type->id == GEANY_FILETYPES_LUA)
+		return INSIGHT_PLAYGROUND_LUA;
+	if (doc->file_type->id == GEANY_FILETYPES_PYTHON)
+		return INSIGHT_PLAYGROUND_PYTHON;
+	if (doc->file_type == filetypes_lookup_by_name("Swift"))
+		return INSIGHT_PLAYGROUND_SWIFT;
+	return INSIGHT_PLAYGROUND_NONE;
+}
+
+/* EN: Test whether language can execute in view's Swift or shared script tab.
+ * RU: Проверяет, можно ли выполнить language во вкладке Swift или скриптов view. */
+static gboolean uses_view(const PlaygroundView *view, InsightPlaygroundLanguage language)
+{
+	if (view->swift)
+		return language == INSIGHT_PLAYGROUND_SWIFT;
+	return language == INSIGHT_PLAYGROUND_LUA || language == INSIGHT_PLAYGROUND_PYTHON;
+}
+
+/* EN: Refresh view's available controls from the active buffer and any ongoing run.
+ * RU: Обновляет доступность команд view по активному буферу и текущему запуску. */
+static void update_buttons(PlaygroundView *view)
+{
+	GeanyDocument *doc = document_get_current();
+	InsightPlaygroundLanguage language = playground_language(doc);
+	gboolean supported = uses_view(view, language);
+	gtk_widget_set_sensitive(view->run_button, supported && !view->run);
+	gtk_widget_set_sensitive(view->cursor_button, supported && !view->run);
+	gtk_widget_set_sensitive(view->stop_button, view->run && !view->stopping);
+	gtk_widget_set_sensitive(view->inline_values, !view->run);
+	if (view->expressions)
+	{
+		gtk_widget_set_visible(view->expressions, language == INSIGHT_PLAYGROUND_PYTHON);
+		gtk_widget_set_sensitive(view->expressions, !view->run &&
+			gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(view->inline_values)));
+	}
+	gtk_widget_set_sensitive(view->clear_values, supported &&
+		g_object_get_data(G_OBJECT(doc->editor->sci), PLAYGROUND_INLINE_KEY) == view);
+}
+
+/* EN: Refresh the panel in data after object activates doc. object and doc are unused.
+ * RU: Обновляет панель из data после активации doc. object и doc не используются. */
+static void document_activated(GObject *object, GeanyDocument *doc, gpointer data)
+{
+	(void)object;
+	(void)doc;
+	update_buttons(data);
+}
+
+/* EN: Clear stale values when object reports a filetype change in doc.
+ * old_type is unused. data points to the affected panel.
+ * RU: Удаляет устаревшие значения при смене типа doc от object.
+ * old_type не используется. data указывает на панель. */
+static void filetype_changed(GObject *object, GeanyDocument *doc, GeanyFiletype *old_type, gpointer data)
+{
+	(void)object;
+	(void)old_type;
+	invalidate_values(data, doc);
+	update_buttons(data);
+}
+
+/* EN: Refresh dependent controls when button toggles inline values for the panel in data.
+ * RU: Обновляет зависимые команды панели из data при переключении значений button. */
+static void inline_toggled(GtkToggleButton *button, gpointer data)
+{
+	(void)button;
+	update_buttons(data);
+}
+
+/* EN: Append decoded text to the panel in data, following at the bottom.
+ * RU: Добавляет декодированный text в панель из data и прокручивает вывод внизу. */
+static void append_output(const gchar *text, gpointer data)
+{
+	PlaygroundView *view = data;
+	GtkTextBuffer *buffer = gtk_text_view_get_buffer(view->output);
+	GtkTextIter end;
+	gboolean follow = gtk_adjustment_get_value(view->scroll) +
+		gtk_adjustment_get_page_size(view->scroll) >= gtk_adjustment_get_upper(view->scroll) - 1;
+	gtk_text_buffer_get_end_iter(buffer, &end);
+	gtk_text_buffer_insert(buffer, &end, text, -1);
+	if (follow)
+		gtk_text_view_scroll_to_mark(view->output, view->end, 0, FALSE, 0, 0);
+}
+
+/* EN: Set view's status label to swift_key or script_key for its tab.
+ * RU: Устанавливает состояние view по ключу swift_key или script_key для её вкладки. */
+static void set_status(PlaygroundView *view, const gchar *swift_key, const gchar *script_key)
+{
+	insight_i18n_key(G_OBJECT(view->status), "label", view->swift ? swift_key : script_key);
+}
+
+/* EN: Add error text to view's output, replacing invalid UTF-8 bytes.
+ * RU: Добавляет error в вывод view, заменяя неверные байты UTF-8. */
+static void append_error(PlaygroundView *view, const gchar *error)
+{
+	if (!error)
+		return;
+	gchar *message = g_utf8_make_valid(error, -1);
+	append_output(message, view);
+	g_free(message);
+}
+
+/* EN: Present result and exit_status (including error details) and release the
+ * completed run in panel data.
+ * RU: Показывает result и exit_status с деталями error и освобождает
+ * завершившийся запуск панели из data. */
+static void show_result(InsightPlaygroundRunResult result, gint exit_status, const gchar *error, gpointer data)
+{
+	PlaygroundView *view = data;
+	switch (result)
+	{
+		case INSIGHT_PLAYGROUND_EXITED:
+			if (!exit_status)
+				set_status(view, "Swift finished", "Playground finished");
+			else
+			{
+				gchar *value = g_strdup_printf("%d", exit_status);
+				const gchar *key = view->swift ? "Swift exited with status {value}" :
+					"Script exited with status {value}";
+				insight_i18n_text(G_OBJECT(view->status), "label", key, value);
+				g_free(value);
+			}
+			break;
+		case INSIGHT_PLAYGROUND_INTERRUPTED:
+			set_status(view, "Swift terminated unexpectedly", "Script terminated unexpectedly");
+			break;
+		case INSIGHT_PLAYGROUND_STOPPED:
+			set_status(view, "Swift stopped", "Playground stopped");
+			break;
+		case INSIGHT_PLAYGROUND_OUTPUT_LIMIT:
+			set_status(view, "Swift stopped at the output limit", "Playground stopped at the output limit");
+			break;
+		case INSIGHT_PLAYGROUND_LAUNCH_ERROR:
+			set_status(view, "Could not start Swift", "Could not start Playground");
+			break;
+		case INSIGHT_PLAYGROUND_IO_ERROR:
+			set_status(view, "Could not read Swift output", "Could not read Playground output");
+			break;
+	}
+	if (error)
+	{
+		append_output("\n", view);
+		append_error(view, error);
+	}
+	view->run = NULL;
+	view->value_document = 0;
+	view->stopping = FALSE;
+	update_buttons(view);
+}
+
+/* EN: Stop the run owned by panel data and keep its output. widget is unused.
+ * RU: Останавливает запуск панели из data и сохраняет вывод. widget не используется. */
+static void stop_clicked(GtkWidget *widget, gpointer data)
+{
+	(void)widget;
+	PlaygroundView *view = data;
+	if (view->run && !view->stopping)
+	{
+		view->stopping = TRUE;
+		insight_playground_run_stop(view->run);
+		set_status(view, "Stopping Swift…", "Stopping Playground…");
+		update_buttons(view);
+	}
+}
+
+/* EN: Detach the widget's view in data and stop its run before its UI is freed.
+ * RU: Отсоединяет панель widget из data и останавливает запуск до освобождения интерфейса. */
+static void page_destroyed(GtkWidget *widget, gpointer data)
+{
+	(void)widget;
+	PlaygroundView *view = data;
+	insight_playground_run_close(view->run);
+	for (guint i = 0; i < G_N_ELEMENTS(view->handlers); i++)
+		g_signal_handler_disconnect(geany_object, view->handlers[i]);
+	*view = (PlaygroundView){.swift = view->swift};
+}
+
+static void run_buffer(PlaygroundView *view, GeanyDocument *doc, gboolean through_cursor);
+
+/* EN: Execute the active buffer for panel data with the range selected by widget.
+ * RU: Выполняет активный буфер панели из data в диапазоне, заданном widget. */
+static void run_clicked(GtkWidget *widget, gpointer data)
+{
+	PlaygroundView *view = data;
+	run_buffer(view, document_get_current(), widget == view->cursor_button);
+}
+
+#include "insight-playground/panel.inc"
+
+/* EN: Show doc and optional one-based through_line in view. A zero line means the full buffer.
+ * RU: Показывает doc и необязательную строку through_line от единицы в view. Ноль означает весь буфер. */
+static void show_source(PlaygroundView *view, GeanyDocument *doc, gint through_line)
+{
+	gtk_widget_set_tooltip_text(GTK_WIDGET(view->source), doc->file_name);
+	if (!doc->file_name && !through_line)
+	{
+		insight_i18n_key(G_OBJECT(view->source), "label", "Untitled");
+		return;
+	}
+	gchar *name = doc->file_name ? g_path_get_basename(doc->file_name) : g_strdup(insight_tr("Untitled"));
+	gchar *scope = through_line ? insight_i18n_printf("%s through line %d", name, through_line) : g_strdup(name);
+	insight_i18n_text(G_OBJECT(view->source), "label", "{value}", scope);
+	g_free(scope);
+	g_free(name);
+}
+
+/* EN: Execute doc's current buffer in view. through_cursor executes the prefix
+ * through the caret line inclusive. A running script keeps its output.
+ * RU: Выполняет текущий буфер doc в view. through_cursor ограничивает код строкой
+ * курсора включительно. Текущий запуск сохраняет свой вывод. */
+static void run_buffer(PlaygroundView *view, GeanyDocument *doc, gboolean through_cursor)
+{
+	InsightPlaygroundLanguage language = playground_language(doc);
+	if (!uses_view(view, language))
+	{
+		const gchar *key = view->swift ? "Open a Swift buffer to run Playground" :
+			"Open a Lua or Python buffer to run Playground";
+		ui_set_statusbar(FALSE, "%s", insight_tr(key));
+		return;
+	}
+	reveal_page(view);
+	if (view->run)
+		return;
+
+	ScintillaObject *sci = doc->editor->sci;
+	gint length = sci_get_length(sci);
+	gint line = -1;
+	if (through_cursor)
+	{
+		line = sci_get_line_from_position(sci, sci_get_current_position(sci));
+		if (line + 1 < sci_get_line_count(sci))
+			length = sci_get_position_from_line(sci, line + 1);
+	}
+
+	show_source(view, doc, line + 1);
+	gtk_text_buffer_set_text(gtk_text_view_get_buffer(view->output), "", 0);
+	clear_inline_values(view, sci);
+	if (!view->swift && length > SCRIPT_PLAYGROUND_LIMIT)
+	{
+		insight_i18n_key(G_OBJECT(view->status), "label", "Playground script exceeds 4 MiB");
+		update_buttons(view);
+		return;
+	}
+	gchar *text = length ? sci_get_contents_range(sci, 0, length) : g_strdup("");
+	gchar *directory = doc->real_path ? g_path_get_dirname(doc->real_path) : NULL;
+	gchar *tools = g_build_filename(app->datadir, "insight", "tools", NULL);
+	gboolean values = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(view->inline_values));
+	InsightPlaygroundOptions options = {
+		.language = language,
+		.filename = doc->real_path,
+		.directory = directory,
+		.tools_directory = tools,
+		.python_expressions = view->expressions &&
+			gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(view->expressions)),
+	};
+	view->value_document = values ? doc->id : 0;
+	GError *error = NULL;
+	view->run = insight_playground_run_start(text, length, &options, append_output,
+		values ? show_inline_value : NULL, show_result, view, &error);
+	g_free(tools);
+	g_free(text);
+	g_free(directory);
+	if (view->run)
+		set_status(view, "Swift is running…", "Playground is running…");
+	else
+	{
+		view->value_document = 0;
+		if (view->swift && g_error_matches(error, G_SPAWN_ERROR, G_SPAWN_ERROR_NOENT))
+			insight_i18n_key(G_OBJECT(view->status), "label", values ?
+				"Swift or swiftc was not found in PATH" : "Swift was not found in PATH");
+		else
+			set_status(view, "Could not start Swift", "Could not start Playground");
+		if (error)
+			append_error(view, error->message);
+		g_clear_error(&error);
+	}
+	update_buttons(view);
+}
+
+#include "insight-playground/menu.inc"
+
+/* EN: Tear down the Playground pages and stop their interpreters before editor shutdown.
+ * RU: Закрывает вкладки Playground и останавливает интерпретаторы перед выходом. */
+void insight_playground_finalize(void)
+{
+	if (swift_playground.page)
+		gtk_widget_destroy(swift_playground.page);
+	if (script_playground.page)
+		gtk_widget_destroy(script_playground.page);
+}

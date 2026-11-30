@@ -43,21 +43,15 @@ static void create_native_lua(void)
     tool_command(python, "Debug Python File…", G_CALLBACK(debug_select_script_entry), GINT_TO_POINTER(TRUE));
     tool_command(python, "Check Python Syntax", G_CALLBACK(script_check_start), GINT_TO_POINTER(TRUE));
     tool_help(python, "Python Debugger Help…", "python-debugger.md");
+    insight_playground_menu(python, INSIGHT_PLAYGROUND_PYTHON);
+    tool_help(python, "Script Playground Help…", "script-playground.md");
 
     GtkWidget *swift_language = tool_submenu("Swift Language");
     insight_swift_language_menu(swift_language);
     tool_help(swift_language, "Swift Language Help…", "swift-playground.md");
 
     GtkWidget *swift = tool_submenu("Swift Playground");
-    GtkWidget *swift_new = tool_command(swift, "New Swift Playground",
-        G_CALLBACK(insight_swift_playground_new), NULL);
-    gtk_widget_set_name(swift_new, "insight-tools-new-swift-playground");
-    GtkWidget *swift_run = tool_command(swift, "Run Swift Buffer in Playground",
-        G_CALLBACK(insight_swift_playground_run), NULL);
-    gtk_widget_set_name(swift_run, "insight-tools-run-swift-playground");
-    GtkWidget *swift_cursor = tool_command(swift, "Run Swift Playground to Cursor",
-        G_CALLBACK(insight_swift_playground_run), GINT_TO_POINTER(TRUE));
-    gtk_widget_set_name(swift_cursor, "insight-tools-swift-playground-to-cursor");
+    insight_playground_menu(swift, INSIGHT_PLAYGROUND_SWIFT);
     tool_help(swift, "Swift Playground Help…", "swift-playground.md");
 
     wb.lua_menu = tool_submenu("Lua");
@@ -77,6 +71,8 @@ static void create_native_lua(void)
     native_commands_rebuild();
     tool_help(wb.lua_menu, "Lua Debugger Help…", "lua-debugger.md");
     tool_command(wb.lua_menu, "Lua Scripting Help…", G_CALLBACK(insight_help_show), "lua-api.md");
+    insight_playground_menu(wb.lua_menu, INSIGHT_PLAYGROUND_LUA);
+    tool_help(wb.lua_menu, "Script Playground Help…", "script-playground.md");
 
     GtkWidget *verilog = tool_submenu("Verilog / SystemVerilog");
     GtkWidget *debug_hdl = tool_command(verilog, "Debug Current Verilog File",

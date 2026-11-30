@@ -161,6 +161,23 @@ GEANY_CHECK_PLUGINS
 # check for mingw specific settings
 GEANY_CHECK_MINGW
 
+# EN: Enable native Lua modules where the Playground can use dlopen.
+# RU: Включает нативные модули Lua там, где Playground может использовать dlopen.
+LUA_PLAYGROUND_CPPFLAGS=
+LUA_PLAYGROUND_LIBS=
+AM_COND_IF([MINGW], [], [
+  lua_saved_libs="$LIBS"
+  LUA_PLAYGROUND_CPPFLAGS="-DLUA_USE_POSIX"
+  AC_SEARCH_LIBS([dlopen], [dl], [
+    LUA_PLAYGROUND_CPPFLAGS="$LUA_PLAYGROUND_CPPFLAGS -DLUA_USE_DLOPEN"
+    AS_IF([test "x$ac_cv_search_dlopen" != "xnone required"],
+      [LUA_PLAYGROUND_LIBS="$ac_cv_search_dlopen"])
+  ])
+  LIBS="$lua_saved_libs"
+])
+AC_SUBST([LUA_PLAYGROUND_CPPFLAGS])
+AC_SUBST([LUA_PLAYGROUND_LIBS])
+
 GEANY_CHECK_SOCKET
 GEANY_CHECK_VTE
 GEANY_CHECK_MAC_INTEGRATION

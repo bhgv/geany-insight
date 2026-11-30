@@ -26,7 +26,7 @@
 #include <gdk/gdkkeysyms.h>
 #include "insight-workbench.h"
 #include "insight-python-debug.h"
-#include "insight-swift-playground.h"
+#include "insight-playground.h"
 #include "insight-swift-language.h"
 #include "insight-vivado-project.h"
 #include "insight-waveforms.h"

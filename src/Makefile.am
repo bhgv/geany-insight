@@ -211,21 +211,24 @@ libgeany_la_SOURCES += \
 	insight-git.c \
 	insight-git.h \
 	insight-workbench.c \
-	insight-swift-playground.c \
-	insight-swift-playground.h \
+	insight-playground.c \
+	insight-playground.h \
+	insight-playground/menu.inc \
+	insight-playground/panel.inc \
+	insight-playground/values.inc \
 	insight-swift-language.c \
 	insight-swift-language.h \
 	insight-swift/calls.inc \
 	insight-swift/completion.inc \
 	insight-swift/display.inc \
-	insight-swift/playground-values.inc \
 	insight-swift/positions.inc \
 	insight-swift/rename-plan.inc \
 	insight-swift/rename.inc \
 	insight-swift/requests.inc \
 	insight-swift/session.inc \
-	../insight/desktop/swift_playground.c \
-	../insight/desktop/swift_playground.h \
+	../insight/desktop/playground_run.c \
+	../insight/desktop/playground_run.h \
+	../insight/desktop/playground_programs.inc \
 	../insight/desktop/swift_lsp_transport.c \
 	../insight/desktop/swift_lsp_transport.h \
 	insight-workbench/workspace/panel-state.inc \
@@ -613,6 +616,9 @@ libgeany_la_SOURCES += \
 	../insight/desktop/lookup_filter.h \
 	../insight/desktop/extensions.c \
 	../insight/desktop/extensions.h \
+	$(insight_lua_sources)
+
+insight_lua_sources = \
 	../insight/vendor/lua/lapi.c \
 	../insight/vendor/lua/lapi.h \
 	../insight/vendor/lua/lauxlib.c \
@@ -669,6 +675,16 @@ libgeany_la_SOURCES += \
 	../insight/vendor/lua/lzio.c \
 	../insight/vendor/lua/lzio.h
 libgeany_la_LIBADD += -lm
+
+# EN: Install the separate interpreter using the same Lua core as the editor.
+# RU: Устанавливает отдельный интерпретатор с тем же ядром Lua, что в редакторе.
+insighttooldir = $(pkgdatadir)/insight/tools
+insighttool_PROGRAMS = geany-insight-lua-playground
+geany_insight_lua_playground_SOURCES = ../insight/tools/lua_playground.c $(insight_lua_sources) \
+	../insight/vendor/lua/lcorolib.c ../insight/vendor/lua/ldblib.c ../insight/vendor/lua/liolib.c \
+	../insight/vendor/lua/linit.c ../insight/vendor/lua/loadlib.c ../insight/vendor/lua/loslib.c
+geany_insight_lua_playground_CPPFLAGS = $(AM_CPPFLAGS) $(LUA_PLAYGROUND_CPPFLAGS)
+geany_insight_lua_playground_LDADD = $(GTK_LIBS) $(INTLLIBS) $(LUA_PLAYGROUND_LIBS) -lm
 
 libgeany_la_SOURCES += insight-themes.c insight-themes.h
 

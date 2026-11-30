@@ -1,0 +1,108 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Displays and invalidates Playground-owned Scintilla annotations.
+ * RU: Показывает и сбрасывает принадлежащие Playground аннотации Scintilla. */
+
+#define PLAYGROUND_INLINE_KEY "insight-playground-values"
+#define PLAYGROUND_INLINE_STYLE 240
+#define PLAYGROUND_SCI(sci, message, wparam, lparam) scintilla_send_message(sci, message, wparam, lparam)
+
+static void update_buttons(PlaygroundView *view);
+
+/* EN: Clear annotations owned by view in sci, leaving other annotations intact.
+ * RU: Удаляет аннотации view из sci, сохраняя остальные аннотации. */
+static void clear_inline_values(PlaygroundView *view, ScintillaObject *sci)
+{
+	if (g_object_get_data(G_OBJECT(sci), PLAYGROUND_INLINE_KEY) != view)
+		return;
+	g_object_set_data(G_OBJECT(sci), PLAYGROUND_INLINE_KEY, NULL);
+	gint total = sci_get_line_count(sci);
+	for (gint line = 0; line < total; line++)
+	{
+		if (PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONGETSTYLE, line, 0) == PLAYGROUND_INLINE_STYLE)
+			PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONSETTEXT, line, 0);
+	}
+}
+
+/* EN: Invalidate view's annotations and queued values for doc without changing its text or undo history.
+ * RU: Сбрасывает аннотации view и ожидающие значения doc без изменения текста или истории отмены. */
+static void invalidate_values(PlaygroundView *view, GeanyDocument *doc)
+{
+	if (!DOC_VALID(doc))
+		return;
+	if (doc->id == view->value_document)
+		view->value_document = 0;
+	if (g_object_get_data(G_OBJECT(doc->editor->sci), PLAYGROUND_INLINE_KEY) == view)
+	{
+		clear_inline_values(view, doc->editor->sci);
+		if (doc == document_get_current())
+			update_buttons(view);
+	}
+}
+
+/* EN: Invalidate panel data for text changes in editor reported by notice.
+ * object is unused. Return false to continue dispatching editor events.
+ * RU: Сбрасывает значения панели из data при изменении текста editor по notice.
+ * object не используется. Возвращает false для обычной обработки события. */
+static gboolean editor_notice(GObject *object, GeanyEditor *editor, SCNotification *notice, gpointer data)
+{
+	(void)object;
+	if (notice->nmhdr.code == SCN_MODIFIED && (notice->modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT)))
+		invalidate_values(data, editor->document);
+	return FALSE;
+}
+
+/* EN: Clear the active buffer's annotations in panel data. widget is unused.
+ * RU: Сбрасывает аннотации активного буфера в панели из data. widget не используется. */
+static void clear_values_clicked(GtkWidget *widget, gpointer data)
+{
+	(void)widget;
+	invalidate_values(data, document_get_current());
+}
+
+/* EN: Set the style in sci for the first annotation owned by view. Return false
+ * if another tool has claimed Scintilla's annotation style offset.
+ * RU: Настраивает стиль первой аннотации view в sci. Возвращает false, если
+ * другой инструмент установил смещение стилей аннотаций Scintilla. */
+static gboolean prepare_annotation(PlaygroundView *view, ScintillaObject *sci)
+{
+	if (PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONGETSTYLEOFFSET, 0, 0) != 0)
+		return FALSE;
+	gint background = PLAYGROUND_SCI(sci, SCI_STYLEGETBACK, STYLE_DEFAULT, 0);
+	gint brightness = (background & 0xff) + ((background >> 8) & 0xff) + ((background >> 16) & 0xff);
+	PLAYGROUND_SCI(sci, SCI_STYLESETFORE, PLAYGROUND_INLINE_STYLE, brightness < 380 ? 0xffd49d : 0x77451e);
+	PLAYGROUND_SCI(sci, SCI_STYLESETBACK, PLAYGROUND_INLINE_STYLE, brightness < 380 ? 0x53402f : 0xf9ede1);
+	if (PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONGETVISIBLE, 0, 0) == EOLANNOTATION_HIDDEN)
+		PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONSETVISIBLE, EOLANNOTATION_BOXED, 0);
+	g_object_set_data(G_OBJECT(sci), PLAYGROUND_INLINE_KEY, view);
+	return TRUE;
+}
+
+/* EN: Display value with optional name on one-based line in panel data's unchanged run buffer.
+ * RU: Показывает value с необязательным name на строке line от единицы в неизменённом буфере панели data. */
+static void show_inline_value(guint line, const gchar *name, const gchar *value, gpointer data)
+{
+	PlaygroundView *view = data;
+	if (!view->value_document)
+		return;
+	GeanyDocument *doc = document_find_by_id(view->value_document);
+	if (!DOC_VALID(doc))
+		return;
+	ScintillaObject *sci = doc->editor->sci;
+	if (!line || line > (guint)sci_get_line_count(sci))
+		return;
+	guint index = line - 1;
+	if (PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONGETTEXT, index, 0) > 0 &&
+		PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONGETSTYLE, index, 0) != PLAYGROUND_INLINE_STYLE)
+		return;
+	gboolean first = g_object_get_data(G_OBJECT(sci), PLAYGROUND_INLINE_KEY) != view;
+	if (first && !prepare_annotation(view, sci))
+		return;
+
+	gchar *text = *name ? g_strdup_printf(" %s = %s ", name, value) : g_strdup_printf(" %s ", value);
+	g_strdelimit(text, "\t\r\n", ' ');
+	PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONSETTEXT, index, (sptr_t)text);
+	PLAYGROUND_SCI(sci, SCI_EOLANNOTATIONSETSTYLE, index, PLAYGROUND_INLINE_STYLE);
+	g_free(text);
+	if (first && doc == document_get_current())
+		update_buttons(view);
+}

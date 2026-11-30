@@ -40,6 +40,28 @@ def install_editor_icons(destination):
 
 # EN: Package command-line-selected build/runtime paths, rejecting incomplete inputs.
 # RU: Упаковывает пути сборки/runtime из командной строки, отклоняя неполные данные.
+# EN: Install the Playground helper from build, the Python launcher and help into destination.
+# Use strip to remove debug symbols from the bundled Lua executable.
+# RU: Устанавливает помощник из build, запуск Python и справку Playground в destination.
+# Удаляет отладочные символы из исполняемого файла Lua с помощью strip.
+def install_script_playground(build, destination, strip):
+    data = destination / 'data' / 'insight'
+    tools = data / 'tools'
+    tools.mkdir(parents=True, exist_ok=True)
+    helper = 'geany-insight-lua-playground.exe'
+    shutil.copy2(build / helper, tools / helper)
+    subprocess.run([strip, '--strip-unneeded', str(tools / helper)], check=True)
+    shutil.copy2(ROOT / 'insight/tools/python_playground.py', tools)
+    docs = data / 'docs'
+    for name in ['script-playground.md', 'en/script-playground.md', 'ru/script-playground.md',
+                 'media/script-playground.svg', 'media/lua-playground.jpg', 'media/python-playground.jpg']:
+        target = docs / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / 'insight/docs' / name, target)
+
+
+# EN: Build the requested portable editor ZIP and verify its required inputs.
+# RU: Собирает запрошенный ZIP редактора и проверяет обязательные входные файлы.
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--runtime', type=Path, required=True)
@@ -97,6 +119,7 @@ def main():
         for name in ['LICENSE.txt', 'NOTICE.txt']:
             shutil.copy2(a.openssh / name, destination / ('OpenSSH-' + name))
     shutil.copytree(ROOT / 'data', destination / 'data', ignore=shutil.ignore_patterns('*.in', 'Makefile*', 'meson.build'))
+    install_script_playground(a.build, destination, a.strip)
     shutil.copy2(a.build / 'data/filetypes.python', destination / 'data/filedefs/filetypes.python')
     shutil.copy2(ROOT / 'COPYING', destination / 'data/GPL-2')
     shutil.copytree(ROOT / 'styles', destination / 'data/styles')

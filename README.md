@@ -6,6 +6,8 @@ C/C++ now offers [compiler-bound Rename Symbol](insight/docs/en/semantic-rename.
 
 SwiftPM projects support SourceKit-LSP completion, diagnostics, navigation, rename previews and call hierarchy. Playground runs the current buffer or the code through the caret line and displays values beside the source. [Swift guide](insight/docs/en/swift-playground.md)
 
+Lua and Python share a [Script Playground](insight/docs/en/script-playground.md) with Run to Cursor, live output and inline `watch(...)` values. Python can also show standalone expression results.
+
 [Русский](README-ru.md)
 
 Geany Insight is a GTK source editor based on Geany. It adds project-wide symbol and reference navigation, a context pane, Git history and diff/merge tools, and local, SSH and serial terminals. C/C++ analysis uses the Clang C++ engine; Verilog/SystemVerilog analysis uses slang.

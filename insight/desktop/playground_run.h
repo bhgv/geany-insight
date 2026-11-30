@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Declares the asynchronous Playground runner for Swift, Lua and Python.
+ * RU: Объявляет асинхронный запуск Playground для Swift, Lua и Python. */
+
+#ifndef INSIGHT_PLAYGROUND_RUN_H
+#define INSIGHT_PLAYGROUND_RUN_H
+
+#include <gio/gio.h>
+
+typedef struct InsightPlaygroundRun InsightPlaygroundRun;
+
+typedef enum
+{
+	INSIGHT_PLAYGROUND_NONE,
+	INSIGHT_PLAYGROUND_SWIFT,
+	INSIGHT_PLAYGROUND_LUA,
+	INSIGHT_PLAYGROUND_PYTHON
+} InsightPlaygroundLanguage;
+
+typedef struct
+{
+	InsightPlaygroundLanguage language;
+	const gchar *filename;
+	const gchar *directory;
+	const gchar *tools_directory;
+	gboolean python_expressions;
+} InsightPlaygroundOptions;
+
+typedef enum
+{
+	INSIGHT_PLAYGROUND_EXITED,
+	INSIGHT_PLAYGROUND_INTERRUPTED,
+	INSIGHT_PLAYGROUND_STOPPED,
+	INSIGHT_PLAYGROUND_OUTPUT_LIMIT,
+	INSIGHT_PLAYGROUND_LAUNCH_ERROR,
+	INSIGHT_PLAYGROUND_IO_ERROR
+} InsightPlaygroundRunResult;
+
+typedef void (*InsightPlaygroundOutput)(const gchar *text, gpointer data);
+typedef void (*InsightPlaygroundValue)(guint line, const gchar *name, const gchar *value, gpointer data);
+typedef void (*InsightPlaygroundFinished)(InsightPlaygroundRunResult result, gint exit_status,
+	const gchar *error, gpointer data);
+
+InsightPlaygroundRun *insight_playground_run_start(const gchar *source, gsize length,
+	const InsightPlaygroundOptions *options, InsightPlaygroundOutput output,
+	InsightPlaygroundValue value, InsightPlaygroundFinished finished, gpointer data, GError **error);
+void insight_playground_run_stop(InsightPlaygroundRun *run);
+void insight_playground_run_close(InsightPlaygroundRun *run);
+
+#endif
