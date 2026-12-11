@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Runs editor AI and project workflows against an in-process GTK application.
+ * RU: Проверяет ИИ редактора и проекта в работающем GTK-приложении. */
 #include "geany.h"
 #include "document.h"
 #include "main.h"
@@ -63,8 +65,12 @@ static gboolean step(gpointer data) {
  return G_SOURCE_CONTINUE;
 }
 static gboolean timeout(gpointer p) { (void)p;g_error("Editor AI timeout phase %u",phase);return G_SOURCE_REMOVE; }
+#include "ai_project_gui.inc"
+
+/* EN: Start the GUI with local fixtures. argc and argv select the existing review or toolbar workflow.
+ * RU: Запускает интерфейс с локальными данными. argc и argv выбирают проверку правок или сценарий тулбара. */
 int main(int argc,char **argv) {
  if(!g_getenv("GEANY_RUN_GUI_TESTS") || !g_getenv("DISPLAY")) return 77;
- g_assert_cmpint(argc,==,2);GError *error=NULL;server=g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE,&error,"python3","-I",argv[1],NULL);g_assert_no_error(error);GDataInputStream *in=g_data_input_stream_new(g_subprocess_get_stdout_pipe(server));gchar *port=g_data_input_stream_read_line(in,NULL,NULL,&error);g_assert_no_error(error);g_assert_nonnull(port);endpoint=g_strdup_printf("http://127.0.0.1:%s/v1/chat/completions",port);g_free(port);g_object_unref(in);
- gchar *dir=g_dir_make_tmp("editor-ai-native-XXXXXX",NULL);root=g_build_filename(dir,"source",NULL);g_assert_cmpint(g_mkdir(root,0700),==,0);profile=g_build_filename(dir,"profile",NULL);path=g_build_filename(root,"source.c",NULL);gchar *helper=g_build_filename(root,"helper.c",NULL),*project=g_build_filename(dir,"fixture.geany",NULL);g_assert_true(g_file_set_contents(path,base,-1,NULL));g_assert_true(g_file_set_contents(helper,"int helper_function(void) { return 0; }\n",-1,NULL));gchar *settings=g_strdup_printf("[project]\nname=Editor AI fixture\nbase_path=%s\n",root);g_assert_true(g_file_set_contents(project,settings,-1,NULL));g_free(settings);gchar *args[]={"editor-ai-native","--new-instance","--no-session","--config",profile,project,path,NULL};g_log_set_always_fatal(G_LOG_FATAL_MASK|G_LOG_LEVEL_CRITICAL);g_timeout_add(100,step,NULL);g_timeout_add_seconds(50,timeout,NULL);return main_lib(7,args);
+ g_assert_true(argc==2 || argc==3);GError *error=NULL;server=g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE,&error,"python3","-I",argv[1],NULL);g_assert_no_error(error);GDataInputStream *in=g_data_input_stream_new(g_subprocess_get_stdout_pipe(server));gchar *port=g_data_input_stream_read_line(in,NULL,NULL,&error);g_assert_no_error(error);g_assert_nonnull(port);endpoint=g_strdup_printf("http://127.0.0.1:%s/v1/chat/completions",port);g_free(port);g_object_unref(in);
+ gchar *dir=g_dir_make_tmp("editor-ai-native-XXXXXX",NULL);root=g_build_filename(dir,"source",NULL);g_assert_cmpint(g_mkdir(root,0700),==,0);profile=g_build_filename(dir,"profile",NULL);path=g_build_filename(root,"source.c",NULL);gchar *helper=g_build_filename(root,"helper.c",NULL),*project=g_build_filename(dir,"fixture.geany",NULL);g_assert_true(g_file_set_contents(path,base,-1,NULL));g_assert_true(g_file_set_contents(helper,"int helper_function(void) { return 0; }\n",-1,NULL));gchar *settings=g_strdup_printf("[project]\nname=Editor AI fixture\nbase_path=%s\n",root);g_assert_true(g_file_set_contents(project,settings,-1,NULL));g_free(settings);gchar *args[]={"editor-ai-native","--new-instance","--no-session","--config",profile,project,path,NULL};g_log_set_always_fatal(G_LOG_FATAL_MASK|G_LOG_LEVEL_CRITICAL);g_timeout_add(100,argc==3 ? project_ai_step : step,NULL);g_timeout_add_seconds(50,timeout,NULL);return main_lib(7,args);
 }

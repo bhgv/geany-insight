@@ -2,6 +2,7 @@
 #ifndef INSIGHT_AI_H
 #define INSIGHT_AI_H
 #include <gtk/gtk.h>
+#include "insight-ai-project.h"
 typedef gboolean (*InsightAiInsert)(const gchar *,gpointer);
 void insight_ai_init(void);
 GtkWidget *insight_ai_tools_menu(void);
@@ -16,4 +17,8 @@ gboolean insight_ai_context_update(GtkWidget *,const gchar *);
 gchar *insight_ai_suggested_command(GtkWidget *);
 void insight_ai_lookup(const gchar *,const gchar *,const gchar *);
 GtkWidget *insight_ai_open(const gchar *,const gchar *,GtkWidget *,InsightAiInsert,gpointer);
+void insight_ai_open_source_generator(InsightAiSourceMode mode);
+void insight_ai_open_source_diagnostics(const gchar *context, const gchar *question);
+void insight_ai_open_console_errors(const gchar *text, const gchar *directory);
+void insight_ai_open_compiler_errors(void);
 #endif

@@ -30,6 +30,7 @@
 
 #include "vte.h"
 #include "insight-ai.h"
+#include "insight-i18n.h"
 #include "insight-terminal-ui.h"
 
 #include "callbacks.h"
@@ -737,6 +738,24 @@ static gboolean ai_vte_insert(const gchar *command,gpointer data) {
 static void ai_vte_open(GtkWidget *widget,gpointer data) {
  (void)widget;(void)data;gchar *context=NULL;if(vf->vte_terminal_get_text_selected && vf->vte_terminal_get_has_selection(VTE_TERMINAL(vte_config.vte))) context=vf->vte_terminal_get_text_selected(VTE_TERMINAL(vte_config.vte),1);else if(vf->vte_terminal_get_text) context=vf->vte_terminal_get_text(VTE_TERMINAL(vte_config.vte),NULL,NULL,NULL);insight_terminal_ui_assistant("terminal-local","Local terminal — review visible or selected output before sending",context ? context:"",vte_config.vte,ai_vte_insert,NULL);g_free(context);
 }
+/* EN: Send selected or visible local terminal output to the AI repair workflow.
+ * RU: Передаёт выделенный или видимый вывод локального терминала в помощник исправления. */
+static void ai_vte_fix(G_GNUC_UNUSED GtkWidget *widget, G_GNUC_UNUSED gpointer data)
+{
+	gchar *context = NULL;
+	if (vf->vte_terminal_get_text_selected && vf->vte_terminal_get_has_selection(VTE_TERMINAL(vte_config.vte)))
+		context = vf->vte_terminal_get_text_selected(VTE_TERMINAL(vte_config.vte), 1);
+	else if (vf->vte_terminal_get_text)
+		context = vf->vte_terminal_get_text(VTE_TERMINAL(vte_config.vte), NULL, NULL, NULL);
+	const gchar *native = vte_get_working_directory();
+	gchar *directory = native ? utils_get_utf8_from_locale(native) : NULL;
+	insight_ai_open_console_errors(context, directory);
+	g_free(directory);
+	g_free(context);
+}
+
+/* EN: Build the context menu of the local terminal.
+ * RU: Создаёт контекстное меню локального терминала. */
 static GtkWidget *vte_create_popup_menu(void)
 {
 	GtkWidget *menu, *item;
@@ -744,6 +763,11 @@ static GtkWidget *vte_create_popup_menu(void)
 
 	menu = gtk_menu_new();
  item=gtk_menu_item_new_with_label("AI Assistant…");gtk_widget_set_name(item,"insight-terminal-ai");gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);g_signal_connect(item,"activate",G_CALLBACK(ai_vte_open),NULL);gtk_widget_show(item);
+ item=gtk_menu_item_new_with_label(insight_tr("Fix console errors with AI…"));
+ gtk_widget_set_name(item,"insight-terminal-ai-fix");
+ gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+ g_signal_connect(item,"activate",G_CALLBACK(ai_vte_fix),NULL);
+ gtk_widget_show(item);
 
 	accel_group = gtk_accel_group_new();
 	gtk_window_add_accel_group(GTK_WINDOW(main_widgets.window), accel_group);

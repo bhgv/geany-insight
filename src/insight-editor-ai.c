@@ -177,8 +177,20 @@ static void api_controls(Review *r,GtkWidget *box) {
 #endif
  insight_ai_ui_entry(r->endpoint,insight_tr("Complete API chat/completions URL"),18);insight_ai_ui_entry(r->model,insight_tr("Model ID supplied by your AI API provider"),12);insight_ai_ui_entry(r->key,insight_tr("Secret API key for the selected connection"),12);insight_ai_ui_entry(r->python,insight_tr("Python 3 executable used by the AI network helper"),12);gtk_widget_set_tooltip_text(r->provider,insight_tr("AI service or a custom compatible API"));g_signal_connect(r->provider,"changed",G_CALLBACK(provider_changed),r);gtk_combo_box_set_active(GTK_COMBO_BOX(r->provider),0);GKeyFile *k=g_key_file_new();gchar *path=config_path("insight-ai.conf");if(g_key_file_load_from_file(k,path,G_KEY_FILE_NONE,NULL)) { gtk_combo_box_set_active(GTK_COMBO_BOX(r->provider),CLAMP(g_key_file_get_integer(k,"assistant","provider",NULL),0,4));const gchar *names[]={"endpoint","model","python"};GtkWidget *fields[]={r->endpoint,r->model,r->python};for(guint i=0;i<3;i++) { gchar *s=g_key_file_get_string(k,"assistant",names[i],NULL);if(s) gtk_entry_set_text(GTK_ENTRY(fields[i]),s);g_free(s); } }g_free(path);g_key_file_unref(k);r->profiles=insight_ai_profiles_bind(r->panel,r->provider,r->endpoint,r->model,r->key,r->python);
 }
-static void open_review(GtkWidget *w,gpointer data) {
- (void)w;(void)data;GeanyDocument *d=document_get_current();if(!d) return;GError *e=NULL;Source *s=source_new(d->file_name ? d->file_name:"untitled",d,&e);if(!s) { ui_set_statusbar(TRUE,"%s",e->message);g_clear_error(&e);return; }
+/* EN: Open a review of doc with optional context and question.
+ * RU: Открывает проверку doc с необязательными context и question. */
+static void open_review_for(GeanyDocument *doc,const gchar *context,const gchar *question)
+{
+ if(!DOC_VALID(doc))
+  return;
+ GError *error=NULL;
+ Source *s=source_new(doc->file_name ? doc->file_name:"untitled",doc,&error);
+ if(!s)
+ {
+  ui_set_statusbar(TRUE,"%s",error->message);
+  g_clear_error(&error);
+  return;
+ }
  Review *r=g_new0(Review,1);r->files=g_ptr_array_new_with_free_func(source_free);g_ptr_array_add(r->files,s);r->prompt_path=insight_ai_history_path("editor-project");r->prompts=insight_ai_prompts_load(r->prompt_path);r->window=insight_diff_review_create(main_widgets.window,s->base,s->base,"Choose a standard task or type a request. Nothing is sent until Send.",apply_result,NULL,r,NULL);insight_diff_review_language(r->window,s->path);gtk_widget_set_name(r->window,"insight-editor-ai-window");g_object_set_data_full(G_OBJECT(r->window),STATE,r,review_free);g_signal_connect(r->window,"destroy",G_CALLBACK(destroyed),r);
  GtkWidget *root=gtk_bin_get_child(GTK_BIN(r->window));r->panel=gtk_box_new(GTK_ORIENTATION_VERTICAL,3);g_object_set_data(G_OBJECT(r->panel),"insight-editor-ai-controls",GINT_TO_POINTER(1));gtk_box_pack_start(GTK_BOX(root),r->panel,FALSE,FALSE,0);gtk_box_reorder_child(GTK_BOX(root),r->panel,1);insight_panel_help_attach(r->panel,"editor-ai.md");
  GtkWidget *bar=row(r->panel);r->file=gtk_combo_box_text_new();gtk_widget_set_name(r->file,"insight-editor-ai-file");gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(r->file),s->path);gtk_combo_box_set_active(GTK_COMBO_BOX(r->file),0);GList *cells=gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(r->file));for(GList *c=cells;c;c=c->next) g_object_set(c->data,"ellipsize",PANGO_ELLIPSIZE_MIDDLE,"width-chars",24,"max-width-chars",32,NULL);g_list_free(cells);gtk_box_pack_start(GTK_BOX(bar),r->file,TRUE,TRUE,0);g_signal_connect(r->file,"changed",G_CALLBACK(switch_file),r);button(bar,"Add current file","insight-editor-ai-add",G_CALLBACK(add_current),r);button(bar,"Project files…","insight-editor-ai-project",G_CALLBACK(project_files),r);button(bar,"Open source in editor","insight-editor-ai-open",G_CALLBACK(open_source),r);button(bar,"Refresh sources","insight-editor-ai-refresh",G_CALLBACK(refresh_source),r);button(bar,"Remove file","insight-editor-ai-remove",G_CALLBACK(remove_source),r);
@@ -188,7 +200,7 @@ static void open_review(GtkWidget *w,gpointer data) {
 
  gtk_box_pack_start(GTK_BOX(r->panel),gtk_label_new(insight_tr("Additional AI request — appended to earlier requirements")),FALSE,FALSE,0);r->prompt=view(r->panel,"insight-editor-ai-prompt",TRUE,55);bar=row(r->panel);r->send=button(bar,"Add request and generate variant","insight-editor-ai-send",G_CALLBACK(send_request),r);r->cancel_button=button(bar,"Cancel request","insight-editor-ai-cancel",G_CALLBACK(cancel_request),r);r->undo=button(bar,"Undo variant","insight-editor-ai-undo",G_CALLBACK(move_variant),r);r->redo=button(bar,"Redo variant","insight-editor-ai-redo",G_CALLBACK(move_variant),r);button(bar,"Recompare variant","insight-editor-ai-recompare",G_CALLBACK(retry_comparison),r);button(bar,"Prepare project context","insight-editor-ai-context-build",G_CALLBACK(build_context),r);
  r->requirements=view(expander(r->panel,"Accumulated requirements for this variant"),"insight-editor-ai-requirements",FALSE,90);r->context=view(expander(r->panel,"Project context sent with each request — review or edit before Send"),"insight-editor-ai-context",TRUE,100);r->status=gtk_label_new(insight_tr("New requests build on Result and earlier requirements. Review staged code before Apply; files are never saved automatically."));gtk_widget_set_name(r->status,"insight-editor-ai-status");gtk_label_set_line_wrap(GTK_LABEL(r->status),TRUE);gtk_box_pack_start(GTK_BOX(r->panel),r->status,FALSE,FALSE,0);
- GtkWidget *question=named(r->window,"insight-diff-ai-question"),*ask=named(r->window,"insight-diff-ai-ask");gtk_widget_hide(question);gtk_widget_set_no_show_all(question,TRUE);gtk_widget_hide(ask);gtk_widget_set_no_show_all(ask,TRUE);insight_diff_review_compact(r->window);prompt_lists(r);controls(r);
+ GtkWidget *diff_question=named(r->window,"insight-diff-ai-question"),*ask=named(r->window,"insight-diff-ai-ask");gtk_widget_hide(diff_question);gtk_widget_set_no_show_all(diff_question,TRUE);gtk_widget_hide(ask);gtk_widget_set_no_show_all(ask,TRUE);insight_diff_review_compact(r->window);prompt_lists(r);controls(r);
  GtkWidget *tabs=named(r->window,"insight-diff-toolbar-tabs");
  GtkWidget *request_page=insight_compare_ui_page(tabs,"AI request"),*files_page=insight_compare_ui_page(tabs,"AI files"),*settings_page=insight_compare_ui_page(tabs,"AI connection"),*history_page=insight_compare_ui_page(tabs,"AI request history");
  button(request_page,"Open answer in help viewer","insight-editor-ai-answer-help",G_CALLBACK(answer_in_help),r);
@@ -203,8 +215,56 @@ static void open_review(GtkWidget *w,gpointer data) {
  g_list_free(children);gtk_widget_destroy(r->panel);r->panel=request_page;
  for(guint i=0;i<G_N_ELEMENTS(pages);i++) gtk_widget_show_all(gtk_widget_get_ancestor(pages[i],GTK_TYPE_SCROLLED_WINDOW));
  insight_ai_ui_fold(tabs,"Collapse");insight_ai_ui_window(r->window,"Minimize window","Maximize / restore window","Close window");gtk_widget_set_tooltip_text(r->prompt,insight_tr("Additional editable request included with earlier requirements; Send generates a reviewed code variant"));insight_compare_ui_reveal(r->prompt);
+ if(context)
+  set_text(r->context,context);
+ if(question)
+  set_text(r->prompt,question);
 }
+
+/* EN: Open source review, creating an untitled buffer if the editor is empty.
+ * RU: Открывает проверку исходника и создаёт буфер, если редактор пуст. */
+void insight_editor_ai_open(void)
+{
+ document_new_file_if_non_open();
+ open_review_for(document_get_current(),NULL,NULL);
+}
+
+/* EN: Translate menu activation into an editor review. widget and data are unused.
+ * RU: Открывает проверку исходника из меню. widget и data не используются. */
+static void open_review(G_GNUC_UNUSED GtkWidget *widget,G_GNUC_UNUSED gpointer data)
+{
+ insight_editor_ai_open();
+}
+
+/* EN: Focus path at line when available and open a review with context and question.
+ * RU: При наличии path открывает строку line и запускает проверку с context и question. */
+void insight_editor_ai_open_diagnostics(const gchar *path,gint line,const gchar *context,const gchar *question)
+{
+ GeanyDocument *doc=document_get_current();
+ gchar *native=path ? g_filename_from_utf8(path,-1,NULL,NULL,NULL):NULL;
+ if(native)
+ {
+  GeanyDocument *target=document_open_file(native,FALSE,NULL,NULL);
+  if(DOC_VALID(target))
+  {
+   doc=target;
+   if(line>0)
+    editor_goto_pos(doc->editor,sci_get_position_from_line(doc->editor->sci,
+     MIN(line,sci_get_line_count(doc->editor->sci))-1),TRUE);
+  }
+  g_free(native);
+ }
+ if(!DOC_VALID(doc))
+ {
+  ui_set_statusbar(TRUE,"%s",insight_tr("Open a source file to diagnose these console errors."));
+  return;
+ }
+ open_review_for(doc,context,question);
+}
+/* EN: Register the editor AI menu and install its toolbar entry once.
+ * RU: Однократно регистрирует меню ИИ редактора и добавляет кнопку на тулбар. */
 void insight_editor_ai_init(void) {
  if(initialized) { return; }
  initialized=TRUE;GtkWidget *menu=insight_ai_tools_menu();GtkWidget *item=insight_ai_menu_item("Editor / Project AI Assistant…");gtk_widget_set_name(item,"insight-editor-ai-menu");gtk_menu_shell_prepend(GTK_MENU_SHELL(menu),item);g_signal_connect(item,"activate",G_CALLBACK(open_review),NULL);gtk_widget_show_all(item);
+ insight_ai_project_init();
 }

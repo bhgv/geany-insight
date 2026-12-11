@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
+# EN: Serves deterministic replies for native console, editor and project AI tests.
+# RU: Отдаёт предсказуемые ответы для проверок ИИ консоли, редактора и проекта.
 import base64
 import json
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
+    # EN: Match the request received by self to the console or project fixture.
+    # RU: Сопоставляет запрос self с тестовым сценарием консоли или проекта.
     def do_POST(self):
         data=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         if data['model']=='fail':
@@ -16,6 +20,32 @@ class Handler(BaseHTTPRequestHandler):
         if data['model']=='editor':
             content=json.loads(data['messages'][1]['content'])
             answer={'explanation': 'Editor mock: '+content['question']+'; manual='+str('manual correction' in content['attached_code'])+'; project='+str('helper_function' in content['console']), 'command': None, 'replacement': content['attached_code']+'// generated variant\n'}
+        if data['model'] == 'empty-editor':
+            content = json.loads(data['messages'][1]['content'])
+            assert content['source_location'] and content['attached_code'] == ''
+            answer = {'explanation': 'Prepared an initial declaration.', 'replacement': 'int draft = 1;\n'}
+        if data['model'] == 'workspace':
+            messages = data['messages']
+            initial = json.loads(messages[1]['content'])
+            if len(messages) == 3:
+                answer = {'search': ['helper_function']}
+            elif len(messages) == 5:
+                hits = json.loads(messages[-1]['content'])['search_results']
+                assert hits[0]['path'] == 'helper.c'
+                answer = {'read': ['source.c', 'helper.c']}
+            else:
+                sources = {item['path']: item['text'] for item in
+                           json.loads(messages[-1]['content'])['requested_sources']}
+                assert 'helper.c:1:2: error' in initial['console']
+                assert sources['source.c'] == 'int value = 9;\n'
+                assert 'helper_function' in sources['helper.c']
+                answer = {'explanation': 'Verified the captured compiler error and unsaved source.',
+                          'files': [{'path': 'source.c', 'text': 'int value = 42;\n'},
+                                    {'path': 'src/generated.c', 'text': 'int generated = 1;\n'}]}
+        if data['model'] == 'scaffold':
+            answer = {'explanation': 'Prepared two starter sources.',
+                      'files': [{'path': 'src/main.c', 'text': 'int main(void) { return 0; }\n'},
+                                {'path': 'README.md', 'text': '# Generated\n'}]}
         raw=json.dumps({'choices':[{'message':{'content':json.dumps(answer)},'finish_reason':'stop'}]}).encode()
         self.send_response(200);self.end_headers()
         try:self.wfile.write(raw)

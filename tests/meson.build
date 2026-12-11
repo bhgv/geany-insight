@@ -849,6 +849,8 @@ ai_edit_session_test = executable('test_insight_ai_edit_session', '../insight/te
 test('Insight cumulative AI edits and prompt usage', ai_edit_session_test)
 editor_ai_test = executable('test_insight_editor_ai_gui', '../insight/tests/editor_ai_gui_test.c', dependencies: test_deps)
 test('Insight native editor AI variants and project review GUI', editor_ai_test, args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py'], timeout: 60, is_parallel: false)
+test('Insight AI toolbar project creation and console repair GUI', editor_ai_test,
+ args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--workspace'], timeout: 60, is_parallel: false)
 
 replace_files_test = executable('test_insight_replace_files', '../insight/tests/replace_files_test.c', '../insight/desktop/replace_files.c', '../insight/desktop/source_mask.c', include_directories: include_directories('../insight/desktop'), dependencies: deps, c_args: ['-UNDEBUG'])
 test('Insight bounded Replace Files plans', replace_files_test, timeout: 35)

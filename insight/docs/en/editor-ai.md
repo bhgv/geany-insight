@@ -6,6 +6,26 @@ Open **Tools → Editor / Project AI Assistant…** with the source document sel
 
 ![Accumulating requests and reviewing code variants](../media/editor-ai.svg)
 
+## Main toolbar and project tasks
+
+**AI Assistant** on the main toolbar opens actions for the current buffer, a new project, new files, or a task in the open project. **Create project with AI…** is also available in the **Project** menu.
+
+| Action | Result |
+| --- | --- |
+| **Write or edit the current buffer with AI…** | Opens the buffer in Diff/Merge. Start with an empty buffer to write a new source. |
+| **Create project with AI…** | Proposes starter files. Choose a project name and parent folder in the review to create the sources and a new `.geany` project. |
+| **Generate new project files with AI…** | Creates reviewed files and adds them to the existing project's file list. |
+| **Edit project files with AI…** | Searches and reads indexed project sources as needed, then proposes a set of edits and new files. Open sources use their editor buffers. |
+| **Fix compiler errors with AI…** | Captures compiler output and jumps to the first recognized source location. Use the local terminal's context menu to capture its selection or visible output. |
+
+Choose **Send** to submit the task and allow the assistant to read relevant indexed files for that request. In **Review generated source files…**, compare the contents, choose the files to include, and apply the edits. Each edited buffer receives one Undo action. Select **Save edited files after applying** to write edits to disk immediately. Submit a new request if a source changes after the assistant reads it.
+
+Project requests support literal search and targeted file reads within the indexed file list. Each request allows up to four model replies, 256 KiB of read source text and 16 proposed files. The single-buffer Diff/Merge workflow is described below.
+
+![Project request and source review workflow](../media/project-ai.svg)
+
+The Linux toolbar test uses a local model fixture to verify diagnostic navigation, reading unsaved source, blocking stale edits, creating a nested file, saving and undoing an edit, and opening a generated project.
+
 ## Tasks and accumulated requirements
 
 Choose a standard task and press **Add standard task**, or enter a custom multiline request. Tasks cover syntax/diagnostics, logic/edge cases, formatting, better solutions, readable function/variable/class/struct/macro names, algorithms, function reference, useful comments and documentation.

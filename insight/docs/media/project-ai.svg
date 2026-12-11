@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 744 156" role="img" aria-labelledby="title">
+  <title id="title">Project AI request, source lookup, and review</title>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 0L7 3.5L0 7Z" fill="#546b83"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="742" height="154" rx="14" fill="#f3f7fc" stroke="#becddd"/>
+  <g stroke="#546b83" stroke-width="2" fill="none" marker-end="url(#arrow)">
+    <path d="M235 78h34"/><path d="M473 78h34"/>
+  </g>
+  <rect x="22" y="39" width="213" height="78" rx="8" fill="#e5eef9" stroke="#90a9c5"/>
+  <rect x="273" y="39" width="200" height="78" rx="8" fill="#e7f3ed" stroke="#80ab98"/>
+  <rect x="511" y="39" width="211" height="78" rx="8" fill="#f8eee3" stroke="#bea17f"/>
+  <g fill="#20354b" text-anchor="middle" font-family="sans-serif">
+    <text x="128" y="72" font-size="16" font-weight="bold">Task or console errors</text>
+    <text x="128" y="94" font-size="13">AI toolbar</text>
+    <text x="373" y="72" font-size="16" font-weight="bold">Source lookup</text>
+    <text x="373" y="94" font-size="13">Positions and indexed files</text>
+    <text x="616" y="72" font-size="16" font-weight="bold">Review and apply</text>
+    <text x="616" y="94" font-size="13">Selected edits and new files</text>
+  </g>
+</svg>

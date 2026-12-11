@@ -2,8 +2,12 @@
 #ifndef INSIGHT_AI_CLIENT_H
 #define INSIGHT_AI_CLIENT_H
 #include <gio/gio.h>
-typedef struct { const gchar *endpoint,*model,*key,*question,*context,*code,*history,*location,*attachments; } InsightAiRequest;
-typedef struct { gchar *name,*mime;GBytes *data; } InsightAiFile;
+typedef struct {
+	const gchar *endpoint, *model, *key, *question, *context, *code, *history, *location, *attachments;
+	gboolean source_files;
+	const gchar *workspace;
+} InsightAiRequest;
+typedef struct { gchar *name,*mime,*base_sha256;GBytes *data; } InsightAiFile;
 void insight_ai_file_free(gpointer);
 typedef struct { gchar *explanation,*command,*replacement;gboolean has_replacement;GPtrArray *files; } InsightAiAnswer;
 void insight_ai_answer_free(InsightAiAnswer *);

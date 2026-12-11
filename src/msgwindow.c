@@ -723,7 +723,15 @@ static void message_ai(GtkMenuItem *item,gpointer data) {
  else { gint count=gtk_tree_model_iter_n_children(model,NULL);for(gint i=MAX(0,count-200);i<count;i++) if(gtk_tree_model_iter_nth_child(model,&iter,NULL,i)) { gchar *line=NULL;gtk_tree_model_get(model,&iter,column,&line,-1);if(line && context->len+strlen(line)+1<=65536) { g_string_append(context,line);g_string_append_c(context,'\n'); }g_free(line); } }
  insight_ai_lookup_for("diagnostics","Messages and compiler errors",context->str,"Explain these messages and errors, identify likely causes and suggest diagnostic steps. Attach source explicitly if code changes are needed.");g_string_free(context,TRUE);
 }
-/* Menu items that should be on all message window popup menus */
+/* EN: Open the compiler repair workflow from item. data is unused.
+ * RU: Открывает исправление ошибок компилятора из item. data не используется. */
+static void repair_compiler_errors(G_GNUC_UNUSED GtkMenuItem *item,G_GNUC_UNUSED gpointer data)
+{
+	insight_ai_open_compiler_errors();
+}
+
+/* EN: Install common message window popup items in menu.
+ * RU: Добавляет в menu общие команды окна сообщений. */
 void msgwin_menu_add_common_items(GtkMenu *menu)
 {
 	GtkWidget *item;
@@ -731,6 +739,11 @@ void msgwin_menu_add_common_items(GtkMenu *menu)
 	item = gtk_menu_item_new_with_label(insight_tr("Ask AI about messages…"));
 	gtk_widget_set_name(item,"insight-messages-ai");
 	g_signal_connect(item,"activate",G_CALLBACK(message_ai),NULL);
+	gtk_container_add(GTK_CONTAINER(menu),item);
+	gtk_widget_show(item);
+	item = gtk_menu_item_new_with_label(insight_tr("Fix compiler errors with AI…"));
+	gtk_widget_set_name(item,"insight-messages-ai-fix");
+	g_signal_connect(item,"activate",G_CALLBACK(repair_compiler_errors),NULL);
 	gtk_container_add(GTK_CONTAINER(menu),item);
 	gtk_widget_show(item);
 	item = gtk_separator_menu_item_new();

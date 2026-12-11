@@ -524,6 +524,8 @@ libgeany_la_SOURCES += \
 	insight-snapshot-compare.c insight-snapshot-compare.h \
 	insight-replace-files.c insight-replace-files.h \
 	insight-editor-ai.c insight-editor-ai.h \
+	insight-ai-project.c insight-ai-project.h insight-ai-workspace.c insight-ai-workspace.h \
+	insight-ai-diagnostics.c insight-ai-profile-batch.inc \
 	insight-ai.c insight-ai.h \
 	insight-html-export.c insight-html-export.h \
 	insight-custom-commands.c insight-custom-commands.h \
@@ -578,6 +580,7 @@ libgeany_la_SOURCES += \
 	../insight/desktop/git_history.c ../insight/desktop/git_history.h \
 	../insight/desktop/backup_store.c ../insight/desktop/backup_store.h \
 	../insight/desktop/ai_client.c ../insight/desktop/ai_client.h \
+	../insight/desktop/ai_source_plan.c ../insight/desktop/ai_source_plan.h \
 	../insight/desktop/ai_edit_session.c ../insight/desktop/ai_edit_session.h \
 	../insight/desktop/replace_files.c ../insight/desktop/replace_files.h \
 	../insight/desktop/html_export.c ../insight/desktop/html_export.h \

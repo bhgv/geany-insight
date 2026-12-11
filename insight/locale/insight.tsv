@@ -2433,6 +2433,41 @@ URL template contains an invalid percent escape	В шаблоне URL невер
 Search query must be a single line without control characters	Запрос должен быть одной строкой без управляющих символов
 Choose an engine and enter a name up to 128 bytes; maximum 32 engines	Выберите поисковик и введите имя до 128 байт; максимум 32 записи
 AI Assistant	ИИ-помощник
+Write or edit the current buffer with AI…	Написать или изменить текущий исходник с ИИ…
+Edit project files with AI…	Выполнить задачу в проекте с ИИ…
+Generate new project files with AI…	Создать новые файлы проекта с ИИ…
+Create project with AI…	Создать проект с ИИ…
+Fix compiler errors with AI…	Исправить ошибки компилятора с ИИ…
+Fix console errors with AI…	Исправить ошибки консоли с ИИ…
+Review generated source files…	Проверить предложенные исходники…
+Review generated source files	Проверка предложенных исходников
+Add generated files	Добавить предложенные файлы
+Apply project changes	Применить изменения проекта
+Include this file	Включить этот файл
+Parent folder for the new project	Родительская папка нового проекта
+Project name	Имя проекта
+Create project	Создать проект
+Create file	Создать файл
+Edit file	Изменить файл
+Proposed source	Предложенный исходник
+Save edited files after applying	Сохранить изменённые файлы после применения
+Open a Geany project to generate files for it.	Откройте проект Geany для работы с его файлами.
+Open a source file to diagnose these console errors.	Откройте исходник для разбора ошибок консоли.
+The compiler console has no diagnostics.	В консоли компилятора нет диагностик.
+Source files ready for review.	Исходники готовы к проверке.
+The assistant returned an explanation without generated files.	Помощник вернул объяснение без предложений по файлам.
+Requesting source files for review…	Запрос исходников для проверки…
+Project created and opened.	Проект создан и открыт.
+Project created on disk.	Проект создан на диске.
+Generated sources added to the project.	Предложенные исходники добавлены в проект.
+Project changes applied.	Изменения проекта применены.
+Project changes applied. Some edited files could not be saved.	Изменения проекта применены. Часть файлов осталась несохранённой.
+Describe the project or the new files, then review the reply before creating them.	Опишите проект или новые файлы, затем проверьте ответ перед созданием.
+Describe the task. The assistant can search and read indexed sources for this request.	Опишите задачу. Для этого запроса помощник может искать и читать проиндексированные исходники.
+Find the source of these errors, explain the cause and propose a fix.	Найди исходники, связанные с этими ошибками, объясни причину и предложи исправление.
+The project changed. Open the generator again for the current project.	Проект изменился. Откройте помощник для текущего проекта.
+Choose a local parent folder and a valid project name.	Выберите локальную родительскую папку и укажите допустимое имя проекта.
+Review between one and sixteen generated source files.	Выберите от одного до шестнадцати предложенных файлов.
 AI Connections	Подключения ИИ
 AI Connections…	Подключения ИИ…
 Profile name	Название профиля

@@ -54,6 +54,7 @@ void insight_workbench_finalize(void);
 void insight_workbench_set_independent(gboolean active);
 void insight_workbench_tools_changed(void);
 void insight_workbench_refresh(void);
+gboolean insight_workbench_add_ai_sources(const GPtrArray *paths, GError **error);
 void insight_workbench_bookmarks_changed(void);
 void insight_workbench_editor_updated(gboolean);
 void insight_workbench_index_changed(void);

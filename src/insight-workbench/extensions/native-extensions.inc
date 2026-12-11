@@ -185,6 +185,28 @@ static gboolean membership_apply(InsightProjectFiles *candidate) {
  }
  gboolean saved=membership_store(candidate);if(saved) { gchar *root=project_get_base_path();insight_master_sync_set(wb.master_sync,app->project->file_name,root,wb.membership);g_free(root); }return saved;
 }
+/* EN: Add paths to current project membership, preserving the existing policy.
+ * Return false with error if membership cannot be changed.
+ * RU: Добавляет paths в состав проекта, сохраняя текущие правила.
+ * Возвращает false с error, если сохранить список нельзя. */
+gboolean insight_workbench_add_ai_sources(const GPtrArray *paths, GError **error)
+{
+ if(!app->project || !wb.workspace_from_project || !wb.membership_valid)
+ {
+  g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_FAILED,"The project's file list is unavailable.");
+  return FALSE;
+ }
+ InsightProjectFiles *candidate=insight_project_files_clone(wb.membership);
+ gboolean ok=insight_project_files_set_batch(candidate,paths,TRUE,error);
+ if(ok && !membership_apply(candidate))
+ {
+  g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_FAILED,"Could not add generated files to the project list.");
+  ok=FALSE;
+ }
+ insight_project_files_free(candidate);
+ return ok;
+}
+
 static void project_master_command(GtkMenuItem *item,gpointer data) {
  (void)item;if(!app->project || !wb.workspace_from_project || !wb.membership->master_file || !*wb.membership->master_file) { ui_set_statusbar(TRUE,"Choose a master file list in Add and Remove Project Files first");return; }
  if(GPOINTER_TO_INT(data)) { gchar *path=utils_get_locale_from_utf8(wb.membership->master_file);document_open_file(path,FALSE,NULL,NULL);g_free(path); }
