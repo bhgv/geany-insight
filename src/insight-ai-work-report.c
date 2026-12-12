@@ -7,6 +7,7 @@
 #include "project.h"
 #include "insight-ai-actions.h"
 #include "insight-ai-change-git.h"
+#include "insight-diff.h"
 #include "insight-i18n.h"
 #include "ui_utils.h"
 #include "../insight/desktop/project_db.h"
@@ -21,6 +22,12 @@ static const double colors[][3] = {
 
 typedef struct
 {
+	guint counts[AI_BATCHES];
+	const gchar *before, *after, *last_before;
+} ReportFileActivity;
+
+typedef struct
+{
 	gchar *date;
 	GHashTable *files;
 	guint counts[SERIES_COUNT];
@@ -28,14 +35,17 @@ typedef struct
 
 typedef struct
 {
-	gchar *directory, *since, *until, *project, *root;
+	gchar *directory, *since, *until, *project, *root, *range;
 	GHashTable *days, *files;
+	GStringChunk *revisions;
+	const ReportDay *file_day;
 	guint file_details;
 	gboolean limited_details;
-	gboolean truncated;
+	gboolean truncated, project_truncated, diff_busy;
 	gboolean closed;
 	GtkWidget *status, *chart, *notebook, *file_scope, *file_status;
 	GtkListStore *table, *file_table;
+	GtkWidget *window, *file_list, *compare_period, *compare_latest;
 	GCancellable *cancel;
 	GPtrArray *rows;
 } WorkReport;
@@ -71,6 +81,7 @@ static GDateTime *report_date(const gchar *text, GDateTime *now)
 }
 
 #include "insight-ai-work-report-history.inc"
+#include "insight-ai-work-report-diff.inc"
 #include "insight-ai-work-report-files.inc"
 
 /* EN: Compare pointers left and right by date for g_ptr_array_sort.
@@ -208,16 +219,18 @@ void insight_ai_work_report(const gchar *project, const gchar *start, const gcha
 	view->since = g_strdup_printf("--since=@%" G_GINT64_FORMAT, g_date_time_to_unix(first));
 	view->until = g_strdup_printf("--until=@%" G_GINT64_FORMAT, g_date_time_to_unix(following) - 1);
 	gchar *from = g_date_time_format(first, "%Y-%m-%d"), *to = g_date_time_format(last, "%Y-%m-%d");
-	gchar *range = g_strdup_printf("%s — %s", from, to);
+	view->range = g_strdup_printf("%s — %s", from, to);
 	g_free(from);
 	g_free(to);
 	g_date_time_unref(first);
 	g_date_time_unref(last);
 	g_date_time_unref(following);
+	view->revisions = g_string_chunk_new(4096);
 	view->days = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, day_free);
 	view->files = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 
 	GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+	view->window = window;
 	gtk_widget_set_name(window, "insight-ai-work-report");
 	gtk_window_set_title(GTK_WINDOW(window), insight_tr("Project work report"));
 	gtk_window_set_transient_for(GTK_WINDOW(window), GTK_WINDOW(main_widgets.window));
@@ -227,8 +240,7 @@ void insight_ai_work_report(const gchar *project, const gchar *start, const gcha
 	g_signal_connect(window, "destroy", G_CALLBACK(report_closed), view);
 	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
 	gtk_container_add(GTK_CONTAINER(window), box);
-	gtk_box_pack_start(GTK_BOX(box), gtk_label_new(range), FALSE, FALSE, 6);
-	g_free(range);
+	gtk_box_pack_start(GTK_BOX(box), gtk_label_new(view->range), FALSE, FALSE, 6);
 	view->status = gtk_label_new(insight_tr("Reading local project history…"));
 	gtk_widget_set_name(view->status, "insight-ai-work-report-status");
 	gtk_label_set_line_wrap(GTK_LABEL(view->status), TRUE);

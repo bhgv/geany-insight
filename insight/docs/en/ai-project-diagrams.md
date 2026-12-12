@@ -29,6 +29,8 @@ The range includes both dates in the editor's local time zone. The table shows f
 
 **Files in period** shows changes, additions and removals for each path. Double-click a day in **Daily overview** to filter the file list to that date. **Show all dates** restores the whole interval. Double-click a file to open its current version when it is still in the active project. Files removed during the period remain in the table. Private history entries stored without a path are grouped under **Other project entries**. The report retains up to 50,000 file and day/file summaries combined.
 
+Select a file and click **Compare period** to see a read-only diff from before its first recorded operation to after its last operation in the selected day or interval. **Compare last change** shows the last individual operation in that scope. For a file added and removed within the same interval, use the latter to see the version before removal. Both sides come from the captured private Git history. Comparisons support UTF-8 snapshots up to 1 MiB. If the project history limit is reached, the last-operation comparison stays available.
+
 ## Format source and add comments
 
 1. Open a file and pick **Format source with AI…** or **Add source comments with AI…** from the toolbar's AI menu. The draft includes the current file when it belongs to the project.

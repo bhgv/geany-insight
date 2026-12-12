@@ -4130,3 +4130,15 @@ Additions	Добавления
 Removals	Удаления
 This file is unavailable in the current project.	Этот файл недоступен в текущем проекте.
 Double-click a date to view its files	Дважды щёлкните по дате, чтобы посмотреть файлы за этот день
+Compare period	Сравнить за период
+Compare last change	Сравнить последнее изменение
+Project file history	История файла проекта
+Before recorded changes	До записанных изменений
+After recorded changes	После записанных изменений
+File absent before changes	Файл отсутствовал до изменений
+File absent after changes	Файл отсутствует после изменений
+Local project history	Локальная история проекта
+Last recorded change	Последнее записанное изменение
+Reading saved snapshots…	Чтение сохранённых снимков…
+Could not compare the saved snapshots. Only available UTF-8 files up to 1 MiB are supported.	Не удалось сравнить снимки. Поддерживаются доступные файлы UTF-8 размером до 1 МиБ.
+The project history limit prevents a complete period comparison.	Достигнут предел истории проекта для полного сравнения за период.

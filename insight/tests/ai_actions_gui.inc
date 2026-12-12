@@ -385,7 +385,8 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 			g_assert_cmpuint(modified, ==, 1);
 			g_assert_cmpuint(added, >=, 1);
 			g_assert_cmpuint(ai_batches, ==, 1);
-			assert_report_files(report, table);
+			if (!assert_report_history(report, table))
+				return G_SOURCE_CONTINUE;
 			gtk_widget_destroy(report);
 			project_send("project-empty-report", "Show work on 2001-01-01.");
 			break;

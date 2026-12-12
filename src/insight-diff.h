@@ -44,6 +44,8 @@ gchar *insight_diff_review_result(GtkWidget *);
 gboolean insight_diff_review_update(GtkWidget *,const gchar *,const gchar *,const gchar *,const gchar *);
 void insight_diff_review_lock(GtkWidget *,gboolean);
 void insight_diff_review_compact(GtkWidget *);
+void insight_diff_show_project_history(GtkWidget *parent, const gchar *path, const gchar *before,
+ const gchar *after, const gchar *scope);
 void insight_diff_show_ai_change(GtkWidget *parent, const gchar *path, const gchar *before,
  const gchar *after, const gchar *request);
 #endif

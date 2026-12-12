@@ -6,6 +6,7 @@
  * RU: Заполняет список файлов view за day либо за весь период при day равном NULL. */
 static void show_report_files(WorkReport *view, const ReportDay *day)
 {
+	view->file_day = day;
 	GHashTable *files = day ? day->files : view->files;
 	GtkTreeSortable *sortable = GTK_TREE_SORTABLE(view->file_table);
 	gint column = 0;
@@ -19,7 +20,8 @@ static void show_report_files(WorkReport *view, const ReportDay *day)
 	while (g_hash_table_iter_next(&iter, &key, &value))
 	{
 		const gchar *path = key;
-		const guint *counts = value;
+		const ReportFileActivity *activity = value;
+		const guint *counts = activity->counts;
 		const gchar *label = *path ? path : insight_tr("Other project entries");
 		GtkTreeIter row;
 		gtk_list_store_insert_with_values(view->file_table, &row, -1, 0, label,
@@ -33,6 +35,7 @@ static void show_report_files(WorkReport *view, const ReportDay *day)
 	else if (!g_hash_table_size(files))
 		message = "No file operations were recorded for these dates.";
 	gtk_label_set_text(GTK_LABEL(view->file_status), insight_tr(message));
+	report_diff_controls(view);
 }
 
 /* EN: Switch from list's day at path to its file details in data. column is unused.
@@ -115,6 +118,7 @@ static GtkWidget *report_file_page(WorkReport *view)
 	view->file_table = gtk_list_store_new(5, G_TYPE_STRING, G_TYPE_UINT, G_TYPE_UINT, G_TYPE_UINT, G_TYPE_STRING);
 	gtk_tree_sortable_set_sort_column_id(GTK_TREE_SORTABLE(view->file_table), 0, GTK_SORT_ASCENDING);
 	GtkWidget *table = gtk_tree_view_new_with_model(GTK_TREE_MODEL(view->file_table));
+	view->file_list = table;
 	gtk_widget_set_name(table, "insight-ai-work-report-files");
 	const gchar *titles[] = {"Project file", "Changes", "Additions", "Removals"};
 	for (guint n = 0; n < G_N_ELEMENTS(titles); n++)
@@ -129,6 +133,18 @@ static GtkWidget *report_file_page(WorkReport *view)
 	GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
 	gtk_container_add(GTK_CONTAINER(scroll), table);
 	gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
+	GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+	gtk_box_pack_start(GTK_BOX(box), actions, FALSE, FALSE, 4);
+	view->compare_period = gtk_button_new_with_label(insight_tr("Compare period"));
+	gtk_widget_set_name(view->compare_period, "insight-ai-work-report-compare-period");
+	gtk_box_pack_start(GTK_BOX(actions), view->compare_period, FALSE, FALSE, 4);
+	view->compare_latest = gtk_button_new_with_label(insight_tr("Compare last change"));
+	gtk_widget_set_name(view->compare_latest, "insight-ai-work-report-compare-last");
+	gtk_box_pack_start(GTK_BOX(actions), view->compare_latest, FALSE, FALSE, 4);
+	g_signal_connect(view->compare_period, "clicked", G_CALLBACK(report_compare), view);
+	g_signal_connect(view->compare_latest, "clicked", G_CALLBACK(report_compare), view);
+	g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(table)), "changed", G_CALLBACK(report_file_selection), view);
+	report_diff_controls(view);
 	view->file_status = gtk_label_new(NULL);
 	gtk_widget_set_name(view->file_status, "insight-ai-work-report-file-status");
 	gtk_label_set_line_wrap(GTK_LABEL(view->file_status), TRUE);

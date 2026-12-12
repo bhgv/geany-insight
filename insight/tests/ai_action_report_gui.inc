@@ -78,3 +78,62 @@ static void assert_report_files(GtkWidget *report, GtkTreeView *table)
 	gtk_button_clicked(GTK_BUTTON(named(report, "insight-ai-work-report-all-dates")));
 	g_assert_cmpstr(gtk_label_get_text(GTK_LABEL(scope)), ==, "All dates in report");
 }
+
+
+/* EN: Return a copy of the comparison buffer named name in window.
+ * RU: Возвращает копию буфера сравнения name из window. */
+static gchar *report_diff_text(GtkWidget *window, const gchar *name)
+{
+	GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(named(window, name)));
+	GtkTextIter first, last;
+	gtk_text_buffer_get_bounds(buffer, &first, &last);
+	return gtk_text_buffer_get_text(buffer, &first, &last, TRUE);
+}
+
+/* EN: Run the report navigation and compare exact private snapshots over successive GUI ticks.
+ * report and table are the existing file/day controls, and TRUE completes the report checks.
+ * RU: Проверяет переходы и сравнивает точные снимки за несколько шагов GUI.
+ * report и table содержат список файлов и дней; TRUE завершает проверки отчёта. */
+static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
+{
+	static guint stage;
+	GtkTreeView *files = GTK_TREE_VIEW(named(report, "insight-ai-work-report-files"));
+	if (stage == 0)
+	{
+		assert_report_files(report, table);
+		GtkTreePath *path = report_file_path(files, "source.c", 1, 1, 0);
+		gtk_tree_view_set_cursor(files, path, NULL, FALSE);
+		gtk_tree_path_free(path);
+		GtkWidget *compare = named(report, "insight-ai-work-report-compare-last");
+		g_assert_true(gtk_widget_get_sensitive(compare));
+		gtk_button_clicked(GTK_BUTTON(compare));
+		stage++;
+		return FALSE;
+	}
+
+	GtkWidget *diff = top("insight-project-history-diff");
+	if (!diff || gtk_widget_get_sensitive(named(diff, "insight-diff-cancel")))
+		return FALSE;
+	gchar *before = report_diff_text(diff, "insight-diff-left");
+	gchar *after = report_diff_text(diff, "insight-diff-right");
+	g_assert_cmpstr(before, ==, stage == 1 ? base : stage == 2 ? "" : "int transient_value;\n");
+	g_assert_cmpstr(after, ==, stage == 3 ? "" : flow_source);
+	g_free(before);
+	g_free(after);
+	gtk_widget_destroy(diff);
+
+	if (stage == 3)
+		return TRUE;
+	if (stage == 2)
+	{
+		GtkTreePath *path = report_file_path(files, report_temporary_name, 0, 1, 1);
+		gtk_tree_view_set_cursor(files, path, NULL, FALSE);
+		gtk_tree_path_free(path);
+	}
+	GtkWidget *compare = named(report, stage == 1 ? "insight-ai-work-report-compare-period" :
+		"insight-ai-work-report-compare-last");
+	g_assert_true(gtk_widget_get_sensitive(compare));
+	gtk_button_clicked(GTK_BUTTON(compare));
+	stage++;
+	return FALSE;
+}

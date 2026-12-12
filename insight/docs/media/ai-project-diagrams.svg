@@ -12,7 +12,7 @@
     </g>
     <g fill="#153858">
       <text x="504" y="44">Graph → Source / Граф → Исходник</text>
-      <text x="504" y="104">Git → Days and files / Дни и файлы</text>
+      <text x="504" y="104">Git → Files → Diff / Файлы → Сравнение</text>
       <text x="504" y="164">Code → Review / Код → Проверка</text>
     </g>
   </g>

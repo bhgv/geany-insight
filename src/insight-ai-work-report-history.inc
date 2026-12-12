@@ -23,11 +23,13 @@ static void report_free(gpointer report)
 	g_clear_pointer(&view->rows, g_ptr_array_unref);
 	g_hash_table_unref(view->days);
 	g_hash_table_unref(view->files);
+	g_string_chunk_free(view->revisions);
 	g_free(view->directory);
 	g_free(view->since);
 	g_free(view->until);
 	g_free(view->project);
 	g_free(view->root);
+	g_free(view->range);
 	g_free(view);
 }
 
@@ -53,28 +55,39 @@ static ReportDay *report_day(WorkReport *view, const gchar *timestamp)
 	return day;
 }
 
-/* EN: Count operation for path in files, bounded by view's shared file-detail limit.
- * RU: Учитывает operation для path в files с общим пределом подробностей view. */
-static void count_file(WorkReport *view, GHashTable *files, const gchar *path, guint operation)
+/* EN: Count operation for path in files and capture boundaries from newest-to-oldest commit/parent.
+ * view bounds file details; empty paths represent grouped rows without snapshots.
+ * RU: Учитывает operation для path в files и сохраняет границы commit/parent при обходе от новых к старым.
+ * view ограничивает подробности; пустой путь обозначает группу без снимков. */
+static void count_file(WorkReport *view, GHashTable *files, const gchar *path, guint operation,
+	const gchar *commit, const gchar *parent)
 {
-	guint *counts = g_hash_table_lookup(files, path);
-	if (!counts)
+	ReportFileActivity *activity = g_hash_table_lookup(files, path);
+	if (!activity)
 	{
 		if (view->file_details >= FILE_DETAIL_LIMIT || strlen(path) > 8192)
 		{
 			view->limited_details = TRUE;
 			return;
 		}
-		counts = g_new0(guint, AI_BATCHES);
-		g_hash_table_insert(files, g_strdup(path), counts);
+		activity = g_new0(ReportFileActivity, 1);
+		if (*path)
+		{
+			activity->after = operation == REMOVED ? NULL : commit;
+			activity->last_before = operation == ADDED ? NULL : parent;
+		}
+		g_hash_table_insert(files, g_strdup(path), activity);
 		view->file_details++;
 	}
-	counts[operation]++;
+	if (*path)
+		activity->before = operation == ADDED ? NULL : parent;
+	activity->counts[operation]++;
 }
 
-/* EN: Count status for an indexed tree path in day and view. Paths without saved names are grouped.
- * RU: Учитывает status пути Git в day и view. Пути без сохранённых имён объединяются. */
-static void count_path(WorkReport *view, ReportDay *day, const gchar *path, gchar status)
+/* EN: Count status for tree path in day and view and record commit/parent endpoints.
+ * RU: Учитывает status пути Git в day и view и сохраняет границы commit/parent. */
+static void count_path(WorkReport *view, ReportDay *day, const gchar *path, gchar status,
+	const gchar *commit, const gchar *parent)
 {
 	gboolean regular = g_str_has_prefix(path, "files/");
 	if (!day || (!regular && !g_str_has_prefix(path, "other/")))
@@ -89,8 +102,40 @@ static void count_path(WorkReport *view, ReportDay *day, const gchar *path, gcha
 	}
 	day->counts[operation]++;
 	const gchar *relative = regular && g_utf8_validate(path, -1, NULL) ? path + strlen("files/") : "";
-	count_file(view, view->files, relative, operation);
-	count_file(view, day->files, relative, operation);
+	count_file(view, view->files, relative, operation, commit, parent);
+	count_file(view, day->files, relative, operation, commit, parent);
+}
+
+/* EN: Check whether text is a complete Git object ID for a captured history boundary.
+ * RU: Проверяет, содержит ли text полный идентификатор объекта Git для захваченной границы истории. */
+static gboolean report_object_id(const gchar *text)
+{
+	return text && (strlen(text) == 40 || strlen(text) == 64) &&
+		strspn(text, "0123456789abcdef") == strlen(text);
+}
+
+/* EN: Decode the timestamp, commit and first parent from token for view. Return FALSE for malformed records.
+ * RU: Извлекает время, коммит и первого родителя из token для view. Возвращает FALSE при повреждённой записи. */
+static gboolean decode_commit(WorkReport *view, const gchar *token, ReportDay **day,
+	const gchar **commit, const gchar **parent)
+{
+	gchar **fields = g_strsplit(token + 1, "	", 3);
+	gboolean valid = g_strv_length(fields) == 3 && report_object_id(fields[1]);
+	if (valid)
+	{
+		gchar *end = strchr(fields[2], ' ');
+		if (end)
+			*end = '\0';
+		valid = !*fields[2] || report_object_id(fields[2]);
+		if (valid)
+		{
+			*day = report_day(view, fields[0]);
+			*commit = g_string_chunk_insert_const(view->revisions, fields[1]);
+			*parent = *fields[2] ? g_string_chunk_insert_const(view->revisions, fields[2]) : NULL;
+		}
+	}
+	g_strfreev(fields);
+	return valid;
 }
 
 /* EN: Read one NUL-terminated Git field from input. Report missing terminators through error and honor cancel.
@@ -109,7 +154,8 @@ static gchar *next_field(GDataInputStream *input, GCancellable *cancel, GError *
  * RU: Считает операции с файлами или правки ИИ из rev для view. Возвращает FALSE при сбое или отмене Git. */
 static gboolean read_commits(WorkReport *view, const gchar *rev, gboolean ai, GCancellable *cancel)
 {
-	const gchar *args[] = {"log", "--max-count=501", "--format=T%ct", "-z", "--no-renames", "--root",
+	const gchar *args[] = {"log", "--max-count=501", ai ? "--format=T%ct" : "--format=T%ct%x09%H%x09%P",
+		"-z", "--first-parent", "--no-renames", "--root",
 		view->since, view->until, rev, ai ? NULL : "--name-status", NULL};
 	GSubprocess *child = insight_private_git_spawn(view->directory, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
@@ -120,6 +166,7 @@ static gboolean read_commits(WorkReport *view, const gchar *rev, gboolean ai, GC
 	GError *error = NULL;
 	gchar *field;
 	ReportDay *day = NULL;
+	const gchar *commit = NULL, *parent = NULL;
 	guint commits = 0;
 	gboolean limited = FALSE;
 	while ((field = next_field(input, cancel, &error)))
@@ -135,9 +182,14 @@ static gboolean read_commits(WorkReport *view, const gchar *rev, gboolean ai, GC
 				g_free(field);
 				break;
 			}
-			day = report_day(view, token + 1);
-			if (day && ai)
-				day->counts[AI_BATCHES]++;
+			if (ai)
+			{
+				day = report_day(view, token + 1);
+				if (day)
+					day->counts[AI_BATCHES]++;
+			}
+			else if (!decode_commit(view, token, &day, &commit, &parent))
+				g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA, "Invalid project history commit");
 		}
 		else if (!ai && *token)
 		{
@@ -149,12 +201,16 @@ static gboolean read_commits(WorkReport *view, const gchar *rev, gboolean ai, GC
 					g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA, "Incomplete project history record");
 				break;
 			}
-			count_path(view, day, path, *token);
+			count_path(view, day, path, *token, commit, parent);
 			g_free(path);
 		}
 		g_free(field);
+		if (error)
+			break;
 	}
 	view->truncated |= limited;
+	if (!ai)
+		view->project_truncated = limited;
 	if (limited || error)
 		g_subprocess_force_exit(child);
 	gboolean ok = g_subprocess_wait_check(child, NULL, NULL);
