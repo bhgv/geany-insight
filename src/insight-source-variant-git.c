@@ -24,12 +24,23 @@ gchar *insight_variant_git_prefix(const gchar *source)
 	return prefix;
 }
 
-/* EN: Enumerate branch names and immutable tips below prefix in directory; caller owns the table.
- * RU: Собирает имена веток и их неизменяемые вершины по prefix в directory. Таблица принадлежит вызывающему. */
-GHashTable *insight_variant_git_list(const gchar *directory, const gchar *prefix)
+/* EN: Release branch in data and its owned ref and tip.
+ * RU: Освобождает ветку data и выделенные ref и tip. */
+static void free_branch(gpointer data)
 {
-	GHashTable *refs = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
-	const gchar *args[] = {"for-each-ref", "--format=%(refname) %(objectname)", prefix, NULL};
+	InsightVariantBranch *branch = data;
+	g_free(branch->ref);
+	g_free(branch->tip);
+	g_free(branch);
+}
+
+/* EN: Return owned branches below prefix in directory, sorted by newest saved tip first.
+ * RU: Возвращает ветки по prefix в directory от новых сохранённых версий к старым. */
+GPtrArray *insight_variant_git_list(const gchar *directory, const gchar *prefix)
+{
+	GPtrArray *branches = g_ptr_array_new_with_free_func(free_branch);
+	const gchar *args[] = {"for-each-ref", "--sort=refname", "--sort=-committerdate",
+		"--format=%(refname) %(objectname)", prefix, NULL};
 	gchar *output = insight_private_git_run(directory, args, NULL);
 	gchar **lines = output ? g_strsplit(output, "\n", -1) : NULL;
 	for (guint n = 0; lines && lines[n] && *lines[n]; n++)
@@ -42,11 +53,16 @@ GHashTable *insight_variant_git_list(const gchar *directory, const gchar *prefix
 		if (g_str_has_prefix(name, "backup-"))
 			name += strlen("backup-");
 		if (g_uuid_string_is_valid(name))
-			g_hash_table_insert(refs, g_strdup(lines[n]), g_strdup(space + 1));
+		{
+			InsightVariantBranch *branch = g_new0(InsightVariantBranch, 1);
+			branch->ref = g_strdup(lines[n]);
+			branch->tip = g_strdup(space + 1);
+			g_ptr_array_add(branches, branch);
+		}
 	}
 	g_strfreev(lines);
 	g_free(output);
-	return refs;
+	return branches;
 }
 
 /* EN: Read private Git branch descriptions under prefix in directory. The caller owns the table.
@@ -91,28 +107,42 @@ gboolean insight_variant_git_describe(const gchar *directory, const gchar *ref, 
 	return saved;
 }
 
-/* EN: Return up to 100 owned revision IDs from tip of a variant in directory, newest first.
+/* EN: Free the revision in data and its owned commit ID.
+ * RU: Освобождает версию data и её идентификатор коммита. */
+static void free_revision(gpointer data)
+{
+	InsightVariantRevision *revision = data;
+	g_free(revision->commit);
+	g_free(revision);
+}
+
+/* EN: Return up to 100 owned revisions from tip of a variant in directory, newest first.
  * Stop at the fork commit so revisions of an ancestor branch are excluded.
- * RU: Возвращает до 100 ID коммитов варианта от tip из directory, начиная с новых.
+ * RU: Возвращает до 100 сохранённых версий варианта от tip из directory, начиная с новых.
  * Останавливается на создании ветки, чтобы исключить коммиты ветки-предка. */
 GPtrArray *insight_variant_git_revisions(const gchar *directory, const gchar *tip)
 {
-	GPtrArray *revisions = g_ptr_array_new_with_free_func(g_free);
+	GPtrArray *revisions = g_ptr_array_new_with_free_func(free_revision);
 	if (!valid_object(tip))
 		return revisions;
-	const gchar *args[] = {"log", "--first-parent", "--max-count=100", "--format=%H%x09%s", tip, "--", NULL};
+	const gchar *args[] = {"log", "--first-parent", "--max-count=100", "--format=%H%x09%ct%x09%s", tip, "--", NULL};
 	gchar *output = insight_private_git_run(directory, args, NULL);
 	gchar **lines = output ? g_strsplit(output, "\n", -1) : NULL;
 	for (guint n = 0; lines && lines[n] && *lines[n]; n++)
 	{
-		gchar *subject = strchr(lines[n], '\t');
+		gchar *time = strchr(lines[n], '\t');
+		gchar *subject = time ? strchr(time + 1, '\t') : NULL;
 		if (!subject)
 			break;
+		*time++ = '\0';
 		*subject++ = '\0';
 		gboolean fork = !strcmp(subject, "Fork source variant");
 		if (!valid_object(lines[n]) || (!fork && strcmp(subject, "Save source variant")))
 			break;
-		g_ptr_array_add(revisions, g_strdup(lines[n]));
+		InsightVariantRevision *revision = g_new0(InsightVariantRevision, 1);
+		revision->commit = g_strdup(lines[n]);
+		revision->time = g_ascii_strtoll(time, NULL, 10);
+		g_ptr_array_add(revisions, revision);
 		if (fork)
 			break;
 	}

@@ -61,6 +61,9 @@ static gboolean fork_saved_revision(gpointer data)
 	g_assert_true(g_str_has_prefix(a, branch));
 	g_assert_true(g_str_has_prefix(b, branch));
 	g_assert_cmpstr(a, !=, b);
+	const gchar *format = "\\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} · [0-9a-f]{12}\\]$";
+	g_assert_true(g_regex_match_simple(format, a, 0, 0));
+	g_assert_true(g_regex_match_simple(format, b, 0, 0));
 	g_free(a);
 	g_free(b);
 	gtk_combo_box_set_active(GTK_COMBO_BOX(right), earlier);

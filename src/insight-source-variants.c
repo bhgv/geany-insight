@@ -33,6 +33,7 @@ typedef struct
 	guint document_id;
 	const gchar *snapshot, *ref, *revision_branch;
 	gchar *commit, *label, *description;
+	gint64 revision_time;
 } VariantChoice;
 
 typedef struct

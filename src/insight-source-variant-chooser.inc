@@ -88,6 +88,19 @@ static guint branch_tab(const VariantHistory *history, const gchar *ref)
 	return 0;
 }
 
+/* EN: Return an owned label for commit of name with its save time in the local time zone.
+ * RU: Возвращает подпись коммита commit ветки name со временем сохранения по местному часовому поясу. */
+static gchar *revision_label(const gchar *name, const gchar *commit, gint64 time)
+{
+	GDateTime *date = g_date_time_new_from_unix_local(time);
+	gchar *stamp = date ? g_date_time_format(date, "%Y-%m-%d %H:%M:%S") : NULL;
+	gchar *label = stamp ? g_strdup_printf("%s [%s · %.12s]", name, stamp, commit) :
+		g_strdup_printf("%s [%.12s]", name, commit);
+	g_free(stamp);
+	g_clear_pointer(&date, g_date_time_unref);
+	return label;
+}
+
 /* EN: Append saved checkpoints of compare's selected branch in history to both selectors.
  * RU: Добавляет сохранённые версии выбранной ветки compare из history в оба списка. */
 static void append_revisions(const VariantHistory *history, VariantCompare *compare)
@@ -103,10 +116,12 @@ static void append_revisions(const VariantHistory *history, VariantCompare *comp
 	guint first = compare->choices->len;
 	for (guint n = 0; n < revisions->len; n++)
 	{
-		const gchar *commit = revisions->pdata[n];
-		gchar *label = g_strdup_printf("%s [%.*s]", name, 12, commit);
-		add_choice(compare, 0, NULL, NULL, commit, label);
-		g_array_index(compare->choices, VariantChoice, compare->choices->len - 1).revision_branch = ref;
+		const InsightVariantRevision *revision = revisions->pdata[n];
+		gchar *label = revision_label(name, revision->commit, revision->time);
+		add_choice(compare, 0, NULL, NULL, revision->commit, label);
+		VariantChoice *added = &g_array_index(compare->choices, VariantChoice, compare->choices->len - 1);
+		added->revision_branch = ref;
+		added->revision_time = revision->time;
 		g_free(label);
 	}
 	if (revisions->len)
@@ -142,7 +157,8 @@ static void refresh_branch_labels(const VariantHistory *history, VariantCompare 
 		if (choice->ref != ref && choice->revision_branch != ref)
 			continue;
 		g_free(choice->label);
-		choice->label = choice->ref ? g_strdup(label) : g_strdup_printf("%s [%.*s]", label, 12, choice->commit);
+		choice->label = choice->ref ? g_strdup(label) :
+			revision_label(label, choice->commit, choice->revision_time);
 		for (guint side = 0; side < G_N_ELEMENTS(compare->inputs); side++)
 		{
 			GtkComboBoxText *input = GTK_COMBO_BOX_TEXT(compare->inputs[side]);
@@ -198,11 +214,11 @@ static void name_branch(const VariantHistory *history, VariantCompare *compare)
  * RU: Открывает списки версий history в окне parent со снимками и сохранёнными ветками. */
 static void show_variants(GtkWidget *parent, const VariantHistory *history)
 {
-	GHashTable *branches = insight_variant_git_list(history->directory, history->prefix);
-	if (!g_hash_table_size(branches) && !history->text[0] && !history->text[1])
+	GPtrArray *branches = insight_variant_git_list(history->directory, history->prefix);
+	if (!branches->len && !history->text[0] && !history->text[1])
 	{
 		ui_set_statusbar(FALSE, "%s", insight_tr("No saved variants for this source."));
-		g_hash_table_unref(branches);
+		g_ptr_array_unref(branches);
 		return;
 	}
 	g_object_ref(parent);
@@ -248,22 +264,22 @@ static void show_variants(GtkWidget *parent, const VariantHistory *history)
 
 	guint first_variant = compare.choices->len;
 	GHashTable *descriptions = insight_variant_git_descriptions(history->directory, history->prefix);
-	GList *names_in_git = g_list_sort(g_hash_table_get_keys(branches), (GCompareFunc)g_strcmp0);
-	for (GList *item = names_in_git; item; item = item->next)
+	for (guint n = 0; n < branches->len; n++)
 	{
-		const gchar *ref = item->data;
+		const InsightVariantBranch *branch = branches->pdata[n];
+		const gchar *ref = branch->ref;
 		const gchar *description = g_hash_table_lookup(descriptions, ref);
 		gchar *name = branch_label(history, ref, description);
-		add_choice(&compare, branch_tab(history, ref), NULL, ref, g_hash_table_lookup(branches, ref), name);
+		add_choice(&compare, branch_tab(history, ref), NULL, ref, branch->tip, name);
 		g_array_index(compare.choices, VariantChoice, compare.choices->len - 1).description = g_strdup(description);
 		g_free(name);
 	}
-	g_list_free(names_in_git);
 	g_hash_table_unref(descriptions);
 	guint count = compare.choices->len;
-	guint left = (history->text[0] || history->text[1]) && count >= first_variant + 2 ? count - 2 : 0;
+	guint left = (history->text[0] || history->text[1]) && branches->len >= 2 ? first_variant + 1 : 0;
+	guint right = branches->len ? first_variant : count - 1;
 	gtk_combo_box_set_active(compare.inputs[0], count ? (gint)left : -1);
-	gtk_combo_box_set_active(compare.inputs[1], count >= 2 ? (gint)(count - 1) : -1);
+	gtk_combo_box_set_active(compare.inputs[1], count >= 2 ? (gint)right : -1);
 	choice_changed(NULL, &compare);
 	gtk_widget_show_all(compare.dialog);
 	gint response;
@@ -333,6 +349,6 @@ static void show_variants(GtkWidget *parent, const VariantHistory *history)
 	}
 	g_array_unref(compare.choices);
 	g_hash_table_unref(compare.expanded);
-	g_hash_table_unref(branches);
+	g_ptr_array_unref(branches);
 	g_object_unref(parent);
 }
