@@ -25,7 +25,7 @@ enum { CLASS_NAME, CLASS_OWNER, CLASS_SIGNATURE, CLASS_STATUS, CLASS_LOCATION, C
 enum { CLASS_PAGE_COUNT = INSIGHT_CLASS_DATA + 1 };
 typedef struct {
     GtkWidget *window, *query, *inspect, *stop, *status, *friends, *open, *drill, *filter, *preview_label, *tabs;
-    GtkWidget *tables[CLASS_PAGE_COUNT];
+    GtkWidget *descendants, *tables[CLASS_PAGE_COUNT];
     GtkTreeStore *tree;
     GtkListStore *lists[CLASS_PAGE_COUNT - 1];
     ScintillaObject *preview;
@@ -76,6 +76,8 @@ static void class_controls(ClassView *view)
         !strcmp(view->selected->state, "Base class") || !strcmp(view->selected->state, "MRO entry") ||
         !strcmp(view->selected->state, "Friend class"));
     gtk_widget_set_sensitive(view->drill, type);
+    if (view->descendants)
+        gtk_widget_set_sensitive(view->descendants, !pending && !view->dirty && view->report && view->project);
     g_object_set_data(G_OBJECT(view->window), "insight-class-inspector-busy", GINT_TO_POINTER(pending));
 }
 

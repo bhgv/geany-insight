@@ -256,6 +256,7 @@ static void create_usage_browser(void)
     g_signal_connect(search, "clicked", G_CALLBACK(usage_start), NULL);
     g_signal_connect(cancel, "clicked", G_CALLBACK(usage_cancel), NULL);
     g_signal_connect(wb.usage_entry, "activate", G_CALLBACK(usage_start), NULL);
+    g_signal_connect(wb.usage_entry, "changed", G_CALLBACK(relation_origin_reset), NULL);
     g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(wb.usage_view)), "changed", G_CALLBACK(usage_selected), NULL);
     g_signal_connect(wb.usage_view, "row-activated", G_CALLBACK(usage_activated), NULL);
     g_signal_connect(wb.usage_entry, "key-press-event", G_CALLBACK(browser_key), NULL);

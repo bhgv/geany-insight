@@ -7,6 +7,7 @@
 #include "../insight/desktop/source_mask.h"
 struct SCNotification;
 struct GeanyEditor;
+struct GeanyDocument;
 typedef enum
 {
     INSIGHT_DEBUG_PAUSE, INSIGHT_DEBUG_CONTINUE, INSIGHT_DEBUG_INTO,
@@ -50,6 +51,7 @@ void insight_workbench_ai_control_flow(void);
 void insight_workbench_ai_call_paths(const gchar *const names[2], const gchar *const paths[2],
  const guint lines[2], gboolean branches);
 void insight_workbench_ai_relation_graph(const gchar *symbol, guint mode);
+gboolean insight_workbench_descendants_graph(const gchar *symbol, struct GeanyDocument *origin);
 gchar *insight_workbench_ai_relations(const gchar *root, GHashTable *allowed, const gchar *origin);
 void insight_workbench_drafts_refresh(void);
 void insight_workbench_drafts_removed(const GPtrArray *paths);

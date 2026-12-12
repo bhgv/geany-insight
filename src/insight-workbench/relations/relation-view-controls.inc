@@ -139,21 +139,56 @@ void insight_workbench_ai_control_flow(void)
     insight_source_routes_flow(wb.relation_routes);
 }
 
+/* EN: Show symbol's graph for mode and take ownership of optional source context. Descendants mode expands hierarchy.
+ * RU: Показывает граф symbol в mode и принимает владение необязательным source. Режим потомков раскрывает иерархию. */
+static void relation_graph_show(const gchar *symbol, guint mode, RelationSource *source)
+{
+    focus_widget_panel(wb.usage_entry);
+    wb.relation_setting = TRUE;
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wb.relation_follow), FALSE);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(wb.relation_mode), mode);
+    gtk_entry_set_text(GTK_ENTRY(wb.usage_entry), symbol);
+    if (source)
+        g_object_set_data_full(G_OBJECT(wb.usage_entry), RELATION_ORIGIN, source, relation_source_free);
+    else
+        g_object_set_data(G_OBJECT(wb.usage_entry), RELATION_ORIGIN, NULL);
+    if (mode == 5)
+    {
+        gtk_entry_set_text(GTK_ENTRY(wb.relation_filter_entry), "");
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wb.relation_transitive), TRUE);
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wb.relation_tree_toggle), TRUE);
+    }
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wb.relation_graph_toggle), TRUE);
+    gtk_stack_set_visible_child_name(GTK_STACK(wb.relation_stack), "list");
+    wb.relation_setting = FALSE;
+    relation_controls(wb.relation_mode, NULL);
+}
+
 /* EN: Open the native relation graph and query symbol with the selected supported mode.
  * RU: Открывает нативный граф связей и ищет symbol в поддерживаемом режиме mode. */
 void insight_workbench_ai_relation_graph(const gchar *symbol, guint mode)
 {
     if (!wb.alive || !wb.relation_stack || (mode != 0 && mode != 1 && mode != 2 && mode != 4 && mode != 5))
         return;
-    focus_widget_panel(wb.usage_entry);
-    wb.relation_setting = TRUE;
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wb.relation_follow), FALSE);
-    gtk_combo_box_set_active(GTK_COMBO_BOX(wb.relation_mode), mode);
-    gtk_entry_set_text(GTK_ENTRY(wb.usage_entry), symbol);
-    gtk_stack_set_visible_child_name(GTK_STACK(wb.relation_stack), "list");
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wb.relation_graph_toggle), TRUE);
-    wb.relation_setting = FALSE;
-    relation_controls(wb.relation_mode,NULL);
+    relation_graph_show(symbol, mode, NULL);
+}
+
+/* EN: Open the project hierarchy for symbol in origin's language. Returns TRUE on a graph handoff.
+ * RU: Открывает иерархию проекта для symbol с языком origin. Возвращает TRUE при переходе к графу. */
+gboolean insight_workbench_descendants_graph(const gchar *symbol, GeanyDocument *origin)
+{
+    if (!wb.alive || !app->project || !wb.workspace_from_project || !wb.relation_stack ||
+        !symbol || !*symbol || !DOC_VALID(origin))
+        return FALSE;
+
+    gchar *qualified = g_strconcat("::", symbol, NULL);
+    RelationSource *source = g_new0(RelationSource, 1);
+    source->path = g_strdup(origin->file_name);
+    source->type = origin->file_type;
+    source->project = g_strdup(app->project->file_name);
+    relation_graph_show(qualified, 5, source);
+    g_free(qualified);
+    return TRUE;
 }
 
 /* EN: Build a call path menu identified by prefix.

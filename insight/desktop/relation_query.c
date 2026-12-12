@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Resolve indexed class and symbol relations and walk inheritance edges.
+ * RU: Разрешает индексированные связи классов и символов и обходит связи наследования. */
 #include "relation_query.h"
 #include "type_resolve.h"
 #include <stdint.h>
@@ -155,12 +157,14 @@ size_t insight_relation_query_transitive(const InsightIndex *index,const char *o
   }
   g_hash_table_unref(bases);
  }
+ gboolean absolute=g_str_has_prefix(owner,"::");
  gchar *root_name=canonical(owner);
  GPtrArray *roots=g_hash_table_lookup(names,root_name);
- if(!roots && !strchr(root_name,'.')) roots=g_hash_table_lookup(short_names,root_name);
+ if(!roots && !absolute && !strchr(root_name,'.')) roots=g_hash_table_lookup(short_names,root_name);
  RelationClass *root=unique_class(roots,&unclear);
  if(root) {
-  gchar *full=*root->symbol->scope ? g_strconcat(root->symbol->scope,"::",root->symbol->name,NULL) : g_strdup(root->symbol->name);
+  gchar *full = *root->symbol->scope ? g_strconcat(root->symbol->scope, "::", root->symbol->name, NULL) :
+      g_strconcat("::", root->symbol->name, NULL);
   root=resolve_type(index,symbols,full,NULL,NULL,eligible,data,&unclear,&truncated);g_free(full);
  }
  GQueue queue=G_QUEUE_INIT;

@@ -245,6 +245,32 @@ static void class_drill(GtkWidget *widget, gpointer data)
     class_inspect(NULL, view);
 }
 
+/* EN: Hand off view's inspected class to the project descendants graph. widget is unused.
+ * RU: Передаёт исследованный класс view графу потомков проекта. widget не используется. */
+static void class_descendants(G_GNUC_UNUSED GtkWidget *widget, gpointer data)
+{
+    ClassView *view = data;
+    if (!view->report || view->dirty || view->busy || view->retry_source)
+        return;
+
+    GError *error = NULL;
+    if (!class_scope_fresh(view, &error) || !insight_class_report_fresh(view->report, &error) ||
+        !class_sources_fresh(view->inputs, &error) || !class_sources_fresh(view->report->sources, &error))
+    {
+        class_status(view, error->message);
+        g_clear_error(&error);
+        return;
+    }
+    GeanyDocument *origin = document_find_by_id(view->origin_id);
+    if (!DOC_VALID(origin) || g_strcmp0(origin->file_name, view->origin) ||
+        !insight_workbench_descendants_graph(view->report->name, origin))
+    {
+        class_status(view, "Open the inspected source in a project to view its descendants.");
+        return;
+    }
+    gtk_widget_destroy(view->window);
+}
+
 /* EN: Rebuild view's friendship display and restore the active table's selection; button is unused and compiler analysis is reused unchanged.
  * RU: Перестраивает дружбу view и восстанавливает выбор активной таблицы; button не используется, анализ компилятора переиспользуется без изменений. */
 static void class_friends_toggle(GtkToggleButton *button, gpointer data)

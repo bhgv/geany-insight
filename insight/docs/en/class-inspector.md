@@ -25,6 +25,8 @@ A lookup candidate identifies where the member name comes from. Declaration acce
 
 To trace `timeout` in `Worker`, open **Data members / origins** and filter for `timeout`. If a member hides a base declaration, both rows remain visible. Double-click the row you want to open. For a method or static member in another `.cpp`, the inspector takes candidates from the ready project index and rechecks their identity with Clang. Each overload has its own signature and source link. **Override / lookup chains** can also open a verified base-method definition. If multiple definitions are confirmed, the row shows that state and continues to open the declaration.
 
+In an open C++ project, **Open descendants graph** hands off the inspected class to the **Relations** panel. The project index supplies the first descendants under the class root. Expand branches for indirect descendants, or double-click a class to open its declaration.
+
 ## Python scope and interpretation
 
 Python uses the editor's bundled native indexer on fresh snapshots of the complete project Python file list, or named open Python files without a project. No external Python interpreter or project-module import is used by the inspector. Explicit imports/aliases resolve only to captured source modules; same-name foreign classes are not guessed.

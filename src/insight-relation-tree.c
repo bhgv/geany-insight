@@ -61,12 +61,34 @@ static void branch_free(gpointer data)
     g_free(job->target_file);
     g_free(job);
 }
-static gboolean cycle(RelationTree *tree,GtkTreeIter *parent,const gchar *owner) {
- GtkTreeIter current=*parent;
- do { gchar *ancestor=NULL;gtk_tree_model_get(GTK_TREE_MODEL(tree->store),&current,OWNER,&ancestor,-1);
-  const gchar *tail=strrchr(owner,'.');gboolean same=ancestor && (!strcmp(owner,ancestor) || (!tree->calls && (!strchr(ancestor,'.') && !strcmp(ancestor,tail ? tail+1 : owner))));g_free(ancestor);if(same) return TRUE;
-  GtkTreeIter next;if(!gtk_tree_model_iter_parent(GTK_TREE_MODEL(tree->store),&next,&current)) break;current=next;
- }while(TRUE);return FALSE;
+/* EN: Check whether owner repeats an ancestor under parent in tree.
+ * RU: Проверяет, совпадает ли owner с предком строки parent в tree. */
+static gboolean cycle(RelationTree *tree, GtkTreeIter *parent, const gchar *owner)
+{
+    GtkTreeIter current = *parent;
+    do
+    {
+        gchar *ancestor = NULL;
+        gtk_tree_model_get(GTK_TREE_MODEL(tree->store), &current, OWNER, &ancestor, -1);
+        gboolean absolute = !tree->calls && ancestor && g_str_has_prefix(ancestor, "::");
+        gchar *qualified = absolute ? canonical(ancestor) : NULL;
+        gboolean same = !g_strcmp0(owner, absolute ? qualified : ancestor);
+        if (!same && ancestor && !absolute && !tree->calls && !strchr(ancestor, '.'))
+        {
+            const gchar *tail = strrchr(owner, '.');
+            same = !strcmp(ancestor, tail ? tail + 1 : owner);
+        }
+        g_free(qualified);
+        g_free(ancestor);
+        if (same)
+            return TRUE;
+        GtkTreeIter next;
+        if (!gtk_tree_model_iter_parent(GTK_TREE_MODEL(tree->store), &next, &current))
+            break;
+        current = next;
+    }
+    while (TRUE);
+    return FALSE;
 }
 static void restore_branch(RelationTree *tree,GtkTreeIter *iter) {
  gchar *key=NULL;gtk_tree_model_get(GTK_TREE_MODEL(tree->store),iter,KEY,&key,-1);
@@ -213,7 +235,8 @@ void insight_relation_tree_query(GtkWidget *box, InsightIndex *index, const gcha
     GtkTreeIter root;
     gtk_tree_store_append(tree->store, &root, NULL);
     gchar *key = g_strdup_printf("%d:%" G_GSIZE_FORMAT ":%s", mode, strlen(tree->root), tree->root);
-    gtk_tree_store_set(tree->store, &root, NAME, owner, OWNER, tree->root, KEY, key, STATE, UNLOADED, -1);
+    const gchar *query_owner = g_str_has_prefix(owner, "::") ? owner : tree->root;
+    gtk_tree_store_set(tree->store, &root, NAME, owner, OWNER, query_owner, KEY, key, STATE, UNLOADED, -1);
     g_free(key);
     notice(tree, &root, "Expand to load relations…");
     tree->setting = FALSE;

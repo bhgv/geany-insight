@@ -239,6 +239,23 @@ static gboolean search_path_matches(const char *path)
     g_strfreev(patterns);
     return matched;
 }
+#define RELATION_ORIGIN "insight-relation-origin"
+typedef struct
+{
+    gchar *path, *project;
+    GeanyFiletype *type;
+} RelationSource;
+
+/* EN: Release the source context in data after its query is replaced.
+ * RU: Освобождает контекст исходника из data после замены запроса. */
+static void relation_source_free(gpointer data)
+{
+    RelationSource *source = data;
+    g_free(source->path);
+    g_free(source->project);
+    g_free(source);
+}
+
 typedef struct
 {
     InsightIndex *index;
@@ -252,6 +269,7 @@ typedef struct
     gint mode;
     guint64 epoch, generation, index_version;
     InsightLanguageFilter *language;
+    RelationSource source;
     gboolean limited, transitive;
     int depth_limited, ambiguous;
 }

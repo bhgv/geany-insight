@@ -4,14 +4,13 @@
 
 
 /* EN: Start asynchronous usage or text search. widget reveals explicit results;
- * data is unused. Text scopes use masks, not the active source language.
+ * data optionally supplies a RelationSource for class/symbol queries. Text scopes use masks, not source language.
  * Invalid queries report a status and start no worker; HDL Call sites also accepts system/escaped names.
  * RU: Запускает асинхронный поиск использований или текста. widget открывает
- * явные результаты; data не используется. Текст ограничивается маской, а не
- * языком активного исходника. Неверный запрос выводит статус без запуска; HDL Call sites принимает системные/экранированные имена. */
+ * явные результаты; data может содержать RelationSource для классов и символов.
+ * Текст ограничивается маской, а не языком исходника. Неверный запрос выводит статус без запуска; HDL Call sites принимает системные/экранированные имена. */
 static void usage_start(GtkWidget *widget, gpointer data)
 {
-    (void)data;
     stop_usage();
     /* Explicit searches must reveal their results, even when the last view was
   * a source route. Background tracking must leave that independent graph open. */
@@ -71,8 +70,26 @@ static void usage_start(GtkWidget *widget, gpointer data)
         j->epoch = workbench_epoch;
         j->generation = wb.usage_generation;
         j->index_version = wb.index_version;
-        GeanyDocument *active = document_get_current();
-        if (active) j->language = insight_language_filter_new(active->file_name, active->file_type);
+        const RelationSource *source = data;
+        if (!source && mode == 5 && !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(wb.relation_follow)))
+        {
+            const RelationSource *pinned = g_object_get_data(G_OBJECT(wb.usage_entry), RELATION_ORIGIN);
+            if (pinned && app->project && !g_strcmp0(pinned->project, app->project->file_name))
+                source = pinned;
+        }
+        GeanyDocument *active = source ? NULL : document_get_current();
+        if (source)
+        {
+            j->source.path = g_strdup(source->path);
+            j->source.type = source->type;
+        }
+        else if (active)
+        {
+            j->source.path = g_strdup(active->file_name);
+            j->source.type = active->file_type;
+        }
+        if (source || active)
+            j->language = insight_language_filter_new(j->source.path, j->source.type);
         wb.search_worker = g_cancellable_new();
         GTask *task = g_task_new(NULL, wb.search_worker, relation_job_done, NULL);
         g_task_set_task_data(task, j, relation_job_free);
@@ -211,14 +228,12 @@ static void usage_selected(GtkTreeSelection *selection, gpointer data)
         return;
     }
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wb.follow), FALSE);
-    if (show_location(path, id, line, TRUE))
+    /* Tag-only rows do not carry a text fingerprint. */
+    if (show_location(path, id, line, TRUE) && digest && *digest)
     {
-        gchar *text = sci_get_contents(wb.preview, sci_get_length(wb.preview)+1), *actual = g_compute_checksum_for_string(G_CHECKSUM_SHA256, text, -1);
-        if (!digest)
-        {
-            /* Definitions and members navigate by current tag location. */
-        }
-        else if (!g_strcmp0(actual, digest))
+        gchar *text = sci_get_contents(wb.preview, sci_get_length(wb.preview)+1);
+        gchar *actual = g_compute_checksum_for_string(G_CHECKSUM_SHA256, text, -1);
+        if (!g_strcmp0(actual, digest))
         {
             SSM(wb.preview, SCI_SETSEL, end, start);
             decorate_match(wb.preview, start, end);

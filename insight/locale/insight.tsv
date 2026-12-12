@@ -4115,3 +4115,5 @@ Type / access	Тип и доступ
 Definition in project	Определение в проекте
 Multiple project definitions	Несколько определений в проекте
 The definition is outside the current project scope. Refresh the inspector.	Определение вне текущей области проекта. Обновите инспектор.
+Open descendants graph	Открыть граф потомков
+Open the inspected source in a project to view its descendants.	Откройте исследованный исходник в проекте, чтобы посмотреть его потомков.

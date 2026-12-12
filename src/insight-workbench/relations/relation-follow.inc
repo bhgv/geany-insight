@@ -3,8 +3,15 @@
  * RU: Управление панелью связей, слежение и фильтры. */
 
 
-/* EN: Dispatch the relation command attached to widget.
- * RU: Выполняет команду панели связей из widget. */
+/* EN: Drop an inspector source context when entry's query changes. data is unused.
+ * RU: Сбрасывает контекст инспектора при изменении запроса entry. data не используется. */
+static void relation_origin_reset(GtkEditable *entry, G_GNUC_UNUSED gpointer data)
+{
+    g_object_set_data(G_OBJECT(entry), RELATION_ORIGIN, NULL);
+}
+
+/* EN: Apply relation controls from widget and restart the query. data is unused.
+ * RU: Применяет настройки связей widget и повторяет запрос. data не используется. */
 static void relation_controls(GtkWidget *widget, gpointer data)
 {
     (void)data;
@@ -12,6 +19,8 @@ static void relation_controls(GtkWidget *widget, gpointer data)
     wb.relation_dirty = TRUE;
     stop_usage();
     gint relation = gtk_combo_box_get_active(GTK_COMBO_BOX(wb.relation_mode));
+    if (relation != 5)
+        relation_origin_reset(GTK_EDITABLE(wb.usage_entry), NULL);
     /* A deliberate mode change selects the symbol browser, not the separate
   * source-route canvas. Filters and automatic tracking preserve that canvas. */
     if (widget == wb.relation_mode && wb.relation_stack && !g_strcmp0(gtk_stack_get_visible_child_name(GTK_STACK(wb.relation_stack)), "routes")) gtk_stack_set_visible_child_name(GTK_STACK(wb.relation_stack), "list");
@@ -23,7 +32,8 @@ static void relation_controls(GtkWidget *widget, gpointer data)
     gtk_widget_set_sensitive(wb.usage_buffer, references || gtk_combo_box_get_active(GTK_COMBO_BOX(wb.relation_mode)) == 3 || gtk_combo_box_get_active(GTK_COMBO_BOX(wb.relation_mode)) == 7 || gtk_combo_box_get_active(GTK_COMBO_BOX(wb.relation_mode)) == 8);
     if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(wb.relation_follow)))
         insight_workbench_refresh();
-    else if (relation == 12 || relation == 13 || *gtk_entry_get_text(GTK_ENTRY(wb.usage_entry))) usage_start(NULL, NULL);
+    else if (relation == 12 || relation == 13 || *gtk_entry_get_text(GTK_ENTRY(wb.usage_entry)))
+        usage_start(NULL, NULL);
     else
     {
         gtk_list_store_clear(wb.matches);
@@ -53,6 +63,7 @@ static void relation_follow_changed(GtkToggleButton *button, gpointer data)
     if (wb.relation_setting) return;
     if (gtk_toggle_button_get_active(button))
     {
+        relation_origin_reset(GTK_EDITABLE(wb.usage_entry), NULL);
         wb.relation_dirty = TRUE;
         insight_workbench_refresh();
     }

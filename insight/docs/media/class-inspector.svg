@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="706" viewBox="0 0 1000 706" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="748" viewBox="0 0 1000 748" role="img" aria-labelledby="title desc">
 <!-- EN: Original explanatory class diagram separating Python C3 method selection from C++ override/friend edges.
      RU: Оригинальная схема классов, разделяющая выбор метода Python C3 и рёбра override/friend C++. -->
 <title id="title">Class ancestry and method origins / Предки и происхождение методов</title>
 <desc id="desc">Python D(B,C), B(A), C(A) has C3 order D B C A object: C.run wins before A.run. C++ D.run overrides B.run and A.run. Buddy is a friend of A only.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#44688d"/></marker></defs>
-<rect width="1000" height="706" rx="16" fill="#f0f4f9"/>
+<rect width="1000" height="748" rx="16" fill="#f0f4f9"/>
 <g font-family="sans-serif" fill="#1c304a">
 <text x="28" y="38" font-size="24" font-weight="bold">Class Inspector · Инспектор классов</text>
 <rect x="20" y="60" width="460" height="470" rx="12" fill="white" stroke="#ccd7e6"/>
@@ -42,12 +42,15 @@
 <text x="788" y="434" font-size="15">Доступ выдал A</text>
 <text x="522" y="466" font-size="16">Override edges come from Clang</text>
 <text x="522" y="498" font-size="16">Дружба принадлежит выдающему классу</text>
-<rect x="20" y="546" width="960" height="140" rx="12" fill="white" stroke="#ccd7e6"/>
+<rect x="20" y="546" width="960" height="182" rx="12" fill="white" stroke="#ccd7e6"/>
 <text x="42" y="576" font-size="18" font-weight="bold">C++ members / Члены класса C++</text>
 <text x="42" y="607" font-size="16">Search in D / Поиск в D</text>
 <path d="M470 613H508" stroke="#44688d" stroke-width="2.5" marker-end="url(#arrow)"/>
 <text x="522" y="606" font-size="16">A::timeout → A.hpp · field / поле</text>
 <text x="522" y="634" font-size="16">A::counter → A.cpp · static definition / определение</text>
 <text x="522" y="662" font-size="16">A::run() → A.cpp · method body / реализация</text>
+<path d="M42 683H958" stroke="#ccd7e6"/>
+<text x="42" y="709" font-size="16">Open descendants graph / Граф потомков</text>
+<text x="522" y="709" font-size="16">A → B → D · Project index / Индекс проекта</text>
 </g>
 </svg>

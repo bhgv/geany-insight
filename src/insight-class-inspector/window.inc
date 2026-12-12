@@ -147,6 +147,9 @@ void insight_class_inspector_query(GeanyDocument *doc, const gchar *query, Insig
     gtk_box_pack_start(GTK_BOX(box), bar, FALSE, FALSE, 0);
     view->open = class_button(bar, "insight-class-inspector-open", "Open declaration / definition", G_CALLBACK(class_open_source), view);
     view->drill = class_button(bar, "insight-class-inspector-drill", "Inspect selected class", G_CALLBACK(class_drill), view);
+    if (!python)
+        view->descendants = class_button(bar, "insight-class-inspector-descendants", "Open descendants graph",
+            G_CALLBACK(class_descendants), view);
     view->status = gtk_label_new("");
     gtk_widget_set_name(view->status, "insight-class-inspector-status");
     gtk_label_set_xalign(GTK_LABEL(view->status), 0);

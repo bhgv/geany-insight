@@ -140,7 +140,7 @@ static void relation_job_done(GObject *source, GAsyncResult *result, gpointer da
     if (!ok) return;
     if (j->index_version != wb.index_version)
     {
-        usage_start(NULL, NULL);
+        usage_start(NULL, &j->source);
         return;
     }
     if (j->total == SIZE_MAX)
@@ -150,8 +150,9 @@ static void relation_job_done(GObject *source, GAsyncResult *result, gpointer da
     }
     if ((j->mode == 2 || j->mode == 4 || j->mode == 5) && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(wb.relation_tree_toggle)))
     {
-        GeanyDocument *doc = document_get_current();
-        insight_relation_tree_query(wb.relation_tree, j->index, j->query, j->mode == 2 ? INSIGHT_RELATION_MEMBERS : (j->mode == 4 ? INSIGHT_RELATION_BASES : INSIGHT_RELATION_DERIVED), doc ? doc->file_name : NULL, doc ? doc->file_type : NULL);
+        insight_relation_tree_query(wb.relation_tree, j->index, j->query,
+            j->mode == 2 ? INSIGHT_RELATION_MEMBERS : (j->mode == 4 ? INSIGHT_RELATION_BASES : INSIGHT_RELATION_DERIVED),
+            j->source.path, j->source.type);
         insight_relation_tree_filter(wb.relation_tree, gtk_entry_get_text(GTK_ENTRY(wb.relation_filter_entry)));
     }
     j->existing = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, symbol_iter_queue_free);

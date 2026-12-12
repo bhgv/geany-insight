@@ -24,9 +24,7 @@ static const gchar *other_definition_path = "class_other.cpp";
 static const gchar *other_definition_text =
 	"#include \"class_base.hpp\"\n"
 	"int Core::reset(double value) const { return static_cast<int>(value); }\n";
-static const gchar *class_origin_text =
-	"#include \"class_base.hpp\"\n"
-	"struct Engine : Core { int dispatch(int value) override { return value + 1; } };\n";
+static const gchar *class_origin_text = "#include \"class_engine.hpp\"\n";
 static const gchar *class_base_text =
 	"class Monitor;\n"
 	"struct Core {\n"
@@ -77,6 +75,18 @@ static void ai_actions_prepare_sources(void)
 	gchar *other_definition = g_build_filename(root, other_definition_path, NULL);
 	g_assert_true(g_file_set_contents(other_definition, other_definition_text, -1, NULL));
 	g_free(other_definition);
+	gchar *engine = g_build_filename(root, "class_engine.hpp", NULL);
+	gchar *descendants = g_build_filename(root, "class_descendants.cpp", NULL);
+	gchar *python_source = g_build_filename(root, "class_namesake.py", NULL);
+	g_assert_true(g_file_set_contents(engine, "#include \"class_base.hpp\"\n"
+		"struct Engine : Core { int dispatch(int value) override { return value + 1; } };\n", -1, NULL));
+	g_assert_true(g_file_set_contents(descendants, "#include \"class_engine.hpp\"\n"
+		"struct Follower : ::Engine {};\nstruct DeepFollower : Follower {};\n"
+		"namespace unrelated { struct Engine {}; struct Impostor : Engine {}; }\n", -1, NULL));
+	g_assert_true(g_file_set_contents(python_source, "class Engine: pass\nclass WrongLanguage(Engine): pass\n", -1, NULL));
+	g_free(engine);
+	g_free(descendants);
+	g_free(python_source);
 #endif
 }
 
@@ -238,6 +248,26 @@ static void assert_ai_method_definitions(GtkWidget *inspector)
 	expect_method_source(chains, "Core::dispatch", "int (int)", definition_path, 3, "dispatch");
 }
 
+
+/* EN: Return the child under parent named symbol in tree, or NULL while that branch loads.
+ * RU: Возвращает дочернюю строку symbol под parent в tree либо NULL до загрузки ветки. */
+static GtkTreePath *descendant_path(GtkTreeView *tree, GtkTreeIter *parent, const gchar *symbol)
+{
+	GtkTreeModel *model = gtk_tree_view_get_model(tree);
+	GtkTreeIter row;
+	for (gboolean have_row = gtk_tree_model_iter_children(model, &row, parent); have_row;
+		have_row = gtk_tree_model_iter_next(model, &row))
+	{
+		gchar *name;
+		gtk_tree_model_get(model, &row, 7, &name, -1);
+		gboolean found = !g_strcmp0(name, symbol);
+		g_free(name);
+		if (found)
+			return gtk_tree_model_get_path(model, &row);
+	}
+	return NULL;
+}
+
 #endif
 
 /* EN: Drive typed assistant actions in the running fixture. data is unused.
@@ -396,7 +426,57 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 			if (g_object_get_data(G_OBJECT(inspector), "insight-class-inspector-busy"))
 				return G_SOURCE_CONTINUE;
 			assert_ai_method_definitions(inspector);
-			gtk_widget_destroy(inspector);
+			gchar *unrelated = g_build_filename(root, "class_namesake.py", NULL);
+			g_assert_nonnull(document_open_file(unrelated, FALSE, NULL, NULL));
+			g_free(unrelated);
+			GtkWidget *button = named(inspector, "insight-class-inspector-descendants");
+			g_assert_true(gtk_widget_get_sensitive(button));
+			gtk_button_clicked(GTK_BUTTON(button));
+			g_assert_null(top("insight-class-inspector-window"));
+			g_assert_true(g_str_has_suffix(document_get_current()->file_name, "class_namesake.py"));
+			g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(named(window, "insight-relation-query"))), ==, "::Engine");
+			g_assert_true(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(named(window, "insight-relation-graph-toggle"))));
+			g_assert_true(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(named(window, "insight-relation-tree-toggle"))));
+			after = g_get_monotonic_time() + 6 * G_TIME_SPAN_SECOND;
+			break;
+		}
+		case 11:
+		case 12:
+		{
+			GtkTreeView *tree = GTK_TREE_VIEW(named(window, "insight-relations-tree"));
+			GtkTreeModel *model = gtk_tree_view_get_model(tree);
+			GtkTreeIter parent, child;
+			if (!gtk_tree_model_get_iter_first(model, &parent))
+				return G_SOURCE_CONTINUE;
+			GtkTreePath *direct = descendant_path(tree, &parent, "Follower");
+			if (!direct)
+			{
+				if (g_get_monotonic_time() >= after)
+					g_error("Descendants did not appear: %s / %s",
+						gtk_label_get_text(GTK_LABEL(named(window, "insight-relation-status"))),
+						gtk_label_get_text(GTK_LABEL(named(window, "insight-relation-tree-status"))));
+				return G_SOURCE_CONTINUE;
+			}
+			g_assert_cmpint(gtk_tree_model_iter_n_children(model, &parent), ==, 1);
+			gtk_tree_model_get_iter(model, &child, direct);
+			if (phase == 11)
+			{
+				gtk_tree_view_expand_row(tree, direct, FALSE);
+				gtk_tree_path_free(direct);
+				break;
+			}
+			gtk_tree_path_free(direct);
+			GtkTreePath *indirect = descendant_path(tree, &child, "DeepFollower");
+			if (!indirect)
+			{
+				if (g_get_monotonic_time() >= after)
+					g_error("Indirect descendant did not appear.");
+				return G_SOURCE_CONTINUE;
+			}
+			gtk_tree_view_row_activated(tree, indirect, gtk_tree_view_get_column(tree, 0));
+			gtk_tree_path_free(indirect);
+			g_assert_true(g_str_has_suffix(document_get_current()->file_name, "class_descendants.cpp"));
+			g_assert_cmpint(sci_get_current_line(document_get_current()->editor->sci), ==, 2);
 			gtk_widget_destroy(review);
 			return finish_context_history();
 		}

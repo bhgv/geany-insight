@@ -64,6 +64,10 @@ int main(void) {
  g_assert_cmpuint(insight_relation_query_transitive(index,"n::End",INSIGHT_RELATION_BASES,1,NULL,NULL,0,out,8,&limited,NULL),==,1);g_assert_true(limited);
  g_assert_cmpuint(insight_relation_query_transitive(index,"Root",INSIGHT_RELATION_BASES,32,NULL,NULL,0,out,8,NULL,&ambiguous),==,0);g_assert_true(ambiguous);
  g_assert_cmpuint(insight_relation_query_transitive(index,"n::LoopA",INSIGHT_RELATION_BASES,32,NULL,NULL,0,out,8,&limited,NULL),==,1);g_assert_false(limited);
+ g_assert_cmpuint(insight_relation_query_transitive(index,"::Global",INSIGHT_RELATION_DERIVED,32,NULL,NULL,0,out,8,NULL,NULL),==,1);
+ g_assert_cmpstr(out[0]->name,==,"GlobalChild");
+ g_assert_cmpuint(insight_relation_query_transitive(index,"::GlobalChild",INSIGHT_RELATION_BASES,32,NULL,NULL,0,out,8,NULL,NULL),==,0);
+ g_assert_cmpuint(insight_relation_query_transitive(index,"GlobalChild",INSIGHT_RELATION_BASES,32,NULL,NULL,0,out,8,NULL,NULL),==,1);
  g_assert_cmpuint(insight_relation_query_transitive(index,"n::GlobalChild",INSIGHT_RELATION_BASES,32,NULL,NULL,0,out,8,NULL,NULL),==,1);g_assert_cmpstr(out[0]->scope,==,"");
  g_assert_cmpuint(insight_relation_query_transitive(index,"n::End",INSIGHT_RELATION_MEMBERS,32,NULL,NULL,2,out,1,NULL,NULL),==,3);
  g_assert_cmpuint(insight_relation_query_transitive(index,"n::End",INSIGHT_RELATION_BASES,32,exclude_middle,NULL,0,out,8,NULL,NULL),==,0);

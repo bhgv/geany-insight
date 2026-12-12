@@ -12,6 +12,7 @@ static void relation_job_free(gpointer data)
     insight_language_filter_free(j->language);
     retire_index(j->index);
     g_free(j->query);
+    g_free(j->source.path);
     g_clear_pointer(&j->descriptions, g_ptr_array_unref);
     g_clear_pointer(&j->existing, g_hash_table_destroy);
     g_free(j);
