@@ -230,11 +230,19 @@ class Inspector {
         return script.maps;
     }
 
-    /* EN: Map point to a generated line in script with id and install it once.
-     * RU: Сопоставляет point со строкой script с id и однократно ставит точку останова. */
+    /* EN: Bind point to script id if a preloaded URL pattern missed its actual name or source map.
+     * RU: Привязывает point к скрипту id, если его фактическое имя или карта не подошли под готовый шаблон. */
     async mapBreakpoint(point, id, script) {
-        if (!point.file || !script.raw.sourceMapURL || this.breakpoints.has(id) ||
-            this.breakpoints.has('mapped:' + script.file)) return;
+        if (!point.file || !script.file || this.breakpoints.has(id)) return;
+        const usesPreset = new RegExp(scriptPattern(script.file)).test(script.raw.url);
+        if (script.file === point.file && !usesPreset && this.breakpoints.has('direct')) {
+            const {breakpointId} = await this.post('Debugger.setBreakpointByUrl', {
+                url: script.raw.url, lineNumber: point.line - 1
+            });
+            this.breakpoints.set(id, breakpointId);
+            return;
+        }
+        if (!script.raw.sourceMapURL || (usesPreset && this.breakpoints.has('mapped:' + script.file))) return;
         const entry = this.maps(script).find(item => item.file === point.file && item.originalLine === point.line - 1);
         if (!entry) return;
         const { breakpointId } = await this.post('Debugger.setBreakpoint', {
