@@ -18,30 +18,165 @@ void insight_ai_search_register(GtkWidget *entry, const gchar *label, InsightAiS
 	g_object_set_data(G_OBJECT(entry), "insight-ai-search-scope", GINT_TO_POINTER(scope));
 }
 
-/* EN: Append the visible selector model labels for entry to context, with a byte limit.
- * RU: Добавляет подписи из списка entry в context с ограничением по байтам. */
-static void add_choices(GString *context, GtkWidget *entry)
+enum { SEARCH_CONTEXT_LIMIT = 12000, SEARCH_ROW_LIMIT = 160, SEARCH_LINE_LIMIT = 768 };
+
+typedef struct
 {
-	GtkWidget *combo = gtk_widget_get_ancestor(entry, GTK_TYPE_COMBO_BOX_TEXT);
-	if (!GTK_IS_COMBO_BOX_TEXT(combo))
-		return;
-	GtkTreeModel *model = gtk_combo_box_get_model(GTK_COMBO_BOX(combo));
-	GtkTreeIter row;
-	g_string_append(context, "\n\nAvailable choices:\n");
-	for (gboolean have = gtk_tree_model_get_iter_first(model, &row); have;
-		have = gtk_tree_model_iter_next(model, &row))
+	GtkTreeModel *model;
+	GArray *columns;
+	gchar *schema;
+} SearchRows;
+
+typedef struct
+{
+	GString *context;
+	const gint *columns;
+	guint count, rows, row_limit;
+	gsize byte_limit;
+	gboolean truncated;
+} SearchCapture;
+
+/* EN: Release the model and column list owned by data.
+ * RU: Освобождает модель и список столбцов, которыми владеет data. */
+static void free_search_rows(gpointer data)
+{
+	SearchRows *source = data;
+	g_object_unref(source->model);
+	g_array_unref(source->columns);
+	g_free(source->schema);
+	g_free(source);
+}
+
+/* EN: Attach model as a search context source for entry, copying count displayed column indices and schema.
+ * RU: Подключает model как источник контекста entry и копирует count индексов столбцов и их описание schema. */
+void insight_ai_search_add_model(GtkWidget *entry, GtkTreeModel *model, const gint *columns, guint count,
+	const gchar *schema)
+{
+	GPtrArray *sources = g_object_get_data(G_OBJECT(entry), "insight-ai-search-models");
+	if (!sources)
 	{
-		gchar *label;
-		gtk_tree_model_get(model, &row, 0, &label, -1);
-		gboolean fits = label && context->len + strlen(label) + 1 <= 12000;
-		if (fits)
-			g_string_append_printf(context, "%s\n", label);
-		g_free(label);
-		if (!fits)
+		sources = g_ptr_array_new_with_free_func(free_search_rows);
+		g_object_set_data_full(G_OBJECT(entry), "insight-ai-search-models", sources,
+			(GDestroyNotify)g_ptr_array_unref);
+	}
+	SearchRows *source = g_new(SearchRows, 1);
+	source->model = g_object_ref(model);
+	source->schema = g_strdup(schema);
+	source->columns = g_array_sized_new(FALSE, FALSE, sizeof(gint), count);
+	g_array_append_vals(source->columns, columns, count);
+	g_ptr_array_add(sources, source);
+}
+
+/* EN: Append the registered columns for row in model to data. Return TRUE when the capture limit is reached.
+ * RU: Добавляет значения столбцов строки row из model в data. Возвращает TRUE при достижении лимита. */
+static gboolean capture_search_row(GtkTreeModel *model, G_GNUC_UNUSED GtkTreePath *path,
+	GtkTreeIter *row, gpointer data)
+{
+	SearchCapture *capture = data;
+	if (capture->rows >= capture->row_limit || capture->context->len >= capture->byte_limit)
+	{
+		capture->truncated = TRUE;
+		return TRUE;
+	}
+	GString *line = g_string_new(NULL);
+	gboolean populated = FALSE;
+	for (guint n = 0; n < capture->count; n++)
+	{
+		GValue value = G_VALUE_INIT, display = G_VALUE_INIT;
+		gtk_tree_model_get_value(model, row, capture->columns[n], &value);
+		g_value_init(&display, G_TYPE_STRING);
+		gchar *cell = g_value_transform(&value, &display) ? g_value_dup_string(&display) : NULL;
+		if (n)
+			g_string_append(line, " | ");
+		if (cell && *cell && g_utf8_validate(cell, -1, NULL))
 		{
-			g_string_append(context, "[truncated]\n");
+			g_string_append(line, g_strdelimit(cell, "\r\n\t", ' '));
+			populated = TRUE;
+		}
+		g_free(cell);
+		g_value_unset(&display);
+		g_value_unset(&value);
+	}
+	if (populated)
+	{
+		const gchar *end;
+		gsize limit = MIN(SEARCH_LINE_LIMIT, capture->byte_limit - capture->context->len - 1);
+		if (line->len > limit)
+		{
+			g_utf8_validate(line->str, limit, &end);
+			g_string_truncate(line, end - line->str);
+			capture->truncated = TRUE;
+		}
+		g_string_append_printf(capture->context, "%s\n", line->str);
+	}
+	g_string_free(line, TRUE);
+	capture->rows++;
+	return FALSE;
+}
+
+/* EN: Add the model rows registered for entry or the text choices from its combo. Share a capture budget.
+ * RU: Добавляет строки моделей entry или варианты из выпадающего списка с общим ограничением размера. */
+static void add_search_rows(GString *context, GtkWidget *entry, InsightAiSearchScope scope)
+{
+	SearchCapture capture = {.context = context, .row_limit = SEARCH_ROW_LIMIT, .byte_limit = SEARCH_CONTEXT_LIMIT};
+	GPtrArray *sources = g_object_get_data(G_OBJECT(entry), "insight-ai-search-models");
+	if (sources)
+	{
+		g_string_append(context, "\n\nAvailable panel rows:\n");
+		gsize start = context->len;
+		gsize budget = SEARCH_CONTEXT_LIMIT - MIN(context->len, SEARCH_CONTEXT_LIMIT);
+		for (guint n = 0; n < sources->len; n++)
+		{
+			const SearchRows *source = sources->pdata[n];
+			capture.byte_limit = start + budget * (n + 1) / sources->len;
+			capture.row_limit = SEARCH_ROW_LIMIT * (n + 1) / sources->len - SEARCH_ROW_LIMIT * n / sources->len;
+			if (context->len + strlen(source->schema) + 1 >= capture.byte_limit)
+			{
+				capture.truncated = TRUE;
+				continue;
+			}
+			g_string_append_printf(context, "%s\n", source->schema);
+			capture.columns = (const gint *)source->columns->data;
+			capture.count = source->columns->len;
+			capture.rows = 0;
+			gtk_tree_model_foreach(source->model, capture_search_row, &capture);
+		}
+	}
+	else if (scope == INSIGHT_AI_SEARCH_CHOICES)
+	{
+		GtkWidget *combo = gtk_widget_get_ancestor(entry, GTK_TYPE_COMBO_BOX_TEXT);
+		const gint column = 0;
+		if (GTK_IS_COMBO_BOX_TEXT(combo))
+		{
+			g_string_append(context, "\n\nAvailable choices:\n");
+			capture.columns = &column;
+			capture.count = 1;
+			gtk_tree_model_foreach(gtk_combo_box_get_model(GTK_COMBO_BOX(combo)), capture_search_row, &capture);
+		}
+	}
+	if (capture.truncated)
+		g_string_append(context, "[Some rows or fields were omitted.]\n");
+}
+
+/* EN: Append open document names to context independently of the current text filter.
+ * RU: Добавляет имена открытых документов в context независимо от текущего текстового фильтра. */
+static void add_open_documents(GString *context)
+{
+	g_string_append(context, "\n\nOpen document paths:\n");
+	guint i, captured = 0;
+	foreach_document(i)
+	{
+		GeanyDocument *doc = documents[i];
+		const gchar *name = doc->file_name;
+		if (!name || !g_utf8_validate(name, -1, NULL))
+			continue;
+		if (captured >= SEARCH_ROW_LIMIT || context->len + strlen(name) + 1 > SEARCH_CONTEXT_LIMIT)
+		{
+			g_string_append(context, "[Some open documents were omitted.]\n");
 			break;
 		}
+		g_string_append_printf(context, "%s\n", name);
+		captured++;
 	}
 }
 
@@ -74,10 +209,11 @@ static void open_ai_search(G_GNUC_UNUSED GtkMenuItem *item, GtkEntry *entry)
 	GtkWidget *parent = gtk_widget_get_toplevel(GTK_WIDGET(entry));
 	GeanyDocument *doc = document_get_current();
 	GString *context = g_string_new(insight_tr(label ? label : "Search"));
-	if (scope == INSIGHT_AI_SEARCH_CHOICES)
-		add_choices(context, GTK_WIDGET(entry));
-	else if (scope == INSIGHT_AI_SEARCH_DOCUMENT)
+	add_search_rows(context, GTK_WIDGET(entry), scope);
+	if (scope == INSIGHT_AI_SEARCH_DOCUMENT)
 		add_document(context, doc);
+	else if (scope == INSIGHT_AI_SEARCH_OPEN_DOCUMENTS)
+		add_open_documents(context);
 	gchar *query = g_utf8_substring(gtk_entry_get_text(entry), 0,
 		MIN(1024, g_utf8_strlen(gtk_entry_get_text(entry), -1)));
 	const gchar *instruction = scope == INSIGHT_AI_SEARCH_PROJECT && app->project ?

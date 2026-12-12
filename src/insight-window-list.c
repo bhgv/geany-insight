@@ -1,5 +1,6 @@
 #define INSIGHT_LOCALIZE_FORMATS
 #include "insight-i18n.h"
+#include "insight-ai-search.h"
 #include "insight-help.h"
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #ifdef HAVE_CONFIG_H
@@ -235,6 +236,7 @@ void insight_window_list_show(GtkWidget *widget,gpointer data) {
  list.dock_toggle=gtk_check_button_new_with_label("Dock in sidebar"); gtk_widget_set_name(list.dock_toggle,"insight-window-list-dock-toggle"); gtk_box_pack_start(GTK_BOX(box),list.dock_toggle,FALSE,FALSE,0); g_signal_connect(list.dock_toggle,"toggled",G_CALLBACK(dock_changed),NULL);
  gtk_box_pack_start(GTK_BOX(bar),reload,FALSE,FALSE,0);gtk_box_pack_start(GTK_BOX(box),bar,FALSE,FALSE,0);list.status=gtk_label_new("");gtk_box_pack_start(GTK_BOX(box),list.status,FALSE,FALSE,0);
  g_signal_connect(list.search,"key-press-event",G_CALLBACK(key),NULL);g_signal_connect(list.view,"key-press-event",G_CALLBACK(key),NULL);g_signal_connect(list.search,"changed",G_CALLBACK(refresh),NULL);g_signal_connect(list.sort,"changed",G_CALLBACK(sort_changed),NULL);g_signal_connect(list.model,"sort-column-changed",G_CALLBACK(sort_column_changed),NULL);g_signal_connect(reload,"clicked",G_CALLBACK(refresh),NULL);g_signal_connect(list.view,"row-activated",G_CALLBACK(activated),NULL);g_signal_connect(list.view,"button-press-event",G_CALLBACK(button_press),NULL);g_signal_connect(list.view,"button-release-event",G_CALLBACK(button_release),NULL);g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(list.view)),"changed",G_CALLBACK(selection_changed),NULL);g_signal_connect(list.window,"key-press-event",G_CALLBACK(key),NULL);g_signal_connect(list.window,"configure-event",G_CALLBACK(configured),NULL);g_signal_connect(list.window,"window-state-event",G_CALLBACK(window_state),NULL);g_signal_connect(list.window,"delete-event",G_CALLBACK(close_window),NULL);g_signal_connect(list.window,"destroy",G_CALLBACK(destroyed),NULL);
+ insight_ai_search_register(list.search, "Window List", INSIGHT_AI_SEARCH_OPEN_DOCUMENTS);
  gtk_tree_sortable_set_sort_column_id(GTK_TREE_SORTABLE(list.model),list.column,(GtkSortType)list.direction);refresh(NULL,NULL);gtk_widget_show_all(list.window);gtk_widget_grab_focus(list.search); if(list.docked) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(list.dock_toggle),TRUE);
 }
 void insight_window_list_init(InsightWindowPreview preview) {

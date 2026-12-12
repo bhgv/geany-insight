@@ -11,6 +11,7 @@
 #include "ui_utils.h"
 #include "insight-help.h"
 #include "insight-i18n.h"
+#include "insight-ai-search.h"
 #include <string.h>
 #define CATALOG_ROWS 10000
 #define CATALOG_BYTES (1024 * 1024)
@@ -328,6 +329,8 @@ static void show_browser(GtkMenuItem *menu_item, gpointer data)
     gtk_entry_set_max_length(GTK_ENTRY(browser.search), 256);gtk_entry_set_placeholder_text(GTK_ENTRY(browser.search), insight_tr("Search commands, menu paths and shortcuts"));
     GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(browser.dialog));gtk_box_pack_start(GTK_BOX(box), browser.search, FALSE, FALSE, 6);
     browser.store = gtk_list_store_new(COL_COUNT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_UINT, G_TYPE_STRING);
+    insight_ai_search_add_model(browser.search, GTK_TREE_MODEL(browser.store),
+        (const gint[]){COL_PATH, COL_KEY, COL_DESCRIPTION, COL_STATE}, 4, "Command path | Shortcut | Description | State");
     browser.filter = gtk_tree_model_filter_new(GTK_TREE_MODEL(browser.store), NULL);
     gtk_tree_model_filter_set_visible_func(GTK_TREE_MODEL_FILTER(browser.filter), browser_visible, &browser, NULL);
     browser.sorted = gtk_tree_model_sort_new_with_model(browser.filter);

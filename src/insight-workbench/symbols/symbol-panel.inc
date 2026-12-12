@@ -58,6 +58,8 @@ static void create_browser(void)
     gtk_widget_set_name(wb.symbol_entry, "insight-symbol-query");
     gtk_entry_set_placeholder_text(GTK_ENTRY(wb.symbol_entry), "Find project symbol…");
     wb.symbols = gtk_list_store_new(SYMBOL_COLUMNS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_ULONG, G_TYPE_STRING);
+    insight_ai_search_add_model(wb.symbol_entry, GTK_TREE_MODEL(wb.symbols), (const gint[]){0, 1, 2, 3, 4}, 5,
+        "Symbol | Scope | Project-relative file | Line | Kind");
     wb.symbol_view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(wb.symbols));
     gtk_widget_set_name(wb.symbol_view, "insight-project-symbols");
     g_object_set_data(G_OBJECT(wb.symbol_view), "insight-bold-symbol-names", GINT_TO_POINTER(1));

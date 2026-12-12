@@ -6,6 +6,8 @@ Matches in the project, a folder or open files.
 
 Open search through Search/Replace commands, toolbar buttons or shortcuts. Scope, file masks, case, word and regular-expression options define the search. Results include file, line, column and text. Close hides the panel.
 
+Choose **Search with AI…** from the search field’s context menu to draft a request using panel data. Depending on the panel, the context includes open document paths or rows from commands, files, symbols, relationships, the class inspector or the project journal. Large lists are sampled up to 160 rows. The context field shows what will be included when you send the request.
+
 ## Short tutorial
 
 Open project search, enter a name and run it. Select a match to preview it and double-click to open it. Close the panel when done.

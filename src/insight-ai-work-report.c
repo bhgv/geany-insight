@@ -11,6 +11,7 @@
 #include "insight-diff.h"
 #include "insight-source-variants.h"
 #include "insight-i18n.h"
+#include "insight-ai-search.h"
 #include "ui_utils.h"
 #include "../insight/desktop/project_db.h"
 #include <stdlib.h>

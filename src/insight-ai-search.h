@@ -10,9 +10,11 @@ typedef enum
 	INSIGHT_AI_SEARCH_GENERIC,
 	INSIGHT_AI_SEARCH_DOCUMENT,
 	INSIGHT_AI_SEARCH_PROJECT,
-	INSIGHT_AI_SEARCH_CHOICES
+	INSIGHT_AI_SEARCH_CHOICES,
+	INSIGHT_AI_SEARCH_OPEN_DOCUMENTS
 } InsightAiSearchScope;
 
 void insight_ai_search_init(void);
+void insight_ai_search_add_model(GtkWidget *entry, GtkTreeModel *model, const gint *columns, guint count, const gchar *schema);
 void insight_ai_search_register(GtkWidget *entry, const gchar *label, InsightAiSearchScope scope);
 #endif

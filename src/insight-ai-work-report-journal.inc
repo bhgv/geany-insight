@@ -246,6 +246,10 @@ static GtkWidget *report_journal_page(WorkReport *view)
 
 	view->journal_table = gtk_list_store_new(6, G_TYPE_STRING, G_TYPE_STRING,
 		G_TYPE_UINT, G_TYPE_UINT, G_TYPE_UINT, G_TYPE_POINTER);
+	insight_ai_search_add_model(view->journal_search, GTK_TREE_MODEL(view->file_table),
+		(const gint[]){0, 1, 2, 3}, 4, "File | Changes | Additions | Removals");
+	insight_ai_search_add_model(view->journal_search, GTK_TREE_MODEL(view->journal_table),
+		(const gint[]){0, 1, 2, 3, 4}, 5, "Time | Activity | Saves | Additions | Removals");
 	view->journal_list = gtk_tree_view_new_with_model(GTK_TREE_MODEL(view->journal_table));
 	gtk_widget_set_name(view->journal_list, "insight-ai-work-report-journal");
 	const gchar *columns[] = {"Time", "Activity", journal_operations[SAVED],

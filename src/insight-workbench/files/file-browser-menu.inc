@@ -115,6 +115,7 @@ static void create_files_browser(void)
     gtk_entry_set_placeholder_text(GTK_ENTRY(wb.file_entry), "Find workspace file…");
     gtk_widget_set_tooltip_text(wb.file_entry, "Enter applies filename masks without opening; * clears the filter");
     wb.file_store = gtk_list_store_new(5, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_UINT64, G_TYPE_BOOLEAN);
+    insight_ai_search_add_model(wb.file_entry, GTK_TREE_MODEL(wb.file_store), (const gint[]){0, 2}, 2, "File | Directory");
     wb.file_view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(wb.file_store));
     gtk_widget_set_name(wb.file_view, "insight-project-files");
     const gchar *file_labels[] =

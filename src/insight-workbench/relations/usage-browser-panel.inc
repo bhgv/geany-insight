@@ -68,6 +68,8 @@ static void create_usage_browser(void)
     gtk_widget_set_tooltip_text(wb.relation_filter_entry, "Prefix with ~ for fuzzy subsequence matching");
     gtk_widget_set_name(wb.relation_filter_entry, "insight-relation-filter");
     gtk_entry_set_placeholder_text(GTK_ENTRY(wb.relation_filter_entry), "Filter results: symbol, file or source…");
+    insight_ai_search_add_model(wb.relation_filter_entry, GTK_TREE_MODEL(wb.matches),
+        (const gint[]){USAGE_SYMBOL, USAGE_DISPLAY, USAGE_LINE, USAGE_SNIPPET}, 4, "Symbol | File | Line | Preview");
     GtkTreeModel *filtered = gtk_tree_model_filter_new(GTK_TREE_MODEL(wb.matches), NULL);
     wb.relation_filter = GTK_TREE_MODEL_FILTER(filtered);
     gtk_tree_model_filter_set_visible_func(wb.relation_filter, relation_row_visible, NULL, NULL);

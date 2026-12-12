@@ -36,6 +36,8 @@ static void class_tables(ClassView *view, GtkWidget *notebook)
             view->lists[n - 1] = gtk_list_store_new(CLASS_COLUMNS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_POINTER);
             model = GTK_TREE_MODEL(view->lists[n - 1]);
         }
+        insight_ai_search_add_model(view->filter, model,
+            (const gint[]){CLASS_NAME, CLASS_OWNER, CLASS_SIGNATURE, CLASS_STATUS, CLASS_LOCATION}, 5, "Symbol | Owner | Signature or type | State | Source");
         GtkTreeModel *filter = gtk_tree_model_filter_new(model, NULL);
         gtk_tree_model_filter_set_visible_func(GTK_TREE_MODEL_FILTER(filter), class_visible, view, NULL);
         view->tables[n] = gtk_tree_view_new_with_model(filter);

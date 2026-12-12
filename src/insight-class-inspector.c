@@ -5,6 +5,7 @@
 #include "insight-class-inspector.h"
 #include "insight-workbench.h"
 #include "insight-i18n.h"
+#include "insight-ai-search.h"
 #include "insight-help.h"
 #include "document.h"
 #include "filetypes.h"
