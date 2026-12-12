@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* EN: Exercise intelligent paste, line commands and restart persistence in the native editor.
  * RU: Проверяет умную вставку, строковые команды и сохранение при перезапуске настоящего редактора. */
+#include "../desktop/glib_compat.h"
 #include "geany.h"
 #include "document.h"
 #include "editor.h"
@@ -478,7 +479,7 @@ int main(int argc, char **argv)
     gint result = main_lib(6, args);
     if (!restarted)
     {
-        gchar *executable = g_canonicalize_filename(argv[0], NULL), *child[] = {executable, "--restart", directory, NULL};
+        gchar *executable = insight_canonicalize_filename(argv[0], NULL), *child[] = {executable, "--restart", directory, NULL};
         GError *error = NULL;gint status;
         g_assert_true(g_spawn_sync(NULL, child, NULL, 0, NULL, NULL, NULL, NULL, &status, &error));
         g_assert_no_error(error);g_assert_true(g_spawn_check_wait_status(status, &error));g_assert_no_error(error);g_free(executable);

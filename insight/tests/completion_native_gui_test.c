@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "../desktop/glib_compat.h"
 #include "geany.h"
 #include "document.h"
 #include "editor.h"
@@ -73,6 +74,6 @@ int main(int argc,char **argv) {
  restarted=argc==3 && !strcmp(argv[1],"--restart");original=restarted ? g_strdup(argv[2]) : g_dir_make_tmp("insight-completion-XXXXXX",NULL);profile=g_build_filename(original,"profile",NULL);source=g_build_filename(original,"completion.cpp",NULL);
  if(!restarted) { g_assert_cmpint(g_mkdir_with_parents(profile,0700),==,0);gchar *prefs=g_build_filename(profile,"geany.conf",NULL);g_assert_true(g_file_set_contents(prefs,"[geany]\nconfirm_exit=false\nsymbolcompletion_min_chars=3\nauto_complete_symbols=true\n",-1,NULL));g_assert_true(g_file_set_contents(source,content,-1,NULL));g_free(prefs); }
  gchar *args[]={"completion-native","--new-instance","--no-session","--config",profile,source,NULL};g_timeout_add(250,step,NULL);g_timeout_add_seconds(30,timeout,NULL);g_log_set_always_fatal(G_LOG_FATAL_MASK|G_LOG_LEVEL_CRITICAL);gint result=main_lib(6,args);
- if(!restarted) { gchar *executable=g_canonicalize_filename(argv[0],NULL),*child[]={executable,"--restart",original,NULL};GError *error=NULL;gint status;g_assert_true(g_spawn_sync(NULL,child,NULL,0,NULL,NULL,NULL,NULL,&status,&error));g_assert_no_error(error);g_assert_true(g_spawn_check_wait_status(status,&error));g_assert_no_error(error);g_free(executable); }
+ if(!restarted) { gchar *executable=insight_canonicalize_filename(argv[0],NULL),*child[]={executable,"--restart",original,NULL};GError *error=NULL;gint status;g_assert_true(g_spawn_sync(NULL,child,NULL,0,NULL,NULL,NULL,NULL,&status,&error));g_assert_no_error(error);g_assert_true(g_spawn_check_wait_status(status,&error));g_assert_no_error(error);g_free(executable); }
  g_free(profile);g_free(source);g_free(original);return result;
 }

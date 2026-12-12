@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "../desktop/glib_compat.h"
 #include "geany.h"
 #include "document.h"
 #include "editor.h"
@@ -61,6 +62,6 @@ int main(int argc,char **argv)
  restarted=argc==3 && !strcmp(argv[1],"--restart");directory=restarted ? g_strdup(argv[2]) : g_dir_make_tmp("insight-filetype-editing-XXXXXX",NULL);profile=g_build_filename(directory,"profile",NULL);source=g_build_filename(directory,"test.editing",NULL);other=g_build_filename(directory,"other.py",NULL);
  if(!restarted) { gchar *folder=g_build_filename(profile,"languages","Editing Test",NULL),*config=g_build_filename(folder,"language.conf",NULL),*css=g_build_filename(folder,"style.css",NULL),*preferences=g_build_filename(profile,"geany.conf",NULL),*snippets=g_build_filename(profile,"snippets.conf",NULL);g_assert_cmpint(g_mkdir_with_parents(folder,0700),==,0);g_assert_true(g_file_set_contents(config,"[language]\nname=Editing Test\nparser=C++\nfile-filters=*.editing\nextensions=editing\ncompatible-extensions=\nkeywords=\ntheme=current\n",-1,NULL));g_assert_true(g_file_set_contents(css,"",0,NULL));g_assert_true(g_file_set_contents(snippets,"[C++]\nvalue=EXPANDED\n",-1,NULL));g_free(snippets);g_assert_true(g_file_set_contents(preferences,"[geany]\nconfirm_exit=false\nautoclose_chars=31\n",-1,NULL));g_assert_true(g_file_set_contents(source,"int value;\n",-1,NULL));g_assert_true(g_file_set_contents(other,"x = 1\n",-1,NULL));g_free(folder);g_free(config);g_free(css);g_free(preferences); }
  gchar *args[]={"filetype-editing-native","--new-instance","--no-session","--config",profile,source,NULL};g_timeout_add(200,step,NULL);g_timeout_add_seconds(25,timeout,NULL);g_log_set_always_fatal(G_LOG_FATAL_MASK|G_LOG_LEVEL_CRITICAL);gint result=main_lib(6,args);
- if(!restarted) { gchar *executable=g_canonicalize_filename(argv[0],NULL),*child[]={executable,"--restart",directory,NULL};GError *error=NULL;gint status;g_assert_true(g_spawn_sync(NULL,child,NULL,0,NULL,NULL,NULL,NULL,&status,&error));g_assert_no_error(error);g_assert_true(g_spawn_check_wait_status(status,&error));g_assert_no_error(error);g_free(executable); }
+ if(!restarted) { gchar *executable=insight_canonicalize_filename(argv[0],NULL),*child[]={executable,"--restart",directory,NULL};GError *error=NULL;gint status;g_assert_true(g_spawn_sync(NULL,child,NULL,0,NULL,NULL,NULL,NULL,&status,&error));g_assert_no_error(error);g_assert_true(g_spawn_check_wait_status(status,&error));g_assert_no_error(error);g_free(executable); }
  g_free(directory);g_free(profile);g_free(source);g_free(other);return result;
 }

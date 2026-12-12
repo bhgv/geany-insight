@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "../desktop/glib_compat.h"
 #include "workspace_watch.h"
 #include <glib/gstdio.h>
 static guint deliveries;
@@ -9,7 +10,7 @@ static void pump(guint milliseconds) {
 }
 int main(void) {
  GError *error=NULL; gchar *template=g_strdup("watch-test-XXXXXX"); gchar *directory=g_mkdtemp(template); g_assert_nonnull(directory);
- gchar *root=g_canonicalize_filename(directory,NULL),*file=g_build_filename(root,"source.c",NULL),*renamed=g_build_filename(root,"renamed.c",NULL),*hidden=g_build_filename(root,".ignored",NULL);
+ gchar *root=insight_canonicalize_filename(directory,NULL),*file=g_build_filename(root,"source.c",NULL),*renamed=g_build_filename(root,"renamed.c",NULL),*hidden=g_build_filename(root,".ignored",NULL);
  InsightWorkspaceWatch *watch=insight_workspace_watch_new(100,on_change,NULL);
  g_assert_true(insight_workspace_watch_add(watch,root,&error)); g_assert_no_error(error);
  g_assert_true(insight_workspace_watch_add(watch,root,&error)); g_assert_cmpuint(insight_workspace_watch_count(watch),==,1);

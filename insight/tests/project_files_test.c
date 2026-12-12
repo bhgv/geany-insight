@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "../desktop/glib_compat.h"
 #include "project_files.h"
 #include <string.h>
 static void frozen_membership(const gchar *root) {
@@ -77,7 +78,7 @@ static void environment_variables(const gchar *root,const gchar *moved) {
   gchar *expression=g_strdup_printf("%%%s%%/m.txt",folders[i].name);
   if(folders[i].value && *folders[i].value) {
    g_assert_true(insight_project_files_set_master(s,expression,root,NULL,&error));g_assert_no_error(error);
-   gchar *joined=g_build_filename(folders[i].value,"m.txt",NULL);expected=g_canonicalize_filename(joined,root);
+   gchar *joined=g_build_filename(folders[i].value,"m.txt",NULL);expected=insight_canonicalize_filename(joined,root);
    g_assert_cmpstr(s->master_file,==,expected);g_free(expected);g_free(joined);
   } else { g_assert_false(insight_project_files_set_master(s,expression,root,NULL,&error));g_assert_nonnull(error);g_clear_error(&error); }
   g_free(expression);

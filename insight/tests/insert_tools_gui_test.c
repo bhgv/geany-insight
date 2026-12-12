@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "../desktop/glib_compat.h"
 #include "geany.h"
 #include "document.h"
 #include "editor.h"
@@ -77,6 +78,6 @@ static gboolean owner_timeout(gpointer data) { (void)data;gtk_main_quit();return
 int main(int argc,char **argv) {
  if(argc==3 && !strcmp(argv[1],"--clipboard-owner")) { gtk_init(&argc,&argv);gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD),"external clipboard\nα β\t  spaces\n",-1);g_assert_true(g_file_set_contents(argv[2],"ready",-1,NULL));g_timeout_add_seconds(35,owner_timeout,NULL);gtk_main();return 0; }
  if(!g_getenv("GEANY_RUN_GUI_TESTS") || !g_getenv("DISPLAY")) return 77;
- executable=g_canonicalize_filename(argv[0],NULL);gchar *profile=g_dir_make_tmp("insert-tools-XXXXXX",NULL),*config=g_build_filename(profile,"geany.conf",NULL);ready=g_build_filename(profile,"clipboard-ready",NULL);g_assert_true(g_file_set_contents(config,"[geany]\nconfirm_exit=false\n",-1,NULL));g_free(config);
+ executable=insight_canonicalize_filename(argv[0],NULL);gchar *profile=g_dir_make_tmp("insert-tools-XXXXXX",NULL),*config=g_build_filename(profile,"geany.conf",NULL);ready=g_build_filename(profile,"clipboard-ready",NULL);g_assert_true(g_file_set_contents(config,"[geany]\nconfirm_exit=false\n",-1,NULL));g_free(config);
  gchar *args[]={"insert-tools","--new-instance","--no-session","--config",profile,NULL};g_log_set_always_fatal(G_LOG_FATAL_MASK|G_LOG_LEVEL_CRITICAL);g_timeout_add(500,step,NULL);g_timeout_add_seconds(30,timeout,NULL);return main_lib(5,args);
 }

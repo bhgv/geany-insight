@@ -43,6 +43,12 @@ jobs:
             exit 1
           fi
           grep -F g_queue_clear_full /tmp/glib-api-ceiling.log
+          printf '#include <gio/gio.h>\nchar *probe(const char *path) { return g_canonicalize_filename(path, 0); }\n' > /tmp/glib-path-ceiling.c
+          if cc -c $GLIB_API_CEILING /tmp/glib-path-ceiling.c $(pkg-config --cflags gio-2.0) -o /tmp/glib-path-ceiling.o 2>/tmp/glib-path-ceiling.log; then
+            echo 'The GLib 2.56 API ceiling did not reject g_canonicalize_filename'
+            exit 1
+          fi
+          grep -F g_canonicalize_filename /tmp/glib-path-ceiling.log
       - name: Generate configure and build out of tree
         run: |
           ./build.sh --clang-provider system --configure-only --build-dir "$PWD/_autotools" --prefix "$PWD/_autotools/install" -- --disable-html-docs --disable-pdf-docs --disable-api-docs --disable-gtkdoc-header CFLAGS="-O2 -Werror=implicit-function-declaration $GLIB_API_CEILING -DINSIGHT_GLIB_COMPAT_FORCE_FALLBACK=1" CXXFLAGS="-O2 $GLIB_API_CEILING"

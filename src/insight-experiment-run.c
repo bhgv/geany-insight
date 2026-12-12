@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* EN: Execute user-selected commands in detached private Git worktrees and keep build records.
  * RU: Выполняет выбранные команды в отдельных рабочих копиях закрытого Git и хранит записи сборок. */
+#include "../insight/desktop/glib_compat.h"
 #include "geany.h"
 #include "app.h"
 #include "build.h"
@@ -241,7 +242,7 @@ gchar *insight_experiment_configured_command(guint slot, const gchar *root, gcha
 	const gchar *command = build_get_current_menu_item(GEANY_GBG_NON_FT, slot, GEANY_BC_COMMAND);
 	const gchar *working = build_get_current_menu_item(GEANY_GBG_NON_FT, slot, GEANY_BC_WORKING_DIR);
 	gchar *expanded = expand_project_paths(working);
-	gchar *cwd = g_canonicalize_filename(*expanded ? expanded : ".", root);
+	gchar *cwd = insight_canonicalize_filename(*expanded ? expanded : ".", root);
 	*subdir = g_strcmp0(cwd, root) ? insight_ai_workspace_relative(root, cwd) : g_strdup("");
 	g_free(cwd);
 	g_free(expanded);

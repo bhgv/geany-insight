@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* EN: Index calls, literal dependencies and writes in exact committed sources.
  * RU: Индексирует вызовы, буквальные зависимости и записи в точных снимках коммитов. */
+#include "../insight/desktop/glib_compat.h"
 #include "geany.h"
 #include "insight-experiment-graph-data.h"
 #include "../insight/core/structure_select.h"
@@ -216,7 +217,7 @@ static InsightGraphSource *dependency_file(InsightGraphSnapshot *snapshot, Insig
 		return NULL;
 	gchar *absolute = g_strconcat("/project/", source->path, NULL);
 	gchar *folder = g_path_get_dirname(absolute);
-	gchar *near = g_canonicalize_filename(spelling, folder);
+	gchar *near = insight_canonicalize_filename(spelling, folder);
 	InsightGraphSource *target = g_str_has_prefix(near, "/project/") ?
 		g_hash_table_lookup(snapshot->paths, near + strlen("/project/")) : NULL;
 	if (!target)

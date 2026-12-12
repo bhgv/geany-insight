@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "../desktop/glib_compat.h"
 #include "../../src/insight-index.h"
 #include "../desktop/relation_query.h"
 #include "../desktop/source_mask.h"
@@ -22,7 +23,7 @@ static int cpp_only(const InsightSymbol *symbol,void *data) { (void)data;return 
 static void owner_is(const InsightIndex *index,const char *path,const char *scope,const char *expression,const char *expected) { gboolean member=FALSE;gchar *owner=insight_native_member_owner(index,path,scope,100000,expression,strlen(expression),&member);assert(member);assert(!g_strcmp0(owner,expected));g_free(owner); }
 static void python_navigation_test(void) {
  const gchar *code="value = 99\nclass Alpha:\n    value = 1\n    def method(self, arg: int):\n        local = arg\n        def inner():\n            return local\n        return self.value + local\nclass Beta:\n    value = 2\n    def method(self):\n        return self.value\nvalue += 1\nprint()\nAlpha.value\n";
- gchar filename[]="python-native-XXXXXX";gint fd=g_mkstemp(filename);assert(fd>=0);g_close(fd,NULL);gchar *path=g_canonicalize_filename(filename,NULL);
+ gchar filename[]="python-native-XXXXXX";gint fd=g_mkstemp(filename);assert(fd>=0);g_close(fd,NULL);gchar *path=insight_canonicalize_filename(filename,NULL);
  TMSourceFile *file=tm_source_file_new(path,"Python");InsightIndex *index=insight_index_new();assert(insight_native_parse(index,file,path,code,strlen(code)));
  gchar *mask=insight_source_code_mask(code,strlen(code),INSIGHT_CODE_PYTHON,NULL);InsightNativeSource source={code,mask,strlen(code),NULL};
  gsize pos=strstr(code,"self.value +")-code+5;gchar *scope=insight_native_python_scope(index,path,&source,pos);assert(!g_strcmp0(scope,"Alpha::method"));gboolean member=FALSE;
@@ -89,7 +90,7 @@ static void python_declarations_test(void) {
   "        def module():\n"
   "            global self\n"
   "            return self.value # receiver_global\n";
- gchar filename[]="python-declarations-XXXXXX";gint fd=g_mkstemp(filename);assert(fd>=0);g_close(fd,NULL);gchar *path=g_canonicalize_filename(filename,NULL);
+ gchar filename[]="python-declarations-XXXXXX";gint fd=g_mkstemp(filename);assert(fd>=0);g_close(fd,NULL);gchar *path=insight_canonicalize_filename(filename,NULL);
  TMSourceFile *file=tm_source_file_new(path,"Python");InsightIndex *index=insight_index_new();assert(insight_native_parse(index,file,path,code,strlen(code)));
  gchar *mask=insight_source_code_mask(code,strlen(code),INSIGHT_CODE_PYTHON,NULL);InsightNativeSource source={code,mask,strlen(code),NULL};source.python=insight_native_python_bindings_new(index,path,&source);
  const struct { const gchar *needle,*word,*expected; } cases[]={
@@ -146,7 +147,7 @@ static void python_imports_test(void) {
   "def rebound():\n"
   "    task = 7\n"
   "    return task() # rebound\n";
- gchar template[]="python-imports-XXXXXX";assert(g_mkdtemp(template));gchar *directory=g_canonicalize_filename(template,NULL),*path=g_build_filename(directory,"client.py",NULL),*module=g_build_filename(directory,"models.py",NULL),*unrelated=g_build_filename(directory,"other.py",NULL);
+ gchar template[]="python-imports-XXXXXX";assert(g_mkdtemp(template));gchar *directory=insight_canonicalize_filename(template,NULL),*path=g_build_filename(directory,"client.py",NULL),*module=g_build_filename(directory,"models.py",NULL),*unrelated=g_build_filename(directory,"other.py",NULL);
  assert(g_file_set_contents(path,code,-1,NULL));assert(g_file_set_contents(module,"",0,NULL));assert(g_file_set_contents(unrelated,"",0,NULL));
  TMSourceFile *file=tm_source_file_new(path,"Python"),*target=tm_source_file_new(module,"Python"),*other=tm_source_file_new(unrelated,"Python");InsightIndex *index=insight_index_new();
  const gchar *definitions="class Thing:\n    field = 1\ndef work():\n    return 1\n";assert(insight_native_parse(index,target,module,definitions,strlen(definitions)));assert(insight_native_parse(index,other,unrelated,definitions,strlen(definitions)));assert(insight_native_parse(index,file,path,code,strlen(code)));
@@ -175,7 +176,7 @@ static void python_imports_test(void) {
 }
 static void python_instance_fields_test(void) {
  const gchar *code="class Alpha:\n    def __init__(self):\n        self.field = 1\n        self.typed: int = 2\n        self.callback = lambda: 1\n        self.chain.ignored = 3\n    def method(self):\n        return self.field\n    @classmethod\n    def setup(cls):\n        cls.shared = 4\nclass Beta:\n    def __init__(self):\n        self.field = 2\n    def method(self):\n        return self.field\ndef fake(self):\n    self.unowned = 1\nclass Odd:\n    def method(other, self):\n        self.not_first = 1\n        other.unconventional = 2\nclass Static:\n    field = 9\n    @staticmethod\n    def method(self):\n        self.not_owned = 3\n        return self.field\n";
- gchar filename[]="python-fields-XXXXXX";gint fd=g_mkstemp(filename);assert(fd>=0);g_close(fd,NULL);gchar *path=g_canonicalize_filename(filename,NULL);TMSourceFile *file=tm_source_file_new(path,"Python");InsightIndex *index=insight_index_new();assert(insight_native_parse(index,file,path,code,strlen(code)));
+ gchar filename[]="python-fields-XXXXXX";gint fd=g_mkstemp(filename);assert(fd>=0);g_close(fd,NULL);gchar *path=insight_canonicalize_filename(filename,NULL);TMSourceFile *file=tm_source_file_new(path,"Python");InsightIndex *index=insight_index_new();assert(insight_native_parse(index,file,path,code,strlen(code)));
  const InsightSymbol *tags[8];assert(insight_index_find(index,"field",1,tags,8)==3);assert(!strcmp(tags[0]->kind,"v") && !strcmp(tags[1]->kind,"v") && !strcmp(tags[2]->kind,"v"));
  assert(insight_index_find(index,"typed",1,tags,8)==1 && !strcmp(tags[0]->scope,"Alpha") && !strcmp(tags[0]->type,"int"));
  assert(insight_index_find(index,"callback",1,tags,8)==1 && !strcmp(tags[0]->scope,"Alpha") && !strcmp(tags[0]->kind,"v"));
@@ -188,7 +189,7 @@ static void python_instance_fields_test(void) {
 }
 static void python_constructor_test(void) {
  const gchar *code="class Alpha:\n    field = 1\nclass Beta:\n    field = 2\nobj = Alpha()\nobj.field # module\ndef positive():\n    local = Alpha(\n        1,\n    )\n    return local.field # local\ndef shadow(Alpha):\n    hidden = Alpha()\n    return hidden.field # shadow\ndef factory():\n    return Alpha()\nmade = factory()\nmade.field # factory\nrebound = Alpha()\nrebound = Beta()\nrebound.field # rebound\ncompound = Alpha() or Beta()\ncompound.field # compound\ndef parameter(param):\n    param = Alpha()\n    return param.field # parameter\nfrom another import Alpha as Alias\naliased = Alias()\naliased.field # imported\nclass Odd:\n    pass\nnot_call = Alpha\nnot_call.field # not_call\n";
- gchar filename[]="python-constructors-XXXXXX";gint fd=g_mkstemp(filename);assert(fd>=0);g_close(fd,NULL);gchar *path=g_canonicalize_filename(filename,NULL);TMSourceFile *file=tm_source_file_new(path,"Python");InsightIndex *index=insight_index_new();assert(insight_native_parse(index,file,path,code,strlen(code)));
+ gchar filename[]="python-constructors-XXXXXX";gint fd=g_mkstemp(filename);assert(fd>=0);g_close(fd,NULL);gchar *path=insight_canonicalize_filename(filename,NULL);TMSourceFile *file=tm_source_file_new(path,"Python");InsightIndex *index=insight_index_new();assert(insight_native_parse(index,file,path,code,strlen(code)));
  gchar *mask=insight_source_code_mask(code,strlen(code),INSIGHT_CODE_PYTHON,NULL);InsightNativeSource source={code,mask,strlen(code),NULL};source.python=insight_native_python_bindings_new(index,path,&source);
  const gchar *cases[]={"obj.field # module","local.field # local","hidden.field # shadow","made.field # factory","rebound.field # rebound","compound.field # compound","param.field # parameter","aliased.field # imported","not_call.field # not_call"};
  for(guint n=0;n<G_N_ELEMENTS(cases);n++) { const gchar *needle=strstr(code,cases[n]);assert(needle);gsize position=strchr(needle,'.')-code+1;gchar *scope=insight_native_python_scope(index,path,&source,position);gboolean member=FALSE;gchar *owner=insight_native_python_owner(index,path,scope,100,&source,position,&member,NULL,NULL);assert(member && !g_strcmp0(owner,n<2 ? "Alpha" : NULL));g_free(scope);g_free(owner);
@@ -236,7 +237,7 @@ int main(void) {
  tm_get_workspace();python_navigation_test();python_declarations_test();python_imports_test();python_instance_fields_test();python_constructor_test();
  const char *code="class Base {};\nclass Widget : public Base {\npublic: int run(int value) { return value; }\n};\nint parsed_function(int value) { return value; }\n";
  char filename[]="native-parser-test-XXXXXX"; gint descriptor=g_mkstemp(filename); assert(descriptor>=0); g_close(descriptor,NULL);
- char *absolute=g_canonicalize_filename(filename,NULL); TMSourceFile *parsed=tm_source_file_new(absolute,"C++"); assert(parsed && parsed->lang>=0);
+ char *absolute=insight_canonicalize_filename(filename,NULL); TMSourceFile *parsed=tm_source_file_new(absolute,"C++"); assert(parsed && parsed->lang>=0);
  index=insight_index_new();assert(insight_native_parse(index,parsed,absolute,code,strlen(code)));
  assert(insight_index_find(index,"parsed_function",1,found,2)==1);assert(strstr(found[0]->signature,"value") && strstr(found[0]->type,"int"));
  assert(insight_index_find(index,"Widget",1,found,2)==1 && strstr(found[0]->inheritance,"Base"));

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* EN: Browse independent project worktrees and transfer reviewed text to the open project.
  * RU: Показывает отдельные рабочие копии проекта и переносит проверенный текст в открытый проект. */
+#include "../insight/desktop/glib_compat.h"
 #include "geany.h"
 #include "app.h"
 #include "build.h"
@@ -177,7 +178,7 @@ static gboolean back_up(ExperimentEdit *edit)
 {
 	if (!edit->exists)
 		return TRUE;
-	gchar *identity = g_canonicalize_filename(edit->target, NULL);
+	gchar *identity = insight_canonicalize_filename(edit->target, NULL);
 	gchar *prefix = insight_variant_git_prefix(identity);
 	gchar *id = g_uuid_string_random();
 	gchar *ref = g_strconcat(prefix, "backup-", id, NULL);

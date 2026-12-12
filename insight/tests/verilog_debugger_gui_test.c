@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* EN: Exercises Verilog debugger launch, live devices and waveform tools in GTK.
  * RU: Проверяет запуск отладчика Verilog, живые устройства и осциллограммы в GTK. */
+#include "../desktop/glib_compat.h"
 #include "geany.h"
 #include "document.h"
 #include "editor.h"
@@ -39,8 +40,8 @@ int main(int argc, char **argv)
         g_printerr("Usage: test_insight_verilog_debugger_gui FIXTURES WORK_DIRECTORY [--live]\n");
         return 2;
     }
-    gchar *fixture_dir = g_canonicalize_filename(argv[1], NULL);
-    gchar *work_dir = g_canonicalize_filename(argv[2], NULL);
+    gchar *fixture_dir = insight_canonicalize_filename(argv[1], NULL);
+    gchar *work_dir = insight_canonicalize_filename(argv[2], NULL);
     gchar *counter = g_build_filename(fixture_dir, live_devices ? "live_devices.sv" : "counter.v", NULL);
     gchar *testbench = g_build_filename(fixture_dir, "counter_tb.v", NULL);
     observer_source = g_build_filename(fixture_dir, "observe-hdl.lua", NULL);

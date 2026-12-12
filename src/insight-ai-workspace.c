@@ -2,6 +2,7 @@
 /* EN: Captures indexed project permissions and protects multi-file AI edits against stale text.
  * RU: Собирает доступные исходники проекта и защищает пакет правок ИИ от устаревшего текста. */
 
+#include "../insight/desktop/glib_compat.h"
 #include "geany.h"
 #include "document.h"
 #include "editor.h"
@@ -358,7 +359,7 @@ gchar *insight_ai_diagnostics_anchor(const gchar *text, const gchar *directory,
 		gchar *name = g_match_info_fetch(match, 1);
 		gchar *number = g_match_info_fetch(match, 2);
 		guint64 position = 0;
-		gchar *path = g_canonicalize_filename(name, base);
+		gchar *path = insight_canonicalize_filename(name, base);
 		GFile *source = g_file_new_for_path(path);
 		gchar *native = g_filename_from_utf8(path, -1, NULL, NULL, NULL);
 		if ((!project || g_file_has_prefix(source, project)) &&

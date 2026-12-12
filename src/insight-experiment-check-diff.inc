@@ -47,7 +47,7 @@ static GPtrArray *check_diagnostics(const gchar *directory, const gchar *id, GKe
 				gchar *path = g_match_info_fetch(match, field);
 				gchar *number = g_match_info_fetch(match, field + 1);
 				gint64 line = g_ascii_strtoll(number ? number : "", NULL, 10);
-				gchar *absolute = path && *path ? g_canonicalize_filename(path, cwd) : NULL;
+				gchar *absolute = path && *path ? insight_canonicalize_filename(path, cwd) : NULL;
 				gchar *relative = absolute ? insight_ai_workspace_relative(root, absolute) : NULL;
 				if (relative && line > 0 && line <= G_MAXINT)
 				{

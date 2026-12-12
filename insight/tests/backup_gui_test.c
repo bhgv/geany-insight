@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "../desktop/glib_compat.h"
 #include "geany.h"
 #include "document.h"
 #include "keybindings.h"
@@ -50,7 +51,7 @@ static void browse(guint which,gboolean key) { mode=which;tick=0;g_timeout_add(1
 static void unchanged(gint undo,gint anchor,gint caret) { g_assert_true(document_get_current()==source);contents(source,second);g_assert_cmpint(SEND(source->editor->sci,SCI_GETUNDOCURRENT,0,0),==,undo);g_assert_cmpint(SEND(source->editor->sci,SCI_GETANCHOR,0,0),==,anchor);g_assert_cmpint(SEND(source->editor->sci,SCI_GETCURRENTPOS,0,0),==,caret);g_assert_true(SEND(source->editor->sci,SCI_GETMODIFY,0,0));disk(path,original); }
 static gboolean step(gpointer data) {
  (void)data;source=document_get_current();if(!source) return G_SOURCE_CONTINUE;window=gtk_widget_get_toplevel(GTK_WIDGET(source->editor->sci));
- gchar *canonical=g_canonicalize_filename(path,NULL),*hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,canonical,-1);directory=g_build_filename(profile,"insight-backups",hash,NULL);g_free(canonical);g_free(hash);
+ gchar *canonical=insight_canonicalize_filename(path,NULL),*hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,canonical,-1);directory=g_build_filename(profile,"insight-backups",hash,NULL);g_free(canonical);g_free(hash);
  browse(5,FALSE);g_assert_false(g_file_test(directory,G_FILE_TEST_EXISTS));
  sci_set_text(source->editor->sci,first);keybindings_send_command(GEANY_KEY_GROUP_EDITOR,GEANY_KEYS_INSIGHT_SAVEBACKUP);GPtrArray *paths=files();g_assert_cmpuint(paths->len,==,1);disk(g_ptr_array_index(paths,0),first);g_ptr_array_free(paths,TRUE);
  sci_set_text(source->editor->sci,second);SEND(source->editor->sci,SCI_SETSEL,14,2);gint undo=SEND(source->editor->sci,SCI_GETUNDOCURRENT,0,0);action("insight-save-backup");paths=files();g_assert_cmpuint(paths->len,==,2);g_ptr_array_free(paths,TRUE);unchanged(undo,14,2);

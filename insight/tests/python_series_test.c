@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "../desktop/glib_compat.h"
 #include "../../src/insight-index.h"
 #include "../desktop/source_mask.h"
 #include "../desktop/relation_query.h"
@@ -10,7 +11,7 @@
 typedef struct { gchar *path,*mask;const gchar *code;InsightIndex *index;TMSourceFile *file;InsightNativeSource source; } Fixture;
 static Fixture fixture(const gchar *code) {
  gchar name[]="python-series-XXXXXX";gint fd=g_mkstemp(name);assert(fd>=0);g_close(fd,NULL);
- Fixture f={0};f.path=g_canonicalize_filename(name,NULL);f.code=code;f.file=tm_source_file_new(f.path,"Python");f.index=insight_index_new();assert(insight_native_parse(f.index,f.file,f.path,code,strlen(code)));
+ Fixture f={0};f.path=insight_canonicalize_filename(name,NULL);f.code=code;f.file=tm_source_file_new(f.path,"Python");f.index=insight_index_new();assert(insight_native_parse(f.index,f.file,f.path,code,strlen(code)));
  f.mask=insight_source_code_mask(code,strlen(code),INSIGHT_CODE_PYTHON,NULL);f.source=(InsightNativeSource){code,f.mask,strlen(code),NULL};f.source.python=insight_native_python_bindings_new(f.index,f.path,&f.source);return f;
 }
 static void clear(Fixture *f) { insight_native_python_bindings_free(f->source.python);g_free(f->mask);insight_index_free(f->index);tm_source_file_free(f->file);g_unlink(f->path);g_free(f->path); }

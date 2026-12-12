@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* EN: Fork historical snapshots into editable tabs and compare live versions of the same source.
  * RU: Открывает исторические снимки в редактируемых вкладках и сравнивает варианты одного исходника. */
+#include "../insight/desktop/glib_compat.h"
 #include "geany.h"
 #include "document.h"
 #include "filetypes.h"
@@ -203,7 +204,7 @@ static void compare_variants(GtkButton *button, gpointer data)
  * RU: Открывает ветки doc из directory или создаёт ветку из текущего текста, если fork равно TRUE. */
 void insight_source_variants_from_editor(const gchar *directory, GeanyDocument *doc, gboolean fork)
 {
-	gchar *canonical = g_canonicalize_filename(doc->file_name, NULL);
+	gchar *canonical = insight_canonicalize_filename(doc->file_name, NULL);
 	gchar *prefix = insight_variant_git_prefix(canonical);
 	VariantHistory history = {.directory = g_strdup(directory), .path = canonical, .prefix = prefix};
 	if (fork)
@@ -231,7 +232,7 @@ void insight_source_variants_attach(GtkWidget *diff, const gchar *directory, con
 		return;
 	GtkWidget *bar = g_object_get_data(G_OBJECT(diff), "insight-diff-history-actions");
 	VariantHistory *history = g_new0(VariantHistory, 1);
-	history->path = g_canonicalize_filename(path, NULL);
+	history->path = insight_canonicalize_filename(path, NULL);
 	history->directory = g_strdup(directory);
 	history->prefix = insight_variant_git_prefix(history->path);
 	history->parents[0] = g_strdup(before_tip);
