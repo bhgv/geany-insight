@@ -31,7 +31,12 @@ static gboolean trace_fixture_step(gpointer data)
 	if (fixture->stage == 1)
 	{
 		g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 4);
+		g_assert_cmpstr(gtk_tree_view_column_get_title(gtk_tree_view_get_column(table, 0)), ==, "Elapsed (ms)");
 		g_assert_true(gtk_tree_model_get_iter_first(model, &row));
+		gchar *elapsed = NULL;
+		gtk_tree_model_get(model, &row, 8, &elapsed, -1);
+		g_assert_cmpstr(elapsed, ==, "12");
+		g_free(elapsed);
 		gtk_tree_selection_select_iter(selection, &row);
 		fixture->stage++;
 		gtk_dialog_response(GTK_DIALOG(dialog), 1);
@@ -51,7 +56,7 @@ static void check_trace_import(void)
 {
 	gchar *file = g_build_filename(root, "portable-trace.tsv", NULL);
 	const gchar *report = "E2E-REPORT\t1\t\tfixture\n"
-		"E2E\tBROWSER\tSubmit\t1\tr1\t200\t\t0\tleft · POST /entries\n"
+		"E2E\tBROWSER\tSubmit\t1\tr1\t200\t\t0\tleft · POST /entries\t12\n"
 		"E2E\tSERVER\tSubmit\t1\tr1\thandler\tsource.ts\t3\tprocess entry\n"
 		"E2E\tSERVER\tSubmit\t2\tr1\tlog\t\t0\tseparate repeat\n"
 		"E2E\tDATABASE\tSubmit\t1\t\tpass\t\t0\trows 2/2\nE2E-END\t0\n";

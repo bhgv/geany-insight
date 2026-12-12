@@ -308,6 +308,67 @@ class Projects(unittest.TestCase):
             self.assertIn('E2E-END\t0', editor.stdout)
             self.assertFalse(any(root.glob('*.sqlite*')))
 
+    # EN: Verify exact fault ordering, stable recovered order ID and one queued notification after the repair.
+    # RU: Проверяет порядок сбоя, сохранённый ID и одну запись очереди после исправления.
+    def test_browser_sqlite_recovery(self):
+        if not os.environ.get('GEANY_INSIGHT_CHROMIUM') or not shutil.which('node') or subprocess.run(
+                ['node', '-e', 'require("node:sqlite")'], capture_output=True).returncode:
+            self.skipTest('Set Chromium and use Node with node:sqlite')
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work) / 'checkout'
+            shutil.copytree(TOOLS.parent / 'examples' / 'browser-recovery', root)
+            args = [sys.executable, '-I', str(TOOLS / 'ai_browser_experiment.py'), '--root', str(root),
+                    '--entry', 'index.html', '--dev', 'node server.cjs', '--scenario', str(root / 'sqlite-recovery.json'),
+                    '--settle', '120', '--timeout', '35', '--report']
+            broken = invoke(root, *args, str(Path(work) / 'before.tsv'))
+            self.assertEqual(broken.returncode, 1, broken.stdout)
+            self.assertIn('after outbox (id, key) · rows 2/1', broken.stdout)
+            self.assertIn('BROWSER-CASE\tbefore-write\t0\t', broken.stdout)
+            source = root / 'server.cjs'
+            code = source.read_text(encoding='utf-8').replace("    db.exec('BEGIN IMMEDIATE');\n    try {",
+                "    db.exec('BEGIN IMMEDIATE');\n    try {\n"
+                "        const saved = db.prepare('SELECT id FROM entries WHERE key = ?').get(key);\n"
+                "        if (saved) { db.exec('COMMIT'); return saved; }", 1)
+            source.write_text(code, encoding='utf-8')
+            report = Path(work) / 'after.tsv'
+            fixed = invoke(root, *args, str(report))
+            self.assertEqual(fixed.returncode, 0, fixed.stdout)
+            self.assertEqual(fixed.stdout.count('after outbox (id, key) · rows 1/1'), 3)
+            timeline = [line.split('\t') for line in report.read_text(encoding='utf-8').splitlines()
+                        if line.startswith('E2E\t') and line.split('\t')[2] == 'after-commit']
+            self.assertEqual([int(row[-1]) for row in timeline], sorted(int(row[-1]) for row in timeline))
+            fault = next(row for row in timeline if row[1] == 'FAULT')
+            self.assertTrue(fault[4])
+            self.assertEqual(fault[6], 'server.cjs')
+            events = [row[5] for row in timeline if row[4] == fault[4]]
+            self.assertLess(events.index('database'), events.index('reached'))
+            self.assertLess(events.index('stopped'), events.index('restarted'))
+
+    # EN: Migrate a real private PostgreSQL database and retain its old row through the same restart contract.
+    # RU: Мигрирует настоящую временную PostgreSQL и проверяет старую запись после перезапуска.
+    def test_browser_postgres_recovery(self):
+        folder = os.environ.get('GEANY_INSIGHT_POSTGRES_BIN')
+        initdb = Path(folder) / ('initdb.exe' if os.name == 'nt' else 'initdb') if folder else shutil.which('initdb')
+        if not os.environ.get('GEANY_INSIGHT_CHROMIUM') or not initdb or not Path(initdb).is_file():
+            self.skipTest('Set Chromium and GEANY_INSIGHT_POSTGRES_BIN for a private PostgreSQL cluster')
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work) / 'checkout'
+            shutil.copytree(TOOLS.parent / 'examples' / 'browser-recovery', root)
+            args = [sys.executable, '-I', str(TOOLS / 'ai_browser_experiment.py'), '--root', str(root),
+                    '--entry', 'index.html', '--dev', 'node server.cjs', '--scenario', str(root / 'postgres-recovery.json'),
+                    '--settle', '120', '--timeout', '35', '--report']
+            clean = invoke(root, *args, str(Path(work) / 'success.tsv'))
+            self.assertEqual(clean.returncode, 0, clean.stdout)
+            self.assertIn('migrated entries (id, key, label) · rows 1/1 · [[1,"seed","legacy"]]', clean.stdout)
+            self.assertIn('MIGRATION\tafter-commit\t1\t\tpass\tpostgres-upgrade.sql', clean.stdout)
+            self.assertIn('after outbox (id, key) · rows 1/1', clean.stdout)
+            migration = root / 'postgres-upgrade.sql'
+            migration.write_text(migration.read_text(encoding='utf-8') + '\nSELECT invalid_fixture_column;\n', encoding='utf-8')
+            failed = invoke(root, *args, str(Path(work) / 'failed.tsv'))
+            self.assertEqual(failed.returncode, 1, failed.stdout)
+            self.assertIn('MIGRATION\tafter-commit\t1\t\tfail\tpostgres-upgrade.sql', failed.stdout)
+            self.assertNotIn('Test server ready', failed.stdout)
+
     # EN: Preserve literal arguments and report both successful and failing commands in a test matrix.
     # RU: Сохраняет буквальные аргументы и показывает успешные и неуспешные команды матрицы тестов.
     def test_command_matrix(self):

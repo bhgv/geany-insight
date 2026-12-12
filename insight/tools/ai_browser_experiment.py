@@ -49,8 +49,8 @@ def seed(database, data):
     if not isinstance(data, dict):
         raise ValueError('Expected a SQLite fixture object.')
     tables = data.get('tables')
-    if not isinstance(tables, list) or not 1 <= len(tables) <= 12:
-        raise ValueError('Use one to twelve SQLite fixture tables.')
+    if not isinstance(tables, list) or len(tables) > 12:
+        raise ValueError('Use up to twelve SQLite fixture tables.')
     with database.open('xb'):
         pass
     connection = sqlite3.connect(database)
@@ -78,7 +78,7 @@ def seed(database, data):
 # EN: Compare projected SQLite rows read-only against the before/after expectations in checks.
 # RU: Сравнивает колонки SQLite в режиме чтения с ожидаемыми строками до или после из checks.
 def inspect(database, checks, phase):
-    if phase not in ('before', 'after') or not isinstance(checks, list) or len(checks) > 16:
+    if phase not in ('before', 'migrated', 'recovered', 'after') or not isinstance(checks, list) or len(checks) > 16:
         raise ValueError('Use up to sixteen before/after SQLite assertions.')
     output = []
     connection = sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True, timeout=1)
@@ -110,6 +110,20 @@ def inspect(database, checks, phase):
     finally:
         connection.close()
     return output
+
+
+# EN: Apply a bounded plain-SQL file to the private fixture within a migration transaction.
+# RU: Выполняет ограниченный SQL-файл миграции в транзакции закрытой тестовой базы.
+def migrate(database, filename):
+    with filename.open('rb') as stream:
+        raw = stream.read(12289)
+    if len(raw) > 12288:
+        raise ValueError('A fixture migration must be at most 12 KiB.')
+    connection = sqlite3.connect(database)
+    try:
+        connection.executescript('BEGIN;\n' + raw.decode('utf-8-sig') + '\n;\nCOMMIT;')
+    finally:
+        connection.close()
 
 
 # EN: Dynamically load the existing Chromium adapter under Python isolated mode.
@@ -190,8 +204,11 @@ def run_cli(arguments):
 # EN: Dispatch the private SQLite helper commands or the public terminal runner.
 # RU: Выполняет внутренние команды SQLite или запуск эксперимента из терминала.
 def main(args):
-    if args and args[0] in ('seed', 'inspect'):
+    if args and args[0] in ('seed', 'inspect', 'migrate'):
         verb, database, data, *phase = args
+        if verb == 'migrate':
+            migrate(Path(database), Path(data))
+            return 0
         fixture = json.loads(Path(data).read_text(encoding='utf-8'))
         if verb == 'seed':
             seed(Path(database), fixture)

@@ -5,7 +5,7 @@
 const {performance} = require('node:perf_hooks');
 const {randomUUID} = require('node:crypto');
 const {pageStep} = require('./ai_browser_scenarios.cjs');
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const {setTimeout: pause} = require('node:timers/promises');
 
 /* EN: Probe one selector before a one-shot interaction. origin prevents evaluating a foreign page.
  * RU: Проверяет селектор перед однократным действием и исключает работу со страницей вне origin. */
@@ -59,7 +59,7 @@ class Journey {
             const url = new URL(params.request.url);
             if (url.origin !== this.browser.origin || !this.context.paths.has(url.pathname)) return;
             const request = {tab: tab.name, action: tab.action, method: params.request.method, route: url.pathname,
-                id: this.issued.get(key) || correlation(params.request.headers, this.context.header), status: 'pending'};
+                id: this.issued.get(key) || correlation(params.request.headers, this.context.header), status: 'pending', at: Date.now()};
             this.requests.set(key, request);
         } else if (method === 'Network.responseReceived') {
             const response = params.response;
@@ -92,11 +92,14 @@ class Journey {
                 const request = this.requests.get(key);
                 if (request) request.id = id;
             }
-            if (!previous) {
+            const fault = this.context.service?.stamp(address.pathname, params.request.method, id);
+            if (!previous || fault) {
+                const replaced = new Set([this.context.header, ...(fault ? [fault.name] : [])]);
                 values.headers = Object.entries(params.request.headers ?? {})
-                    .filter(([name]) => name.toLowerCase() !== this.context.header)
+                    .filter(([name]) => !replaced.has(name.toLowerCase()))
                     .map(([name, value]) => ({name, value: String(value)}));
                 values.headers.push({name: this.context.header, value: id});
+                if (fault) values.headers.push(fault);
             }
         }
         await this.post('Fetch.continueRequest', values, tab);
@@ -165,6 +168,7 @@ class Journey {
         const tab = this.tabs.get(entry.tab);
         const timeout = entry.timeoutMs ?? 3000;
         tab.action = `${position} ${entry.action}`;
+        const started = Date.now();
         let ok;
         if (entry.action === 'pause') {
             await pause(entry.milliseconds);
@@ -179,7 +183,7 @@ class Journey {
             const ready = await this.until(() => this.evaluate(tab, readyForAction, [entry.selector, this.browser.origin]), timeout);
             ok = ready && await this.evaluate(tab, pageStep, [entry, this.browser.origin]);
         }
-        this.context.emit('ACTION', '', ok ? 'pass' : 'fail', '', 0, `${tab.name} · ${tab.action}`);
+        this.context.emit('ACTION', '', ok ? 'pass' : 'fail', '', 0, `${tab.name} · ${tab.action}`, started);
         return ok;
     }
 
@@ -188,7 +192,7 @@ class Journey {
     finishRequests() {
         for (const entry of this.requests.values()) {
             this.context.emit('BROWSER', entry.id, entry.status === 'pending' ? 'no response' : entry.status, '', 0,
-                `${entry.tab} · ${entry.action} · ${entry.method} ${entry.route}`);
+                `${entry.tab} · ${entry.action} · ${entry.method} ${entry.route}`, entry.at);
         }
     }
 
@@ -200,8 +204,16 @@ class Journey {
         for (const name of this.context.item.tabs) await this.open(name);
         for (const entry of this.context.item.steps) {
             if (this.browser.done || this.error) break;
-            const list = entry.parallel ?? [entry];
             const position = ++this.count;
+            if (entry.action === 'restart-at-fault') {
+                const stopped = await this.context.service.interrupt(entry.timeoutMs ?? 5000);
+                if (!stopped || !await this.context.recovered()) {
+                    failed = true;
+                    break;
+                }
+                continue;
+            }
+            const list = entry.parallel ?? [entry];
             const outcomes = await Promise.all(list.map(step => this.step(step, position)));
             if (outcomes.some(ok => !ok)) {
                 failed = true;

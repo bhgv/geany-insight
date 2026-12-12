@@ -15,7 +15,7 @@
 #include "ui_utils.h"
 #include <string.h>
 
-enum { KIND, CASE, RUN, REQUEST, RESULT, SOURCE, LINE, DETAILS, COLUMNS };
+enum { KIND, CASE, RUN, REQUEST, RESULT, SOURCE, LINE, DETAILS, ELAPSED, COLUMNS };
 enum { FILTER_REQUEST = 1, SHOW_SOURCE = 2, CLEAR_FILTER = 3 };
 
 typedef struct
@@ -33,7 +33,7 @@ typedef struct
 static GtkListStore *read_trace(const gchar *text, gboolean portable, gchar **header)
 {
 	GtkListStore *table = gtk_list_store_new(COLUMNS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
-		G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_UINT, G_TYPE_STRING);
+		G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING);
 	gboolean version = FALSE, ended = FALSE;
 	guint rows = 0;
 	gchar **lines = g_strsplit(text ? text : "", "\n", -1);
@@ -56,8 +56,8 @@ static GtkListStore *read_trace(const gchar *text, gboolean portable, gchar **he
 			ended = TRUE;
 		else if (g_str_has_prefix(lines[n], "E2E\t") && strlen(lines[n]) <= 4500)
 		{
-			gchar **fields = g_strsplit(lines[n] + 4, "\t", 8);
-			if (g_strv_length(fields) == 8)
+			gchar **fields = g_strsplit(lines[n] + 4, "\t", 9);
+			if (g_strv_length(fields) >= 8)
 			{
 				gchar *end = NULL;
 				guint64 line = g_ascii_strtoull(fields[6], &end, 10);
@@ -65,7 +65,7 @@ static GtkListStore *read_trace(const gchar *text, gboolean portable, gchar **he
 				GtkTreeIter iter;
 				gtk_list_store_insert_with_values(table, &iter, -1, KIND, fields[0], CASE, fields[1], RUN, fields[2],
 					REQUEST, fields[3], RESULT, fields[4], SOURCE, source ? fields[5] : "", LINE, source ? (guint)line : 0,
-					DETAILS, fields[7], -1);
+					DETAILS, fields[7], ELAPSED, fields[8] ? fields[8] : "—", -1);
 				rows++;
 			}
 			g_strfreev(fields);
@@ -182,10 +182,13 @@ void insight_ai_e2e_report(GtkWidget *parent, const gchar *root, const gchar *di
 	gtk_tree_model_filter_set_visible_func(view.filter, visible_event, &view, NULL);
 	view.table = gtk_tree_view_new_with_model(GTK_TREE_MODEL(view.filter));
 	gtk_widget_set_name(view.table, "insight-ai-e2e-events");
-	const gchar *titles[] = {"Event", "Case", "Repetition", "Request ID", "Result", "Source", "Line", "Details"};
+	const gchar *titles[] = {"Event", "Case", "Repetition", "Request ID", "Result", "Source", "Line", "Details", "Elapsed (ms)"};
 	for (guint n = 0; n < G_N_ELEMENTS(titles); n++)
-		gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(view.table), -1, insight_tr(titles[n]),
-			gtk_cell_renderer_text_new(), "text", n, NULL);
+	{
+		guint column = n == 0 ? ELAPSED : n - 1;
+		gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(view.table), -1, insight_tr(titles[column]),
+			gtk_cell_renderer_text_new(), "text", column, NULL);
+	}
 	g_signal_connect(view.table, "row-activated", G_CALLBACK(activate_source), &view);
 	GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
 	gtk_container_add(GTK_CONTAINER(scroll), view.table);

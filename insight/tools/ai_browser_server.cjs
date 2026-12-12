@@ -36,10 +36,10 @@ async function ready(port, child, deadline) {
     throw new Error('The development server did not answer on its assigned loopback port.');
 }
 
-/* EN: Start argv in cwd, replacing {port} with an ephemeral loopback port. Apply environment and return the URL and async cleanup.
- * RU: Запускает argv в cwd с временным loopback-портом вместо {port}. Применяет environment, возвращает URL и очистку. */
-async function start(argv, cwd, timeout, environment = {}) {
-    const port = await loopbackPort();
+/* EN: Start argv in cwd at assignedPort or a new loopback port. Apply environment and return the owned handle.
+ * RU: Запускает argv в cwd на assignedPort либо новом loopback-порту. Применяет environment и возвращает управление процессом. */
+async function start(argv, cwd, timeout, environment = {}, assignedPort) {
+    const port = assignedPort ?? await loopbackPort();
     const origin = 'http://127.0.0.1:' + port;
     const [program, ...args] = argv.map(value => value.replaceAll('{port}', String(port)));
     const windowsNpm = process.platform === 'win32' && /^(npm|npx)(\.cmd)?$/i.test(program);
@@ -58,10 +58,15 @@ async function start(argv, cwd, timeout, environment = {}) {
     child.stdout.on('data', log);
     child.stderr.on('data', log);
 
+    const alive = () => child.pid && child.exitCode === null && child.signalCode === null;
+    let closing;
+
     /* EN: Terminate the owned server and its process group, waiting briefly for a clean exit.
      * RU: Останавливает сервер и его группу процессов, недолго ожидая штатного выхода. */
-    async function close() {
-        if (!child.pid) return;
+    async function terminate() {
+        process.removeListener('SIGTERM', onAbort);
+        process.removeListener('SIGINT', onAbort);
+        if (!alive()) return;
         if (process.platform === 'win32') {
             await new Promise(resolve => {
                 const killer = spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {stdio: 'ignore'});
@@ -87,24 +92,42 @@ async function start(argv, cwd, timeout, environment = {}) {
             }
 
         }
-        process.removeListener('SIGTERM', onAbort);
-        process.removeListener('SIGINT', onAbort);
+        if (alive()) await new Promise(resolve => {
+            const timer = setTimeout(finished, 2000);
+            child.once('exit', finished);
+
+            /* EN: Unsubscribe when the child exits or the bounded stop wait expires.
+             * RU: Удаляет обработчик после выхода процесса или окончания ожидания. */
+            function finished() {
+                clearTimeout(timer);
+                child.off('exit', finished);
+                resolve();
+            }
+        });
+        if (alive()) throw new Error('The owned development server did not stop.');
+    }
+
+    /* EN: Make simultaneous explicit or cancellation cleanup share one termination.
+     * RU: Объединяет явное завершение и отмену в одну остановку процесса. */
+    function close() {
+        closing ??= terminate();
+        return closing;
     }
 
     /* EN: Clean up a detached server on cancellation. RU: Завершает отдельный сервер при отмене. */
     function onAbort() {
-        close().finally(() => process.exit(130));
+        close().then(() => process.exit(130), () => process.exit(130));
     }
 
     process.once('SIGTERM', onAbort);
     process.once('SIGINT', onAbort);
     try {
         await ready(port, child, Date.now() + timeout * 1000);
-        return {origin, close};
+        return {origin, port, alive, close};
     } catch (error) {
         await close();
         throw spawnError || error;
     }
 }
 
-module.exports = {start};
+module.exports = {start, loopbackPort};

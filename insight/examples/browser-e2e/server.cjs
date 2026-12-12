@@ -20,7 +20,7 @@ const list = database.prepare('SELECT key FROM entries ORDER BY key');
 function trace(requestId, kind, event, table, operation) {
     const caller = new Error().stack.split('\n')[2];
     const line = Number(caller.match(/:(\d+):\d+\)?$/)?.[1] ?? 0);
-    fs.appendFileSync(tracePath, JSON.stringify({requestId, kind, event, source: 'server.cjs', line, table, operation}) + '\n');
+    fs.appendFileSync(tracePath, JSON.stringify({requestId, kind, event, source: 'server.cjs', line, table, operation, at: Date.now()}) + '\n');
 }
 
 /* EN: Process one local request, recording its handler and SQLite write before delaying its response.

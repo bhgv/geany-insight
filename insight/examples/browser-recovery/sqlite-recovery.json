@@ -1,0 +1,418 @@
+{
+  "version": 1,
+  "experiment": {
+    "seed": {
+      "tables": []
+    },
+    "setup": [
+      "sqlite-schema.sql"
+    ],
+    "tracePaths": [
+      "/entries"
+    ]
+  },
+  "cases": [
+    {
+      "name": "before-write",
+      "tabs": [
+        "order"
+      ],
+      "fault": {
+        "point": "before-write",
+        "path": "/entries",
+        "method": "POST"
+      },
+      "steps": [
+        {
+          "tab": "order",
+          "action": "click",
+          "selector": "#send"
+        },
+        {
+          "action": "restart-at-fault"
+        },
+        {
+          "tab": "order",
+          "action": "text",
+          "selector": "#status",
+          "value": "Retry"
+        },
+        {
+          "tab": "order",
+          "action": "click",
+          "selector": "#send"
+        },
+        {
+          "tab": "order",
+          "action": "text",
+          "selector": "#status",
+          "value": "Saved #2"
+        }
+      ],
+      "api": [
+        {
+          "phase": "recovered",
+          "path": "/entries",
+          "status": 200,
+          "json": {
+            "entries": [
+              {
+                "id": 1,
+                "key": "seed"
+              }
+            ],
+            "outbox": []
+          }
+        },
+        {
+          "path": "/entries",
+          "status": 200,
+          "json": {
+            "entries": [
+              {
+                "id": 1,
+                "key": "seed"
+              },
+              {
+                "id": 2,
+                "key": "order-42"
+              }
+            ],
+            "outbox": [
+              {
+                "id": 2,
+                "key": "order-42"
+              }
+            ]
+          }
+        }
+      ],
+      "database": [
+        {
+          "table": "entries",
+          "columns": [
+            "id",
+            "key"
+          ],
+          "before": [
+            [
+              1,
+              "seed"
+            ]
+          ],
+          "recovered": [
+            [
+              1,
+              "seed"
+            ]
+          ],
+          "after": [
+            [
+              1,
+              "seed"
+            ],
+            [
+              2,
+              "order-42"
+            ]
+          ]
+        },
+        {
+          "table": "outbox",
+          "columns": [
+            "id",
+            "key"
+          ],
+          "before": [],
+          "recovered": [],
+          "after": [
+            [
+              2,
+              "order-42"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "after-commit",
+      "tabs": [
+        "order"
+      ],
+      "fault": {
+        "point": "after-commit",
+        "path": "/entries",
+        "method": "POST"
+      },
+      "steps": [
+        {
+          "tab": "order",
+          "action": "click",
+          "selector": "#send"
+        },
+        {
+          "action": "restart-at-fault"
+        },
+        {
+          "tab": "order",
+          "action": "text",
+          "selector": "#status",
+          "value": "Retry"
+        },
+        {
+          "tab": "order",
+          "action": "click",
+          "selector": "#send"
+        },
+        {
+          "tab": "order",
+          "action": "text",
+          "selector": "#status",
+          "value": "Saved #2"
+        }
+      ],
+      "api": [
+        {
+          "phase": "recovered",
+          "path": "/entries",
+          "status": 200,
+          "json": {
+            "entries": [
+              {
+                "id": 1,
+                "key": "seed"
+              },
+              {
+                "id": 2,
+                "key": "order-42"
+              }
+            ],
+            "outbox": [
+              {
+                "id": 2,
+                "key": "order-42"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/entries",
+          "status": 200,
+          "json": {
+            "entries": [
+              {
+                "id": 1,
+                "key": "seed"
+              },
+              {
+                "id": 2,
+                "key": "order-42"
+              }
+            ],
+            "outbox": [
+              {
+                "id": 2,
+                "key": "order-42"
+              }
+            ]
+          }
+        }
+      ],
+      "database": [
+        {
+          "table": "entries",
+          "columns": [
+            "id",
+            "key"
+          ],
+          "before": [
+            [
+              1,
+              "seed"
+            ]
+          ],
+          "recovered": [
+            [
+              1,
+              "seed"
+            ],
+            [
+              2,
+              "order-42"
+            ]
+          ],
+          "after": [
+            [
+              1,
+              "seed"
+            ],
+            [
+              2,
+              "order-42"
+            ]
+          ]
+        },
+        {
+          "table": "outbox",
+          "columns": [
+            "id",
+            "key"
+          ],
+          "before": [],
+          "recovered": [
+            [
+              2,
+              "order-42"
+            ]
+          ],
+          "after": [
+            [
+              2,
+              "order-42"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "before-response",
+      "tabs": [
+        "order"
+      ],
+      "fault": {
+        "point": "before-response",
+        "path": "/entries",
+        "method": "POST"
+      },
+      "steps": [
+        {
+          "tab": "order",
+          "action": "click",
+          "selector": "#send"
+        },
+        {
+          "action": "restart-at-fault"
+        },
+        {
+          "tab": "order",
+          "action": "text",
+          "selector": "#status",
+          "value": "Retry"
+        },
+        {
+          "tab": "order",
+          "action": "click",
+          "selector": "#send"
+        },
+        {
+          "tab": "order",
+          "action": "text",
+          "selector": "#status",
+          "value": "Saved #2"
+        }
+      ],
+      "api": [
+        {
+          "phase": "recovered",
+          "path": "/entries",
+          "status": 200,
+          "json": {
+            "entries": [
+              {
+                "id": 1,
+                "key": "seed"
+              },
+              {
+                "id": 2,
+                "key": "order-42"
+              }
+            ],
+            "outbox": [
+              {
+                "id": 2,
+                "key": "order-42"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/entries",
+          "status": 200,
+          "json": {
+            "entries": [
+              {
+                "id": 1,
+                "key": "seed"
+              },
+              {
+                "id": 2,
+                "key": "order-42"
+              }
+            ],
+            "outbox": [
+              {
+                "id": 2,
+                "key": "order-42"
+              }
+            ]
+          }
+        }
+      ],
+      "database": [
+        {
+          "table": "entries",
+          "columns": [
+            "id",
+            "key"
+          ],
+          "before": [
+            [
+              1,
+              "seed"
+            ]
+          ],
+          "recovered": [
+            [
+              1,
+              "seed"
+            ],
+            [
+              2,
+              "order-42"
+            ]
+          ],
+          "after": [
+            [
+              1,
+              "seed"
+            ],
+            [
+              2,
+              "order-42"
+            ]
+          ]
+        },
+        {
+          "table": "outbox",
+          "columns": [
+            "id",
+            "key"
+          ],
+          "before": [],
+          "recovered": [
+            [
+              2,
+              "order-42"
+            ]
+          ],
+          "after": [
+            [
+              2,
+              "order-42"
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

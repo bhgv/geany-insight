@@ -343,3 +343,16 @@ Configure `GEANY_INSIGHT_CHROMIUM` if needed and pass `--build` for projects tha
 ![Two browser tabs, request correlation and the final SQLite state](../media/browser-e2e-trace.svg)
 
 Use `GEANY_EXPERIMENT_DB` for the private database and `GEANY_EXPERIMENT_TRACE` for structured JSONL from your server. Propagate the incoming `X-Request-Id` in `handler`, `log`, and `database` events. Include project-relative `source` and `line` for navigation. The plan supports up to four tabs, parallel groups across different tabs, reloads and bounded waits. SQLite expectations are unordered row sets with multiplicity. API checks use exact same-origin GET paths, optional expected JSON and an explicit before phase when needed. Use fixture data in report samples.
+
+## Commit an order, lose the response, and prove that retry returns the same order without duplicates
+
+Copy the [browser recovery example](../../examples/browser-recovery) into a project and use Chromium with `index.html`, a 45-second timeout and `750 --dev 'node server.cjs' --scenario sqlite-recovery.json`. The sample server uses Node.js 24.
+
+1. The original handler produces a duplicate when the app is stopped after commit or just before its response. The before-write checkpoint leaves only the original seed row until retry. Inspect these transitions in **Checks and trade-offs → End-to-end trace**, including the **Elapsed (ms)** column and the links to the handler.
+2. Inside SQLite's `BEGIN IMMEDIATE`, look up the order by its key. Commit and return its stored ID if it exists. Insert a new order and one outbox row together for a new key. Rerun the same cases. Retry should return `#2` and leave one order for that key and one outbox row.
+3. Run `postgres-recovery.json` with `initdb`, `postgres` and `psql` available in `PATH` or `GEANY_INSIGHT_POSTGRES_BIN`. The experiment starts a password-authenticated temporary PostgreSQL cluster on loopback, applies the old fixture and `postgres-upgrade.sql`, verifies the legacy row and repeats the after-commit interruption. `GEANY_EXPERIMENT_PG_DSN` points the app to this private instance.
+4. Run the same JSON in CI with `ai_browser_experiment.py` and open its TSV in Geany. A report links migration and fault events to their source files.
+
+![Timeline from commit through interrupted response and retry](../media/browser-recovery-timeline.svg)
+
+To instrument your own application, acknowledge the matching test-only `x-geany-experiment-fault` token at `GEANY_EXPERIMENT_FAULT_POINT`. Atomically write `{token, point, requestId, source, line}` into `GEANY_EXPERIMENT_FAULT_DIR/reached.json` and suspend that request. The runner stops only its owned server and restarts it with the same database. `restart-at-fault` goes after the browser action that triggers the chosen request. The `recovered` API and database checks run before the browser retries. Each plain-SQL setup or migration file is transactional and supports up to 12 KiB.

@@ -7,7 +7,8 @@ const path = require('node:path');
 const {execFile} = require('node:child_process');
 const {promisify} = require('node:util');
 const {createHash} = require('node:crypto');
-const development = require('./ai_browser_server.cjs');
+const {FixtureService, validateFault, sourceLocation} = require('./ai_browser_experiment_fault.cjs');
+const {openPostgres} = require('./ai_browser_experiment_pg.cjs');
 const {checkStep} = require('./ai_browser_scenarios.cjs');
 const {requestId} = require('./ai_browser_experiment_tabs.cjs');
 const execute = promisify(execFile);
@@ -22,13 +23,13 @@ function localPath(value) {
 /* EN: Ensure each step addresses a declared tab, with bounded waits and supported actions.
  * RU: Проверяет, что действие относится к заданной вкладке и использует допустимые ожидания и команды. */
 function validStep(step, tabs) {
-    if (!step || !tabs.has(step.tab) || (step.timeoutMs !== undefined &&
+    if (!step || (!tabs.has(step.tab) && step.action !== 'restart-at-fault') || (step.timeoutMs !== undefined &&
         (!Number.isInteger(step.timeoutMs) || step.timeoutMs < 100 || step.timeoutMs > 5000)))
         throw new Error('Each action needs a known tab and a wait between 100 and 5000 milliseconds.');
     if (step.action === 'pause') {
         if (!Number.isInteger(step.milliseconds) || step.milliseconds < 1 || step.milliseconds > 3000)
             throw new Error('Pause must be between 1 and 3000 milliseconds.');
-    } else if (step.action !== 'reload') {
+    } else if (!['reload', 'restart-at-fault'].includes(step.action)) {
         checkStep(step);
     }
 }
@@ -39,6 +40,11 @@ function validate(plan) {
     const experiment = plan.experiment;
     if (plan.version !== 1 || !experiment?.seed || !Array.isArray(plan.cases) || plan.cases.length < 1 || plan.cases.length > 8)
         throw new Error('Expected a version 1 end-to-end plan with a SQLite seed and one to eight cases.');
+    const engine = experiment.engine ?? 'sqlite';
+    if (!['sqlite', 'postgresql'].includes(engine)) throw new Error('Supported fixture engines are SQLite and PostgreSQL.');
+    for (const list of [experiment.setup ?? [], experiment.migrations ?? []])
+        if (!Array.isArray(list) || list.length > 12 || list.some(file => !sourceLocation(file, 1)[0] || !file.endsWith('.sql')))
+            throw new Error('Use up to twelve relative .sql files for setup or migrations.');
     const header = experiment.traceHeader ?? 'x-request-id';
     if (typeof header !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(header))
         throw new Error('Use a lowercase HTTP trace header.');
@@ -58,12 +64,17 @@ function validate(plan) {
         if (tabs.size !== item.tabs.length || !Array.isArray(item.steps) || !item.steps.length || item.steps.length > 60 ||
             (item.repeat !== undefined && (!Number.isInteger(item.repeat) || item.repeat < 1 || item.repeat > 5)))
             throw new Error('Use unique tabs, one to sixty steps and one to five repeats.');
+        validateFault(item, paths);
         let actions = 0;
         for (const entry of item.steps) {
             const steps = entry?.parallel ?? [entry];
             if (!Array.isArray(steps) || steps.length < 1 || steps.length > 4 || new Set(steps.map(step => step?.tab)).size !== steps.length)
                 throw new Error('Parallel actions must target separate tabs.');
-            for (const step of steps) validStep(step, tabs);
+            for (const step of steps) {
+                if (entry?.parallel && step?.action === 'restart-at-fault')
+                    throw new Error('Put restart-at-fault between groups of browser actions.');
+                validStep(step, tabs);
+            }
             actions += steps.length;
         }
         const api = item.api ?? [];
@@ -72,11 +83,11 @@ function validate(plan) {
             !entry || !localPath(entry.path) || !Number.isInteger(entry.status) || entry.status < 400 || entry.status > 599) ||
             !Array.isArray(api) || api.length > 16 || api.some(check => !check || !localPath(check.path) ||
                 !Number.isInteger(check.status) || check.status < 100 || check.status > 599 ||
-                (check.phase !== undefined && !['before', 'after'].includes(check.phase))) ||
+                (check.phase !== undefined && !['before', 'recovered', 'after'].includes(check.phase))) ||
             (item.database !== undefined && (!Array.isArray(item.database) || item.database.length > 16)))
             throw new Error('Invalid bounded API, database or allowed HTTP contracts.');
     }
-    return {header, paths};
+    return {header, paths, engine};
 }
 
 /* EN: Prepare a sanitized, length-limited TSV field for terminal and Geany report consumers.
@@ -135,17 +146,53 @@ async function sqlite(config, deadline, ...args) {
     return stdout;
 }
 
-/* EN: Inspect typed before/after snapshots and record their expected counts and bounded example rows.
- * RU: Сверяет снимки БД до и после, записывает ожидаемое количество и ограниченный пример строк. */
-async function inspectEnvironment(config, state, phase, emit, deadline) {
-    const output = await sqlite(config, deadline, 'inspect', state.database, state.checks, phase);
-    const results = JSON.parse(output);
+/* EN: Seed SQLite and return the same bounded database operations as the PostgreSQL fixture.
+ * RU: Наполняет SQLite и возвращает те же ограниченные операции, что и у PostgreSQL. */
+async function openSQLite(config, folder, seed, checks, deadline) {
+    const database = path.join(folder, 'experiment.sqlite');
+    const inputs = path.join(folder, 'checks.json');
+    fs.writeFileSync(inputs, JSON.stringify(checks), {mode: 0o600});
+    await sqlite(config, deadline, 'seed', database, seed);
+    return {
+        name: 'SQLite', env: {GEANY_EXPERIMENT_DB: database, GEANY_EXPERIMENT_PG_DSN: ''}, close: async () => {},
+        migrate: async (_sql, filename) => sqlite(config, deadline, 'migrate', database, filename),
+        inspect: async (_checks, phase) => JSON.parse(await sqlite(config, deadline, 'inspect', database, inputs, phase))
+    };
+}
+
+/* EN: Inspect the selected phase, recording expected counts and bounded example rows.
+ * RU: Сверяет выбранный этап, записывает ожидаемое количество и ограниченный пример строк. */
+async function inspectEnvironment(database, checks, phase, emit) {
+    const results = await database.inspect(checks, phase);
     for (const result of results) {
         const sample = JSON.stringify(result.rows);
         emit('DATABASE', '', result.ok ? 'pass' : 'fail', '', 0,
             `${phase} ${result.table} (${result.columns.join(', ')}) · rows ${result.count}/${result.expected} · ${sample.slice(0, 250)}`);
     }
     return results.every(result => result.ok);
+}
+
+/* EN: Read plain SQL only from checkout root and run each script with its own migration transaction.
+ * RU: Читает SQL только из снимка проекта и выполняет каждый скрипт в собственной транзакции миграции. */
+async function applyScripts(database, files, webRoot, phase, emit) {
+    for (const file of files) {
+        try {
+            const fullPath = fs.realpathSync(path.join(webRoot, file));
+            const relative = path.relative(webRoot, fullPath);
+            if (!relative || relative.startsWith('..' + path.sep) || relative === '..' || path.isAbsolute(relative) ||
+                !fs.statSync(fullPath).isFile() || fs.statSync(fullPath).size > 12288)
+                throw new Error('Choose a local .sql file up to 12 KiB.');
+            const sql = new TextDecoder('utf-8', {fatal: true}).decode(fs.readFileSync(fullPath));
+            await database.migrate(sql, fullPath);
+            emit('MIGRATION', '', 'pass', file, 1, `${phase} · ${database.name} · ${file}`);
+        } catch (error) {
+            const text = error.stderr || error.message;
+            const line = /(?:^|\n)LINE (\d+):/.exec(text);
+            emit('MIGRATION', '', 'fail', file, line ? Math.max(1, Number(line[1]) - 1) : 1, `${phase} · ${text}`);
+            return false;
+        }
+    }
+    return true;
 }
 
 /* EN: Link typed server events from file to browser requests, preserving only validated project-relative source paths.
@@ -163,11 +210,9 @@ function serverTrace(file, emit) {
         try { event = JSON.parse(line); } catch { continue; }
         const id = requestId(event?.requestId);
         if (!id || !['handler', 'log', 'database'].includes(event.kind)) continue;
-        const source = typeof event.source === 'string' && /^[^/\\][^\\:\t\r\n]*$/.test(event.source) &&
-            !event.source.split('/').some(part => !part || part === '.' || part === '..') ? event.source.slice(0, 400) : '';
-        const number = Number.isInteger(event.line) && event.line > 0 && event.line <= 2000000 ? event.line : 0;
+        const [source, number] = sourceLocation(event.source, event.line);
         emit('SERVER', id, event.kind, source, number,
-            [event.event, event.table, event.operation].filter(value => typeof value === 'string').join(' · '));
+            [event.event, event.table, event.operation].filter(value => typeof value === 'string').join(' · '), event.at);
     }
 }
 
@@ -175,32 +220,47 @@ function serverTrace(file, emit) {
  * RU: Запускает повтор сценария с новой БД, сервером и браузером. Очищает ресурсы после проверок. */
 async function runCase(config, item, settings, webRoot, runSession, emit, deadline) {
     const folder = fs.mkdtempSync(path.join(config.experimentWorkspace, 'fixture-'));
-    const state = {database: path.join(folder, 'experiment.sqlite'), checks: path.join(folder, 'checks.json')};
     const seed = path.join(folder, 'seed.json');
     const trace = path.join(folder, 'trace.jsonl');
-    let server;
+    const data = config.plan.experiment;
+    const checks = item.database ?? [];
+    let database;
+    let service;
     try {
-        fs.writeFileSync(seed, JSON.stringify(config.plan.experiment.seed), {mode: 0o600});
-        fs.writeFileSync(state.checks, JSON.stringify(item.database ?? []), {mode: 0o600});
-        await sqlite(config, deadline, 'seed', state.database, seed);
-        if (!await inspectEnvironment(config, state, 'before', emit, deadline)) return 1;
-        server = await development.start(config.dev, webRoot, Math.max(0.1, Math.min(25, (deadline - Date.now()) / 1000)),
-            {GEANY_EXPERIMENT_DB: state.database, GEANY_EXPERIMENT_TRACE: trace,
-                GEANY_EXPERIMENT_DIR: folder, GEANY_EXPERIMENT_SEED: seed});
-        for (const check of item.api ?? [])
-            if (check.phase === 'before' && !await apiCheck(server.origin, check, emit, deadline)) return 1;
-        const context = {item, header: settings.header, paths: new Set(settings.paths), emit};
+        fs.writeFileSync(seed, JSON.stringify(data.seed), {mode: 0o600});
+        database = settings.engine === 'postgresql' ? await openPostgres(folder, data.seed, deadline) :
+            await openSQLite(config, folder, seed, checks, deadline);
+        emit('DATABASE', '', 'ready', '', 0, `Fresh ${database.name} fixture`);
+        if (!await applyScripts(database, data.setup ?? [], webRoot, 'old schema', emit) ||
+            !await inspectEnvironment(database, checks, 'before', emit) ||
+            !await applyScripts(database, data.migrations ?? [], webRoot, 'migration', emit) ||
+            !await inspectEnvironment(database, checks, 'migrated', emit)) return 1;
+        service = new FixtureService(config, webRoot, folder, {...database.env, GEANY_EXPERIMENT_TRACE: trace,
+            GEANY_EXPERIMENT_DIR: folder, GEANY_EXPERIMENT_SEED: seed}, item.fault, emit, deadline);
+        const origin = await service.launch();
+        const verify = async phase => {
+            let passed = true;
+            for (const check of item.api ?? [])
+                if ((check.phase ?? 'after') === phase && !await apiCheck(origin, check, emit, deadline)) passed = false;
+            return passed;
+        };
+        if (!await verify('before')) return 1;
+        const context = {item, header: settings.header, paths: new Set(settings.paths), emit, service,
+            recovered: async () => await inspectEnvironment(database, checks, 'recovered', emit) && await verify('recovered')};
         const observation = await runSession({...config, case: undefined, journey: context,
-            timeout: Math.max(0.1, (deadline - Date.now()) / 1000)}, server.origin, webRoot);
+            timeout: Math.max(0.1, (deadline - Date.now()) / 1000)}, origin, webRoot);
         let status = observation.status;
-        for (const check of item.api ?? [])
-            if (check.phase !== 'before' && !await apiCheck(server.origin, check, emit, deadline) && !status) status = 1;
-        if (!await inspectEnvironment(config, state, 'after', emit, deadline) && !status) status = 1;
-        serverTrace(trace, emit);
+        if (!await verify('after') && !status) status = 1;
+        if (!await inspectEnvironment(database, checks, 'after', emit) && !status) status = 1;
         return status;
     } finally {
-        if (server) await server.close();
-        fs.rmSync(folder, {recursive: true, force: true, maxRetries: 3});
+        try {
+            if (service) await service.close();
+            serverTrace(trace, emit);
+        } finally {
+            if (database) await database.close();
+            fs.rmSync(folder, {recursive: true, force: true, maxRetries: 3});
+        }
     }
 }
 
@@ -221,11 +281,16 @@ async function runExperiment(config, webRoot, deadline, runSession) {
         let failure = '';
         for (let repetition = 1; repetition <= (item.repeat ?? 1); repetition++) {
             if (Date.now() >= deadline) { caseStatus = 124; status = 124; break; }
-            const emit = (kind, request, outcome, source, line, detail) => {
+            const beginning = Date.now();
+            const events = [];
+            const emit = (kind, request, outcome, source, line, detail, timestamp) => {
                 if (!failure && outcome === 'fail') failure = `${kind} · ${field(detail, 180).split(' · rows ')[0]}`;
                 if (count >= 600 && kind !== 'CASE') { shortened = true; return; }
-                rows.push(['E2E', kind, item.name, repetition, request, outcome, source, line, detail]
-                    .map(value => field(value)).join('\t'));
+                const now = Date.now();
+                const at = Number.isSafeInteger(timestamp) && timestamp >= beginning && timestamp <= now ? timestamp : now;
+                const elapsed = Math.max(0, at - beginning);
+                events.push({elapsed, text: ['E2E', kind, item.name, repetition, request, outcome, source, line, detail, elapsed]
+                    .map(value => field(value)).join('\t')});
                 count++;
             };
             let result;
@@ -236,6 +301,7 @@ async function runExperiment(config, webRoot, deadline, runSession) {
                 emit('SETUP', '', result, '', 0, error.stderr || error.message);
             }
             emit('CASE', '', result, '', 0, result === 0 ? 'Passed' : result === 1 ? 'Assertion failed' : 'Unavailable');
+            rows.push(...events.sort((a, b) => a.elapsed - b.elapsed).map(event => event.text));
             caseStatus = Math.max(caseStatus, result);
             status = Math.max(status, result);
         }
