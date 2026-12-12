@@ -112,12 +112,34 @@ static void journal_file_activate(GtkTreeView *list, GtkTreePath *path,
 	g_free(stamp);
 }
 
+/* EN: Match needle against the recorded file paths of event, ignoring case.
+ * RU: Ищет needle в сохранённых путях файлов event без учёта регистра. */
+static gboolean journal_matches_path(const ReportEvent *event, const gchar *needle)
+{
+	if (!*needle)
+		return TRUE;
+	for (guint n = 0; event->files && n < event->files->len; n++)
+	{
+		const ReportEventFile *file = &g_array_index(event->files, ReportEventFile, n);
+		gchar *path = g_utf8_casefold(file->path, -1);
+		gboolean matches = strstr(path, needle) != NULL;
+		g_free(path);
+		if (matches)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 /* EN: Populate view's journal from the captured history for the selected report period.
  * RU: Заполняет журнал view по снимку истории за выбранный период отчёта. */
 static void show_report_journal(WorkReport *view)
 {
 	gtk_list_store_clear(view->journal_table);
 	gint filter = gtk_combo_box_get_active(GTK_COMBO_BOX(view->journal_filter));
+	gboolean search = filter != AI_BATCHES + 1;
+	gchar *needle = g_utf8_casefold(search ? gtk_entry_get_text(GTK_ENTRY(view->journal_search)) : "", -1);
+	g_strstrip(needle);
+	gtk_widget_set_sensitive(view->journal_search, search);
 	for (guint n = 0; n < view->events->len; n++)
 	{
 		const ReportEvent *event = view->events->pdata[n];
@@ -127,17 +149,20 @@ static void show_report_journal(WorkReport *view)
 			continue;
 		if (filter > 0 && filter <= AI_BATCHES && (event->ai || !event->counts[filter - 1]))
 			continue;
+		if (!journal_matches_path(event, needle))
+			continue;
 		gchar *stamp = journal_time(event);
 		gtk_list_store_insert_with_values(view->journal_table, NULL, -1, 0, stamp,
 			1, insight_tr(event->ai ? "AI change" : "Project files"),
 			2, event->counts[SAVED], 3, event->counts[ADDED], 4, event->counts[REMOVED], 5, event, -1);
 		g_free(stamp);
 	}
+	g_free(needle);
 }
 
-/* EN: Refresh the rows in data when combo changes after history has loaded.
- * RU: Обновляет строки отчёта data при смене фильтра combo после загрузки истории. */
-static void journal_filter_changed(G_GNUC_UNUSED GtkComboBox *combo, gpointer data)
+/* EN: Refresh the rows in data when control changes after history has loaded.
+ * RU: Обновляет строки отчёта data при смене элемента control после загрузки истории. */
+static void journal_filter_changed(G_GNUC_UNUSED GtkWidget *control, gpointer data)
 {
 	WorkReport *view = data;
 	if (view->rows)
@@ -166,7 +191,15 @@ static GtkWidget *report_journal_page(WorkReport *view)
 		gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(view->journal_filter), insight_tr(filters[n]));
 	gtk_combo_box_set_active(GTK_COMBO_BOX(view->journal_filter), 0);
 	g_signal_connect(view->journal_filter, "changed", G_CALLBACK(journal_filter_changed), view);
-	gtk_box_pack_start(GTK_BOX(box), view->journal_filter, FALSE, FALSE, 0);
+	GtkWidget *controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+	gtk_box_pack_start(GTK_BOX(controls), view->journal_filter, FALSE, FALSE, 0);
+	view->journal_search = gtk_search_entry_new();
+	gtk_widget_set_name(view->journal_search, "insight-ai-work-report-journal-search");
+	gtk_entry_set_placeholder_text(GTK_ENTRY(view->journal_search), insight_tr("Find a project file path"));
+	gtk_widget_set_tooltip_text(view->journal_search, insight_tr("Path search applies to project file operations."));
+	g_signal_connect(view->journal_search, "search-changed", G_CALLBACK(journal_filter_changed), view);
+	gtk_box_pack_start(GTK_BOX(controls), view->journal_search, TRUE, TRUE, 0);
+	gtk_box_pack_start(GTK_BOX(box), controls, FALSE, FALSE, 0);
 	GtkWidget *pane = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
 	gtk_box_pack_start(GTK_BOX(box), pane, TRUE, TRUE, 0);
 

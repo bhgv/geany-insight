@@ -65,7 +65,7 @@ typedef struct
 	GtkWidget *window, *file_list, *compare_period, *compare_latest;
 	GCancellable *cancel;
 	GPtrArray *rows, *events;
-	GtkWidget *journal_list, *journal_files, *journal_ai, *journal_status, *journal_hint, *journal_filter;
+	GtkWidget *journal_list, *journal_files, *journal_ai, *journal_status, *journal_hint, *journal_filter, *journal_search;
 } WorkReport;
 
 /* EN: Parse text as an ISO date or a relative day in now's local time zone.
