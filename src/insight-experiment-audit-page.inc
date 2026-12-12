@@ -123,6 +123,8 @@ GtkWidget *insight_experiment_runs_page(const gchar *directory, gint64 first, gi
 	gtk_box_pack_start(GTK_BOX(view->page), replay, FALSE, FALSE, 0);
 	GtkWidget *debug = audit_button(replay, "Debug saved check…", G_CALLBACK(debug_saved_check), view);
 	gtk_widget_set_name(debug, "insight-check-debug");
+	GtkWidget *languages = audit_button(replay, "Debug Swift / JS / TS…", G_CALLBACK(debug_language_check), view);
+	gtk_widget_set_name(languages, "insight-check-language-debug");
 	GtkWidget *repeat = audit_button(replay, "Repeat saved revision", G_CALLBACK(rerun_check), view);
 	g_object_set_data(G_OBJECT(repeat), "check-repeat-exact", GINT_TO_POINTER(1));
 	GtkWidget *environment = audit_button(replay, "Saved check environment", G_CALLBACK(check_environment), view);

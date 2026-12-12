@@ -4491,3 +4491,24 @@ Continue from selected commit	Продолжить с выбранного ко�
 The model requested a debugger observation	Модель запросила наблюдение в отладчике
 Saved checkpoint of an unfinished run.	Сохранённая контрольная точка незавершённого запуска.
 Instructions	Инструкции
+Swift and Node debugger	Отладчик Swift и Node
+Program or source entry	Программа или входной исходник
+Breakpoint source (relative)	Исходник точки останова (относительный путь)
+Run saved program	Запустить сохранённую программу
+Run observation	Выполнить наблюдение
+A zero line continues from the last observation on this commit.	Номер строки 0 продолжает предыдущее наблюдение на том же коммите.
+Set a project-relative source and line for the first observation.	Для первого наблюдения укажите относительный путь к исходнику и номер строки.
+Start a fresh run before adding more observations.	Начните новый запуск, чтобы добавить следующие наблюдения.
+Debugger output is ready.	Вывод отладчика готов.
+Debugger replay stopped.	Повтор отладки остановлен.
+Replaying the saved revision in a separate checkout…	Повтор запуска сохранённой версии в отдельной копии…
+Check the entry, working directory and argument quotes.	Проверьте входной файл, рабочий каталог и кавычки в аргументах.
+Send output to AI…	Передать вывод в ИИ…
+Debug Swift / JS / TS…	Отладить Swift / JS / TS…
+Open manual debugger	Открыть ручной отладчик
+Opened the saved revision in the manual debugger	Сохранённая версия открыта в ручном отладчике
+Save the project sources before opening the debugger.	Сохраните исходники проекта перед запуском отладчика.
+Open the original project to review this debugger output.	Откройте исходный проект, чтобы разобрать вывод отладчика.
+Debugger follow-up	Продолжение отладки с ИИ
+Explain the debugger output and propose a fix if needed.	Разбери вывод отладчика и предложи исправление при необходимости.
+The assistant will use the saved debugger revision.	Помощник будет работать с сохранённой версией отладчика.

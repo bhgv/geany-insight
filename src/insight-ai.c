@@ -405,6 +405,7 @@ static GtkWidget *open_project_assistant(InsightAiSourceMode mode,const gchar *c
   gtk_box_pack_start(GTK_BOX(gtk_widget_get_parent(a->send)), a->to_experiment, FALSE, FALSE, 0);
   g_signal_connect(a->to_experiment, "clicked", G_CALLBACK(continue_in_experiment), a);
   gtk_widget_show(a->to_experiment);
+  add_console_language_debug(a);
   GtkWidget *console = gtk_widget_get_parent(a->answer);
   GtkWidget *box = gtk_widget_get_parent(console);
   gint position = 0;

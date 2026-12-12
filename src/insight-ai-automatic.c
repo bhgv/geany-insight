@@ -5,6 +5,7 @@
 #include "insight-ai-automatic.h"
 #include "insight-ai-experiment.h"
 #include "insight-ai-automatic-model.h"
+#include "insight-ai-language-debug.h"
 #include "insight-experiment-git.h"
 #include "insight-i18n.h"
 #include "../insight/desktop/ai_client.h"
@@ -216,8 +217,10 @@ static Revision *save_candidate(const InsightAiAutomatic *job, const Revision *p
 		g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not create an automatic AI candidate.");
 		return NULL;
 	}
+	GKeyFile *settings = insight_ai_language_settings(job);
 	gboolean ok = insight_ai_experiment_apply_background(job->directory, candidate->id, candidate->files,
-		parent->tip, job->base, job->question, answer->explanation, sources, error);
+		parent->tip, job->base, job->question, answer->explanation, sources, settings, error);
+	g_clear_pointer(&settings, g_key_file_unref);
 	g_ptr_array_unref(sources);
 	g_clear_pointer(&test.data, g_bytes_unref);
 	if (ok)

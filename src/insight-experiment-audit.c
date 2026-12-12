@@ -10,6 +10,7 @@
 #include "insight-editor-ai.h"
 #include "insight-experiment-git.h"
 #include "insight-experiment-advanced.h"
+#include "insight-ai-language-debug.h"
 #include "insight-experiment-environment.h"
 #include "insight-experiment-run.h"
 #include "insight-i18n.h"
@@ -418,6 +419,44 @@ static void debug_saved_check(G_GNUC_UNUSED GtkButton *button, gpointer data)
 	AuditView *view = data;
 	gchar *id = selected_check(view);
 	insight_experiment_debug_check(gtk_widget_get_toplevel(view->page), view->directory, id);
+	g_free(id);
+}
+
+/* EN: Replay data's selected check in the Swift or Node debugger. button is unused.
+ * RU: Повторяет выбранную проверку data в отладчике Swift или Node. button не используется. */
+static void debug_language_check(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	AuditView *view = data;
+	gchar *id = selected_check(view);
+	GKeyFile *record = insight_experiment_load(view->directory, "checks", id);
+	if (record)
+	{
+		gchar *commit = g_key_file_get_string(record, "run", "commit", NULL);
+		gchar *cwd = g_key_file_get_string(record, "run", "subdir", NULL);
+		gchar *experiment = g_key_file_get_string(record, "run", "experiment", NULL);
+		GKeyFile *settings = insight_experiment_load(view->directory, "ai-experiments", experiment);
+		InsightAiAutomatic recipe = {0};
+		if (settings)
+		{
+			recipe.language = g_key_file_get_string(settings, "language-debug", "backend", NULL);
+			recipe.executable = g_key_file_get_string(settings, "language-debug", "entry", NULL);
+			recipe.argument_text = g_key_file_get_string(settings, "language-debug", "arguments", NULL);
+			recipe.build = g_key_file_get_string(settings, "checks", "command-0", NULL);
+			recipe.cwd = g_key_file_get_string(settings, "checks", "subdir-0", NULL);
+			g_key_file_unref(settings);
+		}
+		insight_ai_language_debug(gtk_widget_get_toplevel(view->page), view->directory, commit,
+			NULL, recipe.build, recipe.cwd ? recipe.cwd : cwd, recipe.language ? &recipe : NULL);
+		g_free(recipe.language);
+		g_free(recipe.executable);
+		g_free(recipe.argument_text);
+		g_free(recipe.build);
+		g_free(recipe.cwd);
+		g_free(experiment);
+		g_free(cwd);
+		g_free(commit);
+		g_key_file_unref(record);
+	}
 	g_free(id);
 }
 

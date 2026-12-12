@@ -5,6 +5,7 @@
 #include "app.h"
 #include "insight-ai-change-git.h"
 #include "insight-ai-experiment.h"
+#include "insight-ai-language-debug.h"
 #include "insight-diff.h"
 #include "insight-experiment-git.h"
 #include "insight-experiment-graph.h"
@@ -19,6 +20,7 @@ typedef struct
 {
 	gchar *directory, *id, *project, *root, *base, *tip, *request;
 	gchar *commands[2], *subdirs[2];
+	gchar *debug_backend, *debug_entry, *debug_arguments;
 	GtkWidget *window, *tabs, *checks, *status, *run, *transfer;
 	GCancellable *cancel;
 	gboolean closed;
@@ -36,6 +38,9 @@ static void free_review(gpointer data)
 	g_free(view->base);
 	g_free(view->tip);
 	g_free(view->request);
+	g_free(view->debug_backend);
+	g_free(view->debug_entry);
+	g_free(view->debug_arguments);
 	for (guint n = 0; n < G_N_ELEMENTS(view->commands); n++)
 	{
 		g_free(view->commands[n]);
@@ -226,6 +231,19 @@ static void close_review(G_GNUC_UNUSED GtkWidget *window, gpointer data)
 		g_cancellable_cancel(view->cancel);
 }
 
+/* EN: Open the saved candidate from data in the Swift or Node debugger. button is unused.
+ * RU: Открывает сохранённый вариант data в отладчике Swift или Node. button не используется. */
+static void review_language_debug(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	AiReview *view = data;
+	gchar *entry = insight_ai_language_entry(view->directory, view->tip, view->base);
+	InsightAiAutomatic recipe = {.language = view->debug_backend, .executable = view->debug_entry,
+		.argument_text = view->debug_arguments, .build = view->commands[0], .cwd = view->subdirs[0]};
+	insight_ai_language_debug(view->window, view->directory, view->tip, entry, view->commands[0], view->subdirs[0],
+		view->debug_backend ? &recipe : NULL);
+	g_free(entry);
+}
+
 /* EN: Open saved episode id from directory for project/root under parent; run_checks starts configured commands.
  * RU: Открывает сохранённый эпизод id из directory для project/root в parent.
  * При run_checks запускает настроенные команды. */
@@ -252,6 +270,9 @@ void insight_ai_experiment_show(GtkWidget *parent, const gchar *project, const g
 	view->tip = tip;
 	view->request = g_key_file_get_string(record, "workflow", "request", NULL);
 	gchar *summary = g_key_file_get_string(record, "workflow", "summary", NULL);
+	view->debug_backend = g_key_file_get_string(record, "language-debug", "backend", NULL);
+	view->debug_entry = g_key_file_get_string(record, "language-debug", "entry", NULL);
+	view->debug_arguments = g_key_file_get_string(record, "language-debug", "arguments", NULL);
 	for (guint n = 0; n < G_N_ELEMENTS(view->commands); n++)
 	{
 		gchar *command_key = g_strdup_printf("command-%u", n);
@@ -298,6 +319,10 @@ void insight_ai_experiment_show(GtkWidget *parent, const gchar *project, const g
 	GtkWidget *impact = gtk_button_new_with_label(insight_tr("Review impact…"));
 	g_signal_connect(impact, "clicked", G_CALLBACK(review_impact), view);
 	gtk_box_pack_start(GTK_BOX(bar), impact, FALSE, FALSE, 0);
+	GtkWidget *debug = gtk_button_new_with_label(insight_tr("Debug Swift / JS / TS…"));
+	gtk_widget_set_name(debug, "insight-ai-experiment-language-debug");
+	g_signal_connect(debug, "clicked", G_CALLBACK(review_language_debug), view);
+	gtk_box_pack_start(GTK_BOX(bar), debug, FALSE, FALSE, 0);
 	view->transfer = gtk_button_new_with_label(insight_tr("Merge experiment…"));
 	gtk_widget_set_name(view->transfer, "insight-ai-experiment-transfer");
 	g_signal_connect(view->transfer, "clicked", G_CALLBACK(transfer_review), view);

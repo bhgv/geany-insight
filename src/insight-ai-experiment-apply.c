@@ -164,12 +164,12 @@ gboolean insight_ai_experiment_apply(const gchar *directory, const gchar *id, co
 }
 
 /* EN: Save sources in a fresh background branch id at expected; record base, request and summary for review.
- * directory/root locate the worktree. Return success or set error; this entry point has no GTK side effects.
+ * directory/root locate the worktree; settings preserves the launch recipe. Return success or set error.
  * RU: Сохраняет sources в новой фоновой ветке id на expected и записывает base, request и summary для просмотра.
- * directory/root определяют копию. Возвращает успех либо error без обращения к GTK. */
+ * directory/root определяют копию, settings сохраняет параметры запуска. Возвращает успех либо error. */
 gboolean insight_ai_experiment_apply_background(const gchar *directory, const gchar *id, const gchar *root,
 	const gchar *expected, const gchar *base, const gchar *request, const gchar *summary,
-	const GPtrArray *sources, GError **error)
+	const GPtrArray *sources, GKeyFile *settings, GError **error)
 {
-	return apply_sources(directory, id, root, expected, base, request, summary, sources, NULL, FALSE, error);
+	return apply_sources(directory, id, root, expected, base, request, summary, sources, settings, FALSE, error);
 }

@@ -75,6 +75,7 @@ static gboolean timeout(gpointer p) { (void)p;g_error("Editor AI timeout phase %
 #include "ai_experiment_roadmap_gui.inc"
 #include "ai_experiment_replay_gui.inc"
 #include "ai_automatic_gui.inc"
+#include "ai_language_debug_gui.inc"
 
 /* EN: Start the GUI with local fixtures. argc and argv select the existing review or toolbar workflow.
  * RU: Запускает интерфейс с локальными данными. argc и argv выбирают проверку правок или сценарий тулбара. */
@@ -83,6 +84,8 @@ int main(int argc, char **argv)
 	if (!g_getenv("GEANY_RUN_GUI_TESTS") || !g_getenv("DISPLAY"))
 		return 77;
 	g_assert_true(argc == 2 || argc == 3);
+	if (argc == 3 && !strcmp(argv[2], "--language-debug") && !available_node())
+		return 77;
 	GError *error = NULL;
 	server = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE, &error, "python3", "-I", argv[1], NULL);
 	g_assert_no_error(error);
@@ -112,7 +115,12 @@ int main(int argc, char **argv)
 	GSourceFunc scenario = step;
 	if (argc == 3)
 	{
-		if (!strcmp(argv[2], "--automatic"))
+		if (!strcmp(argv[2], "--language-debug"))
+		{
+			language_prepare();
+			scenario = language_debug_step;
+		}
+		else if (!strcmp(argv[2], "--automatic"))
 		{
 			automatic_prepare(argv[1]);
 			scenario = automatic_step;

@@ -27,6 +27,9 @@ void insight_ai_open_search(GtkWidget *parent, gboolean project, const gchar *or
   return;
  Assistant *a = g_object_get_data(G_OBJECT(window), STATE);
  a->search_only = TRUE;
+ GtkWidget *debugger = g_object_get_data(G_OBJECT(window), "insight-language-debug-button");
+ if(debugger)
+  gtk_widget_hide(debugger);
  if(a->to_experiment)
   gtk_widget_hide(a->to_experiment);
  gtk_widget_set_name(window, "insight-ai-search-window");
@@ -52,6 +55,9 @@ void insight_ai_open_search_repeat(const gchar *question, const gchar *baseline,
 		return;
 	Assistant *a = g_object_get_data(G_OBJECT(window), STATE);
 	a->search_only = TRUE;
+	GtkWidget *debugger = g_object_get_data(G_OBJECT(window), "insight-language-debug-button");
+	if (debugger)
+		gtk_widget_hide(debugger);
 	gtk_widget_hide(a->to_experiment);
 	gtk_widget_set_name(window, "insight-ai-search-window");
 	if (experiment)

@@ -873,6 +873,11 @@ test('Insight automatic AI debugger, benchmark and cancellation GUI', editor_ai_
   timeout: 60, is_parallel: false)
 test('Insight automatic AI language adapters and GDB timeout', find_program('python3'),
   args: [meson.project_source_root() / 'insight/tests/automatic_debug_test.py'], timeout: 55)
+test('Insight Swift and Node debugging adapters', find_program('python3'),
+  args: [meson.project_source_root() / 'insight/tests/swift_node_debug_test.py'], timeout: 55)
+test('Insight automatic TypeScript and semi-automatic debugger review GUI', editor_ai_test,
+  args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--language-debug'],
+  timeout: 60, is_parallel: false)
 
 replace_files_test = executable('test_insight_replace_files', '../insight/tests/replace_files_test.c', '../insight/desktop/replace_files.c', '../insight/desktop/source_mask.c', include_directories: include_directories('../insight/desktop'), dependencies: deps, c_args: ['-UNDEBUG'])
 test('Insight bounded Replace Files plans', replace_files_test, timeout: 35)

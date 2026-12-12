@@ -3,6 +3,7 @@
  * RU: Запускает заданные локальные проверки, наблюдения GDB и замеры в отдельных копиях. */
 #include "geany.h"
 #include "insight-ai-automatic.h"
+#include "insight-ai-language-debug.h"
 #include "insight-experiment-git.h"
 #include "insight-experiment-run.h"
 #include <string.h>
@@ -123,6 +124,12 @@ static gchar *run_debugger(const InsightAiAutomatic *job, const InsightAiCheckou
 	gchar *executable = insight_experiment_source_path(copy->root, job->executable, FALSE);
 	gchar *target = executable ? g_filename_from_utf8(executable, -1, NULL, NULL, NULL) : NULL;
 	g_free(executable);
+	if (!target && !g_strcmp0(job->language, "swift") && insight_ai_language_relative(job->executable, FALSE))
+	{
+		gchar *relative = g_filename_from_utf8(job->executable, -1, NULL, NULL, NULL);
+		target = relative ? g_build_filename(copy->root, relative, NULL) : NULL;
+		g_free(relative);
+	}
 	if (!target)
 	{
 		*status = STEP_STOPPED;

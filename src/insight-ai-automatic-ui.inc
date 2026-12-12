@@ -2,6 +2,8 @@
 /* EN: Select the automatic workflow in the assistant and confirm its local run recipe.
  * RU: Выбирает автоматический режим помощника и подтверждает локальные команды. */
 
+#include "build.h"
+#include "insight-ai-language-debug.h"
 #include "insight-ai-automatic-live.inc"
 
 static const gchar automatic_preferences[] = "f9eed1e4-e91d-4695-a2dc-7a864ad8f455";
@@ -68,10 +70,18 @@ static const gchar *validate_automatic(InsightAiAutomatic *job)
 	g_free(cwd);
 	if (*job->executable)
 	{
-		gchar *target = insight_experiment_source_path(job->root, job->executable, TRUE);
-		if (!target)
-			return "Choose an executable path inside the project.";
-		g_free(target);
+		if (!g_strcmp0(job->language, "swift"))
+		{
+			if (!insight_ai_language_relative(job->executable, FALSE))
+				return "Choose an executable path inside the project.";
+		}
+		else
+		{
+			gchar *target = insight_experiment_source_path(job->root, job->executable, TRUE);
+			if (!target)
+				return "Choose an executable path inside the project.";
+			g_free(target);
+		}
 	}
 	if (!*job->test && (*job->benchmark || !*job->executable))
 		return "Set a test command for benchmarking, or an executable for debugging.";
@@ -82,14 +92,30 @@ static const gchar *validate_automatic(InsightAiAutomatic *job)
 	return NULL;
 }
 
+/* EN: Check whether slot has a configured project or user command, separate from Geany defaults.
+ * RU: Проверяет наличие команды slot в проекте или пользовательских настройках. */
+static gboolean custom_build_slot(guint slot)
+{
+	const GeanyBuildCommand *project = build_get_menu_item(GEANY_BCS_PROJ, GEANY_GBG_NON_FT, slot);
+	const GeanyBuildCommand *user = build_get_menu_item(GEANY_BCS_PREF, GEANY_GBG_NON_FT, slot);
+	return (project && project->exists) || (user && user->exists);
+}
+
 /* EN: Ask parent to approve job's run recipe. Return TRUE after valid settings are captured and remembered.
- * RU: Запрашивает подтверждение команд job в parent. Возвращает TRUE и сохраняет допустимые настройки. */
-static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job)
+ * suggested is an optional project-relative entry.
+ * RU: Запрашивает подтверждение команд job в parent. Возвращает TRUE и сохраняет допустимые настройки.
+ * suggested задаёт необязательный путь входа.  */
+static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job, const gchar *suggested)
 {
 	GKeyFile *prefs = insight_experiment_load(job->directory, "automatic-settings", automatic_preferences);
+	gchar *last_language = prefs ? g_key_file_get_string(prefs, "recipe", "language", NULL) : NULL;
+	const gchar *detected = insight_ai_language_backend(suggested);
+	gboolean source_entry = manual_language(last_language ? last_language : detected);
 	gchar *build_dir = NULL, *test_dir = NULL;
-	gchar *build = insight_experiment_configured_command(0, job->root, &build_dir);
-	gchar *test = insight_experiment_configured_command(1, job->root, &test_dir);
+	gchar *build = !source_entry || custom_build_slot(0) ?
+		insight_experiment_configured_command(0, job->root, &build_dir) : NULL;
+	gchar *test = !source_entry || custom_build_slot(1) ?
+		insight_experiment_configured_command(1, job->root, &test_dir) : NULL;
 	const gchar *cwd = build && *build ? build_dir : test_dir;
 	GtkWidget *dialog = gtk_dialog_new_with_buttons(insight_tr("Automatic AI experiment"), parent,
 		GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Cancel"), GTK_RESPONSE_CANCEL,
@@ -108,7 +134,7 @@ static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job)
 	const gchar *keys[] = {"cwd", "build", "test", "executable", "arguments", "benchmark"};
 	const gchar *labels[] = {"Working directory (relative)", "Build command (optional)",
 		"Test command", "Program to debug (relative path, optional)", "Program arguments", "Benchmark command (optional)"};
-	const gchar *defaults[] = {cwd, build, !g_strcmp0(test_dir, cwd) ? test : NULL, NULL, NULL, NULL};
+	const gchar *defaults[] = {cwd, build, !g_strcmp0(test_dir, cwd) ? test : NULL, suggested, NULL, NULL};
 	gchar **values[] = {&job->cwd, &job->build, &job->test, &job->executable, &job->argument_text, &job->benchmark};
 	GtkWidget *fields[G_N_ELEMENTS(keys)];
 	for (guint n = 0; n < G_N_ELEMENTS(keys); n++)
@@ -125,12 +151,13 @@ static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job)
 	g_free(test);
 	GtkWidget *language = gtk_combo_box_text_new();
 	gtk_widget_set_name(language, "insight-ai-automatic-language");
-	const gchar *ids[] = {"gdb", "python", "lua", "java", "bash", "ash"};
-	const gchar *languages[] = {"C / C++ (GDB)", "Python", "Lua", "Java", "Bash", "ash"};
+	const gchar *ids[] = {"gdb", "python", "lua", "java", "bash", "ash", "swift", "javascript", "typescript"};
+	const gchar *languages[] = {"C / C++ (GDB)", "Python", "Lua", "Java", "Bash", "ash",
+		"Swift (LLDB)", "JavaScript (Node.js)", "TypeScript (Node.js)"};
 	for (guint n = 0; n < G_N_ELEMENTS(ids); n++)
 		gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(language), ids[n], languages[n]);
-	gchar *last_language = prefs ? g_key_file_get_string(prefs, "recipe", "language", NULL) : NULL;
-	if (!last_language || !gtk_combo_box_set_active_id(GTK_COMBO_BOX(language), last_language))
+	const gchar *selection = last_language ? last_language : detected;
+	if (!selection || !gtk_combo_box_set_active_id(GTK_COMBO_BOX(language), selection))
 		gtk_combo_box_set_active(GTK_COMBO_BOX(language), 0);
 	g_free(last_language);
 	GtkWidget *language_label = gtk_label_new(insight_tr("Debugger"));
@@ -167,14 +194,14 @@ static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job)
 			g_free(*values[n]);
 			*values[n] = g_strstrip(g_strdup(gtk_entry_get_text(GTK_ENTRY(fields[n]))));
 		}
+		g_free(job->language);
+		job->language = g_strdup(gtk_combo_box_get_active_id(GTK_COMBO_BOX(language)));
 		const gchar *problem = validate_automatic(job);
 		if (problem)
 		{
 			gtk_label_set_text(GTK_LABEL(warning), insight_tr(problem));
 			continue;
 		}
-		g_free(job->language);
-		job->language = g_strdup(gtk_combo_box_get_active_id(GTK_COMBO_BOX(language)));
 		job->regression = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(regression));
 		job->profile = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(profile));
 		job->attempts = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(attempts));
@@ -233,7 +260,12 @@ static void start_automatic(Assistant *a, const gchar *question)
 	job->root = project_get_base_path();
 	job->directory = insight_project_db_history_path(app->configdir, job->project);
 	GtkWidget *window = g_object_ref(a->window);
-	gboolean configured = job->root && configure_automatic(assistant_parent(a), job);
+	GeanyDocument *doc = document_get_current();
+	const gchar *filename = a->location ? a->location : DOC_VALID(doc) ? doc->file_name : NULL;
+	gchar *entry = filename && job->root && insight_ai_language_backend(filename) ?
+		insight_ai_workspace_relative(job->root, filename) : NULL;
+	gboolean configured = job->root && configure_automatic(assistant_parent(a), job, entry);
+	g_free(entry);
 	gchar *current_root = app->project ? project_get_base_path() : NULL;
 	gboolean same = app->project && !g_strcmp0(app->project->file_name, job->project) && !g_strcmp0(current_root, job->root);
 	g_free(current_root);
@@ -283,6 +315,54 @@ static void start_automatic(Assistant *a, const gchar *question)
 }
 
 
+/* EN: Open a manual language debugger from the project assistant on its saved revision. button is unused.
+ * RU: Открывает ручной отладчик языка на сохранённой версии проекта помощника. button не используется. */
+static void console_language_debug(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	Assistant *a = data;
+	if (a->busy || a->search_only || !app->project || g_strcmp0(a->project_file, app->project->file_name))
+		return;
+	gchar *root = project_get_base_path();
+	gchar *directory = insight_project_db_history_path(app->configdir, a->project_file);
+	if (!root)
+	{
+		g_free(directory);
+		return;
+	}
+	insight_project_git_flush();
+	gchar *commit = insight_experiment_tip(directory, a->workspace_experiment);
+	if (commit)
+	{
+		GeanyDocument *doc = document_get_current();
+		const gchar *filename = a->location ? a->location : DOC_VALID(doc) ? doc->file_name : NULL;
+		gchar *entry = filename && insight_ai_language_backend(filename) ?
+			insight_ai_workspace_relative(root, filename) : NULL;
+		gchar *cwd = NULL;
+		gchar *build = custom_build_slot(0) ? insight_experiment_configured_command(0, root, &cwd) : NULL;
+		insight_ai_language_debug(GTK_WIDGET(assistant_parent(a)), directory, commit, entry, build, cwd, NULL);
+		g_free(cwd);
+		g_free(build);
+		g_free(entry);
+	}
+	else
+		status(a, "Save the project sources before opening the debugger.");
+	g_free(commit);
+	g_free(directory);
+	g_free(root);
+}
+
+/* EN: Add a separate saved-code debugger action to a's project assistant.
+ * RU: Добавляет к помощнику проекта a запуск отладчика на сохранённой версии. */
+static void add_console_language_debug(Assistant *a)
+{
+	GtkWidget *button = gtk_button_new_with_label(insight_tr("Debug Swift / JS / TS…"));
+	gtk_widget_set_name(button, "insight-ai-console-language-debug");
+	gtk_box_pack_start(GTK_BOX(gtk_widget_get_parent(a->send)), button, FALSE, FALSE, 0);
+	g_signal_connect(button, "clicked", G_CALLBACK(console_language_debug), a);
+	g_object_set_data(G_OBJECT(a->window), "insight-language-debug-button", button);
+	gtk_widget_show(button);
+}
+
 static GtkWidget *open_project_assistant(InsightAiSourceMode mode, const gchar *context,
 	const gchar *question, const gchar *origin);
 
@@ -307,4 +387,49 @@ void insight_ai_automatic_resume(GtkWidget *parent, const gchar *project, const 
 	g_object_set_data_full(G_OBJECT(window), "insight-automatic-resume", g_strdup(commit), g_free);
 	gtk_window_set_transient_for(GTK_WINDOW(window), GTK_WINDOW(parent));
 	status(a, "The next run will start from the selected saved revision.");
+}
+
+
+/* EN: Open the semi-automatic assistant for the exact saved commit with debugger output.
+ * parent owns the dialog, directory identifies the active project, entry provides a hint, and job stores launch settings.
+ * RU: Открывает полуавтоматического помощника на коммите commit с выводом output.
+ * parent задаёт окно, directory определяет проект, entry подсказывает исходник, job хранит параметры запуска. */
+void insight_ai_language_reply(GtkWidget *parent, const gchar *directory, const gchar *commit,
+	const gchar *entry, const gchar *output, const InsightAiAutomatic *job)
+{
+	gchar *current = app->project ? insight_project_db_history_path(app->configdir, app->project->file_name) : NULL;
+	gboolean matches = current && !g_strcmp0(current, directory) && insight_private_git_object_id(commit);
+	g_free(current);
+	if (!matches)
+	{
+		ui_set_statusbar(TRUE, "%s", insight_tr("Open the original project to review this debugger output."));
+		return;
+	}
+	gchar *id = insight_experiment_create_at(directory, insight_tr("Debugger follow-up"), commit);
+	gchar *tree = insight_experiment_worktree(directory, id, FALSE);
+	if (tree)
+	{
+		gchar *root = project_get_base_path();
+		gchar *origin = entry && *entry ? g_build_filename(root, entry, NULL) : NULL;
+		GtkWidget *window = open_project_assistant(INSIGHT_AI_EDIT_PROJECT, output,
+			insight_tr("Explain the debugger output and propose a fix if needed."), origin);
+		Assistant *a = g_object_get_data(G_OBJECT(window), STATE);
+		gtk_widget_set_name(window, "insight-ai-language-assistant");
+		a->ai_experiment = TRUE;
+		a->workspace_directory = g_strdup(directory);
+		a->workspace_experiment = g_strdup(id);
+		a->workspace_root = g_build_filename(tree, "files", NULL);
+		a->experiment_base = g_strdup(commit);
+		a->experiment_settings = insight_ai_language_settings(job);
+		gtk_window_set_transient_for(GTK_WINDOW(window), GTK_WINDOW(parent));
+		gtk_widget_hide(a->to_experiment);
+		insight_ai_search_results_scope(a->search_results, a->workspace_root, id, NULL);
+		status(a, "The assistant will use the saved debugger revision.");
+		g_free(origin);
+		g_free(root);
+	}
+	else
+		ui_set_statusbar(TRUE, "%s", insight_tr("Could not create the experiment from local Git history."));
+	g_free(tree);
+	g_free(id);
 }

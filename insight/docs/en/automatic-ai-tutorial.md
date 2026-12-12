@@ -95,7 +95,19 @@ Select the debugger explicitly. For scripts and Java, enter the project-relative
 | Java | `src/Main.java` | JDI stack, entry-source breakpoints and steps. Requires JDK 17+ |
 | Bash | `main.bash` | Entry-script statements and variable values |
 | ash | `main.sh` | Statement stepping with ash or BusyBox |
+| Swift | `App.swift` or `.build/debug/App` | LLDB DAP frames, steps and locals |
+| JavaScript | `app.js`, `app.mjs` or `app.cjs` | Node Inspector breakpoints, steps and variables |
+| TypeScript | `app.ts` or `dist/app.js` | Node Inspector breakpoints in original TypeScript |
 
 The assistant replays ordered observations on one saved revision. Give programs with variable inputs repeatable arguments and tests.
+
+## Swift and Node in automatic and semi-automatic mode
+
+For a standalone Swift file, select **Swift (LLDB)** and enter `App.swift`. Geany compiles it with `swiftc -g`. For a Swift package, enter a command such as `swift build -c debug` and an executable such as `.build/debug/App`. Use `lldb-dap` from the same Swift toolchain. The `GEANY_INSIGHT_SWIFTC` and `GEANY_INSIGHT_LLDB_DAP` variables can point to the tools explicitly.
+
+Use Node.js 22 or later for JavaScript and TypeScript debugging. Node.js 22.6+ can run TypeScript directly when the language features only need types removed. For TSX, `tsconfig.json` settings or TypeScript syntax requiring compilation, use your build with local source maps and select the emitted `dist/app.js`. Set breakpoints in the original `src/app.ts`. Set `GEANY_INSIGHT_NODE` to choose a different Node executable.
+
+- In **Automatic** mode, choose the debugger and entry in the run dialog. The assistant uses observations alongside build and test output. **Open manual debugger** during a pause opens the same saved commit with the same launch recipe.
+- In **Semi-automatic** mode, choose **Debug Swift / JS / TS…** in the project console, the AI experiment review or its saved checks. Set the source file and breakpoint line. Use a zero line to continue the observation sequence on that commit. **Send output to AI…** opens the assistant with the debugger log and the sources at that commit.
 
 [More AI and experiment exercises](ai-experiments-tutorial.md)

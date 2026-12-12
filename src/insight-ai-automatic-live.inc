@@ -10,6 +10,13 @@ typedef struct
 	gchar *shown;
 } LiveAutomation;
 
+/* EN: Return whether versioned manual replay supports the debugger backend.
+ * RU: Проверяет, поддерживает ли ручной повтор отладчик backend. */
+static gboolean manual_language(const gchar *backend)
+{
+	return !g_strcmp0(backend, "swift") || !g_strcmp0(backend, "javascript") || !g_strcmp0(backend, "typescript");
+}
+
 /* EN: Refresh data's journal and actions from the worker on the GTK thread.
  * RU: Обновляет журнал и действия data из потока в GTK. */
 static gboolean refresh_automatic(gpointer data)
@@ -32,7 +39,9 @@ static gboolean refresh_automatic(gpointer data)
 	const gchar *label = paused ? "Paused on a saved revision" : waiting ? "Pausing after the current step…" : "Automatic run in progress";
 	gtk_label_set_text(GTK_LABEL(live->state), insight_tr(label));
 	gtk_button_set_label(GTK_BUTTON(live->pause), insight_tr(waiting ? "Resume automatic run" : "Pause automatic run"));
-	gtk_widget_set_sensitive(live->manual, paused && commit && *job->executable && !g_strcmp0(job->language, "gdb"));
+	gboolean native = !g_strcmp0(job->language, "gdb");
+	gtk_button_set_label(GTK_BUTTON(live->manual), insight_tr(native ? "Open manual GDB" : "Open manual debugger"));
+	gtk_widget_set_sensitive(live->manual, paused && commit && *job->executable && (native || manual_language(job->language)));
 	g_free(journal);
 	g_free(commit);
 	return G_SOURCE_CONTINUE;
@@ -80,8 +89,8 @@ static void toggle_automatic(G_GNUC_UNUSED GtkButton *button, gpointer data)
 	refresh_automatic(live);
 }
 
-/* EN: Open data's paused checkpoint in interactive GDB using the same launch recipe. button supplies the parent.
- * RU: Открывает остановленный снимок data в интерактивном GDB с теми же параметрами. button задаёт окно. */
+/* EN: Open data's paused checkpoint in a manual debugger using its launch recipe; button determines parent.
+ * RU: Открывает остановленный снимок data в ручном отладчике с теми же параметрами; button задаёт окно. */
 static void manual_automatic(GtkButton *button, gpointer data)
 {
 	LiveAutomation *live = data;
@@ -93,9 +102,13 @@ static void manual_automatic(GtkButton *button, gpointer data)
 	g_free(insight_ai_control_snapshot(job->control, &commit, NULL, &paused));
 	if (paused && commit)
 	{
-		insight_ai_control_event(job->control, "Opened the saved revision in manual GDB", commit);
-		insight_experiment_debug_revision(gtk_widget_get_toplevel(GTK_WIDGET(button)), job->directory, commit,
-			job->executable, job->cwd, job->build, job->argument_text);
+		GtkWidget *parent = gtk_widget_get_toplevel(GTK_WIDGET(button));
+		insight_ai_control_event(job->control, "Opened the saved revision in the manual debugger", commit);
+		if (manual_language(job->language))
+			insight_ai_language_debug(parent, job->directory, commit, job->location, NULL, NULL, job);
+		else
+			insight_experiment_debug_revision(parent, job->directory, commit,
+				job->executable, job->cwd, job->build, job->argument_text);
 	}
 	g_free(commit);
 }
