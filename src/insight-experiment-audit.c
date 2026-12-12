@@ -2,6 +2,7 @@
 /* EN: Trace a project check from its output to source, an applied AI edit and a follow-up check.
  * RU: Связывает вывод проверки с исходником, применённой правкой ИИ и повторным запуском. */
 #include "geany.h"
+#include "../insight/desktop/glib_compat.h"
 #include "document.h"
 #include "editor.h"
 #include "insight-ai-change-git.h"
