@@ -4166,3 +4166,4 @@ Fork from revision	Создать ветку из версии
 Apply variant to source	Применить вариант к исходнику
 Could not apply the variant to the open source.	Не удалось применить вариант к открытому исходнику.
 Variant applied. Previous text saved in a separate branch.	Вариант применён. Прежний текст сохранён в отдельной ветке.
+No saved variants for this source.	Для этого исходника пока нет сохранённых вариантов.

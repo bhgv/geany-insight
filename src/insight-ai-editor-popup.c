@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* EN: Opens the source assistant with the selected text or the right-clicked identifier.
- * RU: Открывает ИИ-помощник с выделенным текстом или словом под правой кнопкой. */
+/* EN: Opens the source assistant with the selected text or the right-clicked identifier, or opens the source variant chooser.
+ * RU: Открывает ИИ-помощник с выделенным текстом или словом под правой кнопкой или открывает выбор вариантов исходника. */
 #include "geany.h"
 #include "app.h"
 #include "document.h"
@@ -10,6 +10,9 @@
 #include "insight-ai-workspace.h"
 #include "insight-editor-ai.h"
 #include "insight-i18n.h"
+#include "insight-source-variants.h"
+#include "insight-workbench.h"
+#include "../insight/desktop/project_db.h"
 #include "project.h"
 #include "sciwrappers.h"
 #include "ui_utils.h"
@@ -84,8 +87,37 @@ static void open_selection(GtkMenuItem *item, G_GNUC_UNUSED gpointer data)
 	g_free(fragment);
 }
 
-/* EN: Install the source-assistant command in the native editor context menu.
- * RU: Добавляет вызов помощника в штатное контекстное меню редактора. */
+/* EN: Return whether doc belongs to the active project and has an absolute source path.
+ * RU: Проверяет, входит ли doc в открытый проект и имеет ли абсолютный путь к исходнику. */
+static gboolean source_has_project(GeanyDocument *doc)
+{
+	return DOC_VALID(doc) && app->project && doc->file_name && g_path_is_absolute(doc->file_name) &&
+		insight_workbench_path_in_project(doc->file_name);
+}
+
+/* EN: Make item available for a project source doc. object, word and position are unused.
+ * RU: Включает item для исходника doc в проекте. object, word и position не используются. */
+static void variants_menu_update(G_GNUC_UNUSED GObject *object, G_GNUC_UNUSED const gchar *word,
+	G_GNUC_UNUSED gint position, GeanyDocument *doc, gpointer item)
+{
+	gtk_widget_set_sensitive(GTK_WIDGET(item), source_has_project(doc));
+}
+
+/* EN: Open variants of the active editor source. item and data are unused.
+ * RU: Открывает варианты активного исходника. item и data не используются. */
+static void open_source_variants(G_GNUC_UNUSED GtkMenuItem *item, G_GNUC_UNUSED gpointer data)
+{
+	GeanyDocument *doc = document_get_current();
+	if (source_has_project(doc))
+	{
+		gchar *directory = insight_project_db_history_path(app->configdir, app->project->file_name);
+		insight_source_variants_show(directory, doc->file_name);
+		g_free(directory);
+	}
+}
+
+/* EN: Install source-assistant and variant commands in the native editor context menu.
+ * RU: Добавляет вызов помощника и варианты исходника в контекстное меню редактора. */
 void insight_ai_editor_popup_init(void)
 {
 	GtkWidget *item = insight_ai_menu_item("Open in AI Assistant…");
@@ -95,4 +127,11 @@ void insight_ai_editor_popup_init(void)
 	g_signal_connect(item, "activate", G_CALLBACK(open_selection), NULL);
 	gtk_menu_shell_append(GTK_MENU_SHELL(main_widgets.editor_menu), item);
 	gtk_widget_show_all(item);
+
+	GtkWidget *variants = insight_ai_menu_item("Compare variants…");
+	gtk_widget_set_name(variants, "insight-source-variants-popup");
+	g_signal_connect_object(geany_object, "update-editor-menu", G_CALLBACK(variants_menu_update), variants, 0);
+	g_signal_connect(variants, "activate", G_CALLBACK(open_source_variants), NULL);
+	gtk_menu_shell_append(GTK_MENU_SHELL(main_widgets.editor_menu), variants);
+	gtk_widget_show(variants);
 }

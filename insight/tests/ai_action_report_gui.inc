@@ -421,7 +421,10 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 		g_free(current);
 		ReportVariantSelection backup = {NULL, "backup-", 1};
 		g_timeout_add(50, open_variant_comparison, &backup);
-		gtk_button_clicked(choose);
+		GtkWidget *editor_menu = g_object_get_data(G_OBJECT(window), "insight-editor-menu");
+		GtkWidget *variants = named(editor_menu, "insight-source-variants-popup");
+		g_assert_nonnull(variants);
+		gtk_menu_item_activate(GTK_MENU_ITEM(variants));
 		GeanyDocument *backup_tab = document_get_current();
 		g_assert_true(backup_tab != source);
 		saved = sci_get_contents(backup_tab->editor->sci, -1);

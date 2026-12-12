@@ -300,12 +300,17 @@ static void append_revisions(const VariantHistory *history, VariantCompare *comp
 	g_ptr_array_unref(revisions);
 }
 
-/* EN: Show selectors for data's source and open a read-only comparison. button belongs to the history window.
- * RU: Показывает варианты исходника data и открывает сравнение для чтения. button находится в окне истории. */
-static void compare_variants(GtkButton *button, gpointer data)
+/* EN: Open the selectors for history under parent, with any snapshots and the stored branches.
+ * RU: Открывает списки версий history в окне parent со снимками и сохранёнными ветками. */
+static void show_variants(GtkWidget *parent, const VariantHistory *history)
 {
-	const VariantHistory *history = data;
-	GtkWidget *parent = gtk_widget_get_toplevel(GTK_WIDGET(button));
+	GHashTable *branches = insight_variant_git_list(history->directory, history->prefix);
+	if (!g_hash_table_size(branches) && !history->text[0] && !history->text[1])
+	{
+		ui_set_statusbar(FALSE, "%s", insight_tr("No saved variants for this source."));
+		g_hash_table_unref(branches);
+		return;
+	}
 	g_object_ref(parent);
 	VariantCompare compare = {0};
 	compare.choices = g_array_new(FALSE, FALSE, sizeof(VariantChoice));
@@ -347,7 +352,6 @@ static void compare_variants(GtkButton *button, gpointer data)
 		add_choice(&compare, 0, history->text[1], NULL, NULL, insight_tr("Right snapshot"));
 
 	guint first_variant = compare.choices->len;
-	GHashTable *branches = insight_variant_git_list(history->directory, history->prefix);
 	GList *names_in_git = g_list_sort(g_hash_table_get_keys(branches), (GCompareFunc)g_strcmp0);
 	for (GList *item = names_in_git; item; item = item->next)
 	{
@@ -358,7 +362,7 @@ static void compare_variants(GtkButton *button, gpointer data)
 	}
 	g_list_free(names_in_git);
 	guint count = compare.choices->len;
-	guint left = count >= first_variant + 2 ? count - 2 : 0;
+	guint left = (history->text[0] || history->text[1]) && count >= first_variant + 2 ? count - 2 : 0;
 	gtk_combo_box_set_active(compare.inputs[0], count ? (gint)left : -1);
 	gtk_combo_box_set_active(compare.inputs[1], count >= 2 ? (gint)(count - 1) : -1);
 	choice_changed(NULL, &compare);
@@ -426,6 +430,26 @@ static void compare_variants(GtkButton *button, gpointer data)
 	g_hash_table_unref(compare.expanded);
 	g_hash_table_unref(branches);
 	g_object_unref(parent);
+}
+
+/* EN: Open the history in data from its comparison button.
+ * RU: Открывает историю data по кнопке button окна сравнения. */
+static void compare_variants(GtkButton *button, gpointer data)
+{
+	show_variants(gtk_widget_get_toplevel(GTK_WIDGET(button)), data);
+}
+
+/* EN: Open stored branches for the source path in directory directly from the editor.
+ * RU: Открывает из редактора сохранённые ветки исходника path в directory. */
+void insight_source_variants_show(const gchar *directory, const gchar *path)
+{
+	gchar *canonical = g_canonicalize_filename(path, NULL);
+	gchar *prefix = insight_variant_git_prefix(canonical);
+	VariantHistory history = {.directory = g_strdup(directory), .path = canonical, .prefix = prefix};
+	show_variants(main_widgets.window, &history);
+	g_free(history.directory);
+	g_free(prefix);
+	g_free(canonical);
 }
 
 /* EN: Add editable variant actions to diff for absolute path in directory. before/after are optional texts and their commits are before_tip/after_tip.
