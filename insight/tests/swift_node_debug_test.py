@@ -56,6 +56,24 @@ class SwiftAndNode(unittest.TestCase):
                 self.assertEqual(continued.returncode, 0, continued.stdout + continued.stderr)
                 self.assertIn('3 with spaces', continued.stdout)
 
+    # EN: Stop in a successful TypeScript script whose inspector name can be a raw path.
+    # RU: Останавливается в успешном сценарии TypeScript, который инспектор может назвать сырым путём.
+    def test_typescript_successful_branch(self):
+        self.check_node()
+        with tempfile.TemporaryDirectory(prefix='node [fixture] ') as name:
+            work = Path(name).resolve()
+            source = work / 'score.ts'
+            source.write_text(
+                'function compute() {\n'
+                '    const score: number = 2;\n'
+                '    if (score !== 2) throw new Error("before repair");\n'
+                '    console.log(score);\n'
+                '}\ncompute();\n', encoding='utf-8')
+            output = replay('typescript', work, source, [(source, 3, 'inspect')])
+            self.assertEqual(output.returncode, 0, output.stdout + output.stderr)
+            self.assertIn('SOURCE\tscore.ts\t3', output.stdout)
+            self.assertIn('score = 2', output.stdout)
+
     # EN: Set a breakpoint in original TypeScript while running emitted JavaScript with a map.
     # RU: Ставит точку в исходном TypeScript при запуске JavaScript с картой.
     def test_emitted_typescript(self):

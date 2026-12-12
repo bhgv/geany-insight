@@ -24,6 +24,14 @@ function localFile(value, base = process.cwd()) {
     }
 }
 
+/* EN: Return an exact inspector pattern for the URL and raw names V8 can assign to file.
+ * RU: Возвращает точный шаблон инспектора для форм URL и сырого имени file в V8. */
+function scriptPattern(file) {
+    const names = new Set([pathToFileURL(file).href, file, file.split(path.sep).join('/')]);
+    const escaped = Array.from(names, name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return `^(?:${escaped.join('|')})$`;
+}
+
 /* EN: Check whether file belongs to root without following paths outside the saved project.
  * RU: Проверяет принадлежность file к root рабочей копии без выхода наружу. */
 function inProject(root, file) {
@@ -243,7 +251,7 @@ class Inspector {
         this.breakpoints.clear();
         if (!point.file) return;
         const { breakpointId } = await this.post('Debugger.setBreakpointByUrl', {
-            url: pathToFileURL(point.file).href, lineNumber: point.line - 1
+            urlRegex: scriptPattern(point.file), lineNumber: point.line - 1
         });
         this.breakpoints.set('direct', breakpointId);
         if (this.config.backend === 'typescript' && /\.[cm]?tsx?$/i.test(point.file)) {
@@ -254,7 +262,7 @@ class Inspector {
                     .find(item => item.file === point.file && item.originalLine === point.line - 1);
                 if (!mapping) continue;
                 const marker = await this.post('Debugger.setBreakpointByUrl', {
-                    url: script.url, lineNumber: mapping.line, columnNumber: mapping.column
+                    urlRegex: scriptPattern(script.file), lineNumber: mapping.line, columnNumber: mapping.column
                 });
                 this.breakpoints.set('mapped:' + script.file, marker.breakpointId);
             }

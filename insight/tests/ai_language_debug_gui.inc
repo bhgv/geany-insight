@@ -176,6 +176,8 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 		if (!gtk_widget_get_sensitive(named(manual, "insight-ai-language-explain")))
 			return G_SOURCE_CONTINUE;
 		gchar *output = report_diff_text(manual, "insight-ai-language-output");
+		if (!strstr(output, "score = 2"))
+			g_test_message("Manual debugger output:\n%s", output);
 		g_assert_nonnull(strstr(output, "score = 2"));
 		g_free(output);
 		GtkWidget *locations = named(manual, "insight-ai-debug-locations");
