@@ -4142,3 +4142,9 @@ Last recorded change	Последнее записанное изменение
 Reading saved snapshots…	Чтение сохранённых снимков…
 Could not compare the saved snapshots. Only available UTF-8 files up to 1 MiB are supported.	Не удалось сравнить снимки. Поддерживаются доступные файлы UTF-8 размером до 1 МиБ.
 The project history limit prevents a complete period comparison.	Достигнут предел истории проекта для полного сравнения за период.
+Activity journal	Журнал действий
+Activity	Действие
+AI change	Правка ИИ
+View AI request and changes	Посмотреть запрос и правки ИИ
+Double-click a file to compare its versions for this operation.	Дважды щёлкните по файлу, чтобы сравнить версии для этой операции.
+Some file details are unavailable. Double-click a listed file to compare it.	Подробности доступны для части файлов. Дважды щёлкните по файлу в списке, чтобы сравнить версии.

@@ -90,6 +90,103 @@ static gchar *report_diff_text(GtkWidget *window, const gchar *name)
 	return gtk_text_buffer_get_text(buffer, &first, &last, TRUE);
 }
 
+/* EN: Verify the original request in the journal's single-record history dialog. data is unused.
+ * RU: Проверяет исходный запрос в диалоге одной записи журнала. data не используется. */
+static gboolean open_journal_ai(G_GNUC_UNUSED gpointer data)
+{
+	GtkWidget *dialog = top("insight-ai-change-history");
+	g_assert_nonnull(dialog);
+	gchar *request = report_diff_text(dialog, "insight-ai-change-request");
+	g_assert_cmpstr(request, ==, "Add a comment to the process branch.");
+	g_free(request);
+	GtkComboBox *records = GTK_COMBO_BOX(named(dialog, "insight-ai-change-records"));
+	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_combo_box_get_model(records), NULL), ==, 1);
+	gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+	return G_SOURCE_REMOVE;
+}
+
+/* EN: Check report's journal ordering and operation types, then open the exact removal snapshot.
+ * RU: Проверяет порядок и виды операций журнала report, затем открывает снимок удаления. */
+static void assert_report_journal(GtkWidget *report)
+{
+	GtkTreeView *list = GTK_TREE_VIEW(named(report, "insight-ai-work-report-journal"));
+	GtkTreeView *files = GTK_TREE_VIEW(named(report, "insight-ai-work-report-journal-files"));
+	GtkWidget *page = gtk_widget_get_ancestor(GTK_WIDGET(list), GTK_TYPE_NOTEBOOK);
+	gtk_notebook_set_current_page(GTK_NOTEBOOK(page), 2);
+	g_assert_true(gtk_widget_get_mapped(GTK_WIDGET(list)));
+	GtkTreeModel *model = gtk_tree_view_get_model(list);
+	GtkTreeIter row;
+	GtkTreePath *removal = NULL;
+	gboolean saw_save = FALSE, saw_add = FALSE;
+	guint ai_changes = 0;
+	gchar *previous = NULL;
+	for (gboolean have_row = gtk_tree_model_get_iter_first(model, &row); have_row;
+		have_row = gtk_tree_model_iter_next(model, &row))
+	{
+		gchar *time, *activity;
+		guint saves, additions, removals;
+		gtk_tree_model_get(model, &row, 0, &time, 1, &activity, 2, &saves, 3, &additions, 4, &removals, -1);
+		if (previous)
+			g_assert_cmpstr(previous, >=, time);
+		g_free(previous);
+		previous = time;
+		saw_save |= saves > 0;
+		saw_add |= additions > 0;
+		if (removals && !removal)
+			removal = gtk_tree_model_get_path(model, &row);
+		if (!g_strcmp0(activity, "AI change"))
+			ai_changes++;
+		g_free(activity);
+	}
+	g_free(previous);
+	g_assert_true(saw_save);
+	g_assert_true(saw_add);
+	g_assert_cmpuint(ai_changes, ==, 1);
+	g_assert_nonnull(removal);
+	gtk_tree_view_set_cursor(list, removal, NULL, FALSE);
+	gtk_tree_path_free(removal);
+	GtkTreeModel *file_model = gtk_tree_view_get_model(files);
+	g_assert_true(gtk_tree_model_get_iter_first(file_model, &row));
+	gchar *path, *operation;
+	gtk_tree_model_get(file_model, &row, 0, &path, 1, &operation, -1);
+	g_assert_cmpstr(path, ==, report_temporary_name);
+	g_assert_cmpstr(operation, ==, "Removed");
+	g_free(path);
+	g_free(operation);
+	GtkTreePath *first = gtk_tree_path_new_first();
+	gtk_tree_view_row_activated(files, first, gtk_tree_view_get_column(files, 0));
+	gtk_tree_path_free(first);
+}
+
+/* EN: Open the AI history record from report's journal and let open_journal_ai compare it.
+ * RU: Открывает правку ИИ из журнала report и передаёт сравнение в open_journal_ai. */
+static void compare_journal_ai(GtkWidget *report)
+{
+	GtkTreeView *list = GTK_TREE_VIEW(named(report, "insight-ai-work-report-journal"));
+	GtkTreeModel *model = gtk_tree_view_get_model(list);
+	GtkTreeIter row;
+	for (gboolean have_row = gtk_tree_model_get_iter_first(model, &row); have_row;
+		have_row = gtk_tree_model_iter_next(model, &row))
+	{
+		gchar *activity;
+		gtk_tree_model_get(model, &row, 1, &activity, -1);
+		gboolean ai = !g_strcmp0(activity, "AI change");
+		g_free(activity);
+		if (ai)
+		{
+			GtkTreePath *path = gtk_tree_model_get_path(model, &row);
+			gtk_tree_view_set_cursor(list, path, NULL, FALSE);
+			gtk_tree_path_free(path);
+			GtkWidget *button = named(report, "insight-ai-work-report-journal-ai");
+			g_assert_true(gtk_widget_get_sensitive(button));
+			g_timeout_add(50, open_journal_ai, NULL);
+			gtk_button_clicked(GTK_BUTTON(button));
+			return;
+		}
+	}
+	g_error("Project work report is missing the AI journal record");
+}
+
 /* EN: Run the report navigation and compare exact private snapshots over successive GUI ticks.
  * report and table are the existing file/day controls, and TRUE completes the report checks.
  * RU: Проверяет переходы и сравнивает точные снимки за несколько шагов GUI.
@@ -111,19 +208,36 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 		return FALSE;
 	}
 
-	GtkWidget *diff = top("insight-project-history-diff");
+	GtkWidget *diff = top(stage == 5 ? "insight-ai-change-diff" : "insight-project-history-diff");
 	if (!diff || gtk_widget_get_sensitive(named(diff, "insight-diff-cancel")))
 		return FALSE;
 	gchar *before = report_diff_text(diff, "insight-diff-left");
 	gchar *after = report_diff_text(diff, "insight-diff-right");
-	g_assert_cmpstr(before, ==, stage == 1 ? base : stage == 2 ? "" : "int transient_value;\n");
-	g_assert_cmpstr(after, ==, stage == 3 ? "" : flow_source);
+	if (stage == 5)
+	{
+		g_assert_cmpstr(before, ==, flow_source);
+		g_assert_nonnull(strstr(after, "// Return the active value only in enabled mode."));
+	}
+	else
+	{
+		g_assert_cmpstr(before, ==, stage == 1 ? base : stage == 2 ? "" : "int transient_value;\n");
+		g_assert_cmpstr(after, ==, stage >= 3 ? "" : flow_source);
+	}
 	g_free(before);
 	g_free(after);
 	gtk_widget_destroy(diff);
 
-	if (stage == 3)
+	if (stage == 5)
 		return TRUE;
+	if (stage >= 3)
+	{
+		if (stage == 3)
+			assert_report_journal(report);
+		else
+			compare_journal_ai(report);
+		stage++;
+		return FALSE;
+	}
 	if (stage == 2)
 	{
 		GtkTreePath *path = report_file_path(files, report_temporary_name, 0, 1, 1);

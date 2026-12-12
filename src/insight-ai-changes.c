@@ -310,19 +310,12 @@ static void change_selected(GtkComboBox *combo, gpointer data)
 	gtk_dialog_set_response_sensitive(GTK_DIALOG(browser->dialog), GTK_RESPONSE_ACCEPT, count > 0);
 }
 
-/* EN: Show the active project's immutable AI change history and open the selected snapshot in Diff/Merge.
- * RU: Показывает историю правок ИИ текущего проекта и открывает выбранную запись в Diff/Merge. */
-void insight_ai_changes_show(void)
+/* EN: Show owned records from directory in a dialog attached to parent and compare the selected file.
+ * RU: Показывает записи records из directory в диалоге parent и сравнивает выбранный файл. */
+static void show_change_records(GtkWidget *parent, gchar *directory, GPtrArray *records)
 {
-	if (!app->project)
-	{
-		ui_set_statusbar(TRUE, "%s", insight_tr("Open a project to view AI change history."));
-		return;
-	}
-	ChangeBrowser browser = {.directory = insight_project_db_history_path(app->configdir,app->project->file_name)};
-	browser.records = collect_records(browser.directory);
-
-	browser.dialog = gtk_dialog_new_with_buttons(insight_tr("AI project changes"), GTK_WINDOW(main_widgets.window),
+	ChangeBrowser browser = {.directory = directory, .records = records};
+	browser.dialog = gtk_dialog_new_with_buttons(insight_tr("AI project changes"), GTK_WINDOW(parent),
 		GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Close"), GTK_RESPONSE_CLOSE,
 		insight_tr("Compare applied change"), GTK_RESPONSE_ACCEPT, NULL);
 	gtk_widget_set_name(browser.dialog, "insight-ai-change-history");
@@ -373,7 +366,7 @@ void insight_ai_changes_show(void)
 			gchar *after = record_snapshot(&browser, group, "after");
 			gchar *request = g_key_file_get_string(browser.record, "change", "request", NULL);
 			if (path && before && after)
-				insight_diff_show_ai_change(main_widgets.window, path, before, after, request);
+				insight_diff_show_ai_change(parent, path, before, after, request);
 			g_free(request);
 			g_free(after);
 			g_free(before);
@@ -385,4 +378,30 @@ void insight_ai_changes_show(void)
 	g_clear_pointer(&browser.record, g_key_file_unref);
 	g_ptr_array_unref(browser.records);
 	g_free(browser.directory);
+}
+
+/* EN: Show the active project's immutable AI change history and compare a selected snapshot.
+ * RU: Показывает историю правок ИИ текущего проекта и сравнивает выбранный снимок. */
+void insight_ai_changes_show(void)
+{
+	if (!app->project)
+	{
+		ui_set_statusbar(TRUE, "%s", insight_tr("Open a project to view AI change history."));
+		return;
+	}
+	gchar *directory = insight_project_db_history_path(app->configdir, app->project->file_name);
+	show_change_records(main_widgets.window, directory, collect_records(directory));
+}
+
+/* EN: Show only commit from directory with its timestamp in a dialog attached to parent.
+ * RU: Показывает только коммит commit из directory с временем timestamp в диалоге parent. */
+void insight_ai_changes_show_commit(GtkWidget *parent, const gchar *directory, const gchar *commit, gint64 timestamp)
+{
+	GPtrArray *records = g_ptr_array_new_with_free_func(free_record);
+	ChangeRecord *record = g_new0(ChangeRecord, 1);
+	record->identifier = g_strdup(commit);
+	record->time = timestamp;
+	record->git = TRUE;
+	g_ptr_array_add(records, record);
+	show_change_records(parent, g_strdup(directory), records);
 }

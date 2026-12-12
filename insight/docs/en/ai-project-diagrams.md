@@ -31,6 +31,8 @@ The range includes both dates in the editor's local time zone. The table shows f
 
 Select a file and click **Compare period** to see a read-only diff from before its first recorded operation to after its last operation in the selected day or interval. **Compare last change** shows the last individual operation in that scope. For a file added and removed within the same interval, use the latter to see the version before removal. Both sides come from the captured private Git history. Comparisons support UTF-8 snapshots up to 1 MiB. If the project history limit is reached, the last-operation comparison stays available.
 
+In **Activity journal**, the newest entries appear first. Select a project file entry to see which paths were saved, added or removed in that recorded operation. Double-click a path to compare its exact before and after snapshots. Select an AI change and click **View AI request and changes** to see the original prompt, choose an affected file and compare the applied change. Both comparisons remain available after subsequent edits. The journal stores details for up to 50,000 file operations per report.
+
 ## Format source and add comments
 
 1. Open a file and pick **Format source with AI…** or **Add source comments with AI…** from the toolbar's AI menu. The draft includes the current file when it belongs to the project.

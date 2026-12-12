@@ -12,6 +12,15 @@ static void day_free(gpointer day)
 	g_free(row);
 }
 
+/* EN: Free the journal event in data and its optional file list.
+ * RU: Освобождает событие журнала из data и его необязательный список файлов. */
+static void event_free(gpointer data)
+{
+	ReportEvent *event = data;
+	g_clear_pointer(&event->files, g_array_unref);
+	g_free(event);
+}
+
 /* EN: Release report after its window and worker finish.
  * RU: Освобождает report после закрытия окна и завершения фоновой задачи. */
 static void report_free(gpointer report)
@@ -19,10 +28,13 @@ static void report_free(gpointer report)
 	WorkReport *view = report;
 	g_clear_object(&view->table);
 	g_clear_object(&view->file_table);
+	g_clear_object(&view->journal_table);
+	g_clear_object(&view->journal_file_table);
 	g_clear_object(&view->cancel);
 	g_clear_pointer(&view->rows, g_ptr_array_unref);
 	g_hash_table_unref(view->days);
 	g_hash_table_unref(view->files);
+	g_ptr_array_unref(view->events);
 	g_string_chunk_free(view->revisions);
 	g_free(view->directory);
 	g_free(view->since);
@@ -35,9 +47,9 @@ static void report_free(gpointer report)
 
 /* EN: Return or create the day in view corresponding to a Git commit timestamp.
  * RU: Возвращает или создаёт день view по времени коммита Git. */
-static ReportDay *report_day(WorkReport *view, const gchar *timestamp)
+static ReportDay *report_day(WorkReport *view, gint64 timestamp)
 {
-	GDateTime *time = g_date_time_new_from_unix_local(g_ascii_strtoll(timestamp, NULL, 10));
+	GDateTime *time = g_date_time_new_from_unix_local(timestamp);
 	if (!time)
 		return NULL;
 	gchar *date = g_date_time_format(time, "%Y-%m-%d");
@@ -84,13 +96,12 @@ static void count_file(WorkReport *view, GHashTable *files, const gchar *path, g
 	activity->counts[operation]++;
 }
 
-/* EN: Count status for tree path in day and view and record commit/parent endpoints.
- * RU: Учитывает status пути Git в day и view и сохраняет границы commit/parent. */
-static void count_path(WorkReport *view, ReportDay *day, const gchar *path, gchar status,
-	const gchar *commit, const gchar *parent)
+/* EN: Count the Git tree path and status in view and event, retaining bounded comparison details.
+ * RU: Учитывает путь path и статус status дерева Git в view и event и сохраняет подробности для сравнения. */
+static void count_path(WorkReport *view, ReportEvent *event, const gchar *path, gchar status)
 {
 	gboolean regular = g_str_has_prefix(path, "files/");
-	if (!day || (!regular && !g_str_has_prefix(path, "other/")))
+	if (!event || !event->day || (!regular && !g_str_has_prefix(path, "other/")))
 		return;
 	guint operation;
 	switch (status)
@@ -100,10 +111,21 @@ static void count_path(WorkReport *view, ReportDay *day, const gchar *path, gcha
 		case 'M': operation = SAVED; break;
 		default: return;
 	}
-	day->counts[operation]++;
+	event->day->counts[operation]++;
+	event->counts[operation]++;
 	const gchar *relative = regular && g_utf8_validate(path, -1, NULL) ? path + strlen("files/") : "";
-	count_file(view, view->files, relative, operation, commit, parent);
-	count_file(view, day->files, relative, operation, commit, parent);
+	count_file(view, view->files, relative, operation, event->commit, event->parent);
+	count_file(view, event->day->files, relative, operation, event->commit, event->parent);
+	if (!*relative || strlen(relative) > 8192 || view->event_details >= FILE_DETAIL_LIMIT)
+	{
+		event->limited = TRUE;
+		return;
+	}
+	if (!event->files)
+		event->files = g_array_new(FALSE, FALSE, sizeof(ReportEventFile));
+	ReportEventFile file = {g_string_chunk_insert_const(view->revisions, relative), operation};
+	g_array_append_val(event->files, file);
+	view->event_details++;
 }
 
 /* EN: Check whether text is a complete Git object ID for a captured history boundary.
@@ -114,12 +136,12 @@ static gboolean report_object_id(const gchar *text)
 		strspn(text, "0123456789abcdef") == strlen(text);
 }
 
-/* EN: Decode the timestamp, commit and first parent from token for view. Return FALSE for malformed records.
- * RU: Извлекает время, коммит и первого родителя из token для view. Возвращает FALSE при повреждённой записи. */
-static gboolean decode_commit(WorkReport *view, const gchar *token, ReportDay **day,
-	const gchar **commit, const gchar **parent)
+/* EN: Add a journal event to view from token; ai marks an AI change. Return NULL for malformed records.
+ * RU: Добавляет событие в view из token; ai обозначает правку ИИ. При повреждённой записи возвращает NULL. */
+static ReportEvent *decode_commit(WorkReport *view, const gchar *token, gboolean ai)
 {
 	gchar **fields = g_strsplit(token + 1, "	", 3);
+	ReportEvent *event = NULL;
 	gboolean valid = g_strv_length(fields) == 3 && report_object_id(fields[1]);
 	if (valid)
 	{
@@ -129,13 +151,20 @@ static gboolean decode_commit(WorkReport *view, const gchar *token, ReportDay **
 		valid = !*fields[2] || report_object_id(fields[2]);
 		if (valid)
 		{
-			*day = report_day(view, fields[0]);
-			*commit = g_string_chunk_insert_const(view->revisions, fields[1]);
-			*parent = *fields[2] ? g_string_chunk_insert_const(view->revisions, fields[2]) : NULL;
+			event = g_new0(ReportEvent, 1);
+			event->timestamp = g_ascii_strtoll(fields[0], NULL, 10);
+			event->day = report_day(view, event->timestamp);
+			event->commit = g_string_chunk_insert_const(view->revisions, fields[1]);
+			event->parent = *fields[2] ? g_string_chunk_insert_const(view->revisions, fields[2]) : NULL;
+			event->ai = ai;
+			event->order = view->events->len;
+			g_ptr_array_add(view->events, event);
+			if (ai && event->day)
+				event->day->counts[AI_BATCHES]++;
 		}
 	}
 	g_strfreev(fields);
-	return valid;
+	return event;
 }
 
 /* EN: Read one NUL-terminated Git field from input. Report missing terminators through error and honor cancel.
@@ -154,7 +183,7 @@ static gchar *next_field(GDataInputStream *input, GCancellable *cancel, GError *
  * RU: Считает операции с файлами или правки ИИ из rev для view. Возвращает FALSE при сбое или отмене Git. */
 static gboolean read_commits(WorkReport *view, const gchar *rev, gboolean ai, GCancellable *cancel)
 {
-	const gchar *args[] = {"log", "--max-count=501", ai ? "--format=T%ct" : "--format=T%ct%x09%H%x09%P",
+	const gchar *args[] = {"log", "--max-count=501", "--format=T%ct%x09%H%x09%P",
 		"-z", "--first-parent", "--no-renames", "--root",
 		view->since, view->until, rev, ai ? NULL : "--name-status", NULL};
 	GSubprocess *child = insight_private_git_spawn(view->directory, args,
@@ -165,8 +194,7 @@ static gboolean read_commits(WorkReport *view, const gchar *rev, gboolean ai, GC
 	GDataInputStream *input = g_data_input_stream_new(g_subprocess_get_stdout_pipe(child));
 	GError *error = NULL;
 	gchar *field;
-	ReportDay *day = NULL;
-	const gchar *commit = NULL, *parent = NULL;
+	ReportEvent *event = NULL;
 	guint commits = 0;
 	gboolean limited = FALSE;
 	while ((field = next_field(input, cancel, &error)))
@@ -182,13 +210,8 @@ static gboolean read_commits(WorkReport *view, const gchar *rev, gboolean ai, GC
 				g_free(field);
 				break;
 			}
-			if (ai)
-			{
-				day = report_day(view, token + 1);
-				if (day)
-					day->counts[AI_BATCHES]++;
-			}
-			else if (!decode_commit(view, token, &day, &commit, &parent))
+			event = decode_commit(view, token, ai);
+			if (!event)
 				g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA, "Invalid project history commit");
 		}
 		else if (!ai && *token)
@@ -201,7 +224,7 @@ static gboolean read_commits(WorkReport *view, const gchar *rev, gboolean ai, GC
 					g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA, "Incomplete project history record");
 				break;
 			}
-			count_path(view, day, path, *token, commit, parent);
+			count_path(view, event, path, *token);
 			g_free(path);
 		}
 		g_free(field);

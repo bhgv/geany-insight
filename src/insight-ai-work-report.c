@@ -6,6 +6,7 @@
 #include "document.h"
 #include "project.h"
 #include "insight-ai-actions.h"
+#include "insight-ai-changes.h"
 #include "insight-ai-change-git.h"
 #include "insight-diff.h"
 #include "insight-i18n.h"
@@ -35,19 +36,36 @@ typedef struct
 
 typedef struct
 {
+	const gchar *path;
+	guint operation;
+} ReportEventFile;
+
+typedef struct
+{
+	ReportDay *day;
+	const gchar *commit, *parent;
+	gint64 timestamp;
+	guint order, counts[AI_BATCHES];
+	GArray *files;
+	gboolean ai, limited;
+} ReportEvent;
+
+typedef struct
+{
 	gchar *directory, *since, *until, *project, *root, *range;
 	GHashTable *days, *files;
 	GStringChunk *revisions;
 	const ReportDay *file_day;
-	guint file_details;
+	guint file_details, event_details;
 	gboolean limited_details;
 	gboolean truncated, project_truncated, diff_busy;
 	gboolean closed;
 	GtkWidget *status, *chart, *notebook, *file_scope, *file_status;
-	GtkListStore *table, *file_table;
+	GtkListStore *table, *file_table, *journal_table, *journal_file_table;
 	GtkWidget *window, *file_list, *compare_period, *compare_latest;
 	GCancellable *cancel;
-	GPtrArray *rows;
+	GPtrArray *rows, *events;
+	GtkWidget *journal_list, *journal_files, *journal_ai, *journal_status, *journal_hint;
 } WorkReport;
 
 /* EN: Parse text as an ISO date or a relative day in now's local time zone.
@@ -83,6 +101,7 @@ static GDateTime *report_date(const gchar *text, GDateTime *now)
 #include "insight-ai-work-report-history.inc"
 #include "insight-ai-work-report-diff.inc"
 #include "insight-ai-work-report-files.inc"
+#include "insight-ai-work-report-journal.inc"
 
 /* EN: Compare pointers left and right by date for g_ptr_array_sort.
  * RU: Сравнивает указатели left и right по дате для g_ptr_array_sort. */
@@ -182,6 +201,7 @@ static void report_ready(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gp
 		message = "No local project activity was recorded for these dates.";
 	gtk_label_set_text(GTK_LABEL(view->status), insight_tr(message));
 	show_report_files(view, NULL);
+	show_report_journal(view);
 	gtk_widget_set_size_request(view->chart, 480, MAX(120, 69 + (gint)view->rows->len * 34));
 	gtk_widget_queue_draw(view->chart);
 }
@@ -226,6 +246,7 @@ void insight_ai_work_report(const gchar *project, const gchar *start, const gcha
 	g_date_time_unref(last);
 	g_date_time_unref(following);
 	view->revisions = g_string_chunk_new(4096);
+	view->events = g_ptr_array_new_with_free_func(event_free);
 	view->days = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, day_free);
 	view->files = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 
@@ -269,6 +290,8 @@ void insight_ai_work_report(const gchar *project, const gchar *start, const gcha
 	gtk_paned_pack2(GTK_PANED(paned), chart_scroll, TRUE, FALSE);
 	gtk_notebook_append_page(GTK_NOTEBOOK(view->notebook), report_file_page(view),
 		gtk_label_new(insight_tr("Files in period")));
+	gtk_notebook_append_page(GTK_NOTEBOOK(view->notebook), report_journal_page(view),
+		gtk_label_new(insight_tr("Activity journal")));
 	gtk_widget_show_all(window);
 	GTask *task = g_task_new(window, view->cancel, report_ready, NULL);
 	g_task_set_task_data(task, view, NULL);

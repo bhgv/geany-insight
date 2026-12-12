@@ -7,6 +7,7 @@ enum { REPORT_DIFF_LIMIT = 1024 * 1024 };
 typedef struct
 {
 	gchar *directory, *path, *scope, *revisions[2], *text[2];
+	gboolean journal;
 } ReportDiff;
 
 /* EN: Free diff request and its two optional snapshots.
@@ -109,42 +110,56 @@ static void report_diff_ready(GObject *object, GAsyncResult *result, G_GNUC_UNUS
 		return;
 	view->diff_busy = FALSE;
 	report_diff_controls(view);
-	gtk_label_set_text(GTK_LABEL(view->file_status), insight_tr(ok ? "" :
+	ReportDiff *job = g_task_get_task_data(G_TASK(result));
+	gtk_label_set_text(GTK_LABEL(job->journal ? view->journal_status : view->file_status), insight_tr(ok ? "" :
 		"Could not compare the saved snapshots. Only available UTF-8 files up to 1 MiB are supported."));
 	if (ok)
-	{
-		ReportDiff *job = g_task_get_task_data(G_TASK(result));
 		insight_diff_show_project_history(view->window, job->path, job->text[0], job->text[1], job->scope);
-	}
 }
 
-/* EN: Read and compare the selected file from data. button selects whole period or last operation.
- * RU: Читает и сравнивает выбранный файл из data. button задаёт весь период или последнюю операцию. */
+/* EN: Start a comparison for path in view, with optional before/after Git versions and a scope caption.
+ * journal routes feedback to the journal. An active comparison is allowed to finish first.
+ * RU: Сравнивает path из view по необязательным версиям before/after с подписью scope.
+ * journal направляет сообщения в журнал. Уже начатое сравнение завершается первым. */
+static void report_start_diff(WorkReport *view, const gchar *path, const gchar *before,
+	const gchar *after, const gchar *scope, gboolean journal)
+{
+	if (view->diff_busy)
+		return;
+	ReportDiff *job = g_new0(ReportDiff, 1);
+	job->path = g_strdup(path);
+	job->directory = g_strdup(view->directory);
+	job->scope = g_strdup(scope);
+	job->revisions[0] = g_strdup(before);
+	job->revisions[1] = g_strdup(after);
+	job->journal = journal;
+	view->diff_busy = TRUE;
+	report_diff_controls(view);
+	gtk_label_set_text(GTK_LABEL(journal ? view->journal_status : view->file_status),
+		insight_tr("Reading saved snapshots…"));
+	GTask *task = g_task_new(view->window, view->cancel, report_diff_ready, NULL);
+	g_task_set_task_data(task, job, report_diff_free);
+	g_task_run_in_thread(task, report_diff_worker);
+	g_object_unref(task);
+}
+
+/* EN: Compare the selected file from data. button selects whole period or last operation.
+ * RU: Сравнивает выбранный файл из data. button задаёт весь период или последнюю операцию. */
 static void report_compare(GtkWidget *button, gpointer data)
 {
 	WorkReport *view = data;
 	gboolean last = button == view->compare_latest;
 	gchar *relative = NULL;
 	const ReportFileActivity *activity = report_selected_activity(view, &relative);
-	if (!activity || view->diff_busy || (!last && view->project_truncated))
+	if (activity && (last || !view->project_truncated))
 	{
-		g_free(relative);
-		return;
+		const gchar *range = view->file_day ? view->file_day->date : view->range;
+		gchar *scope = last ? g_strdup_printf("%s\n%s", insight_tr("Last recorded change"), range) : g_strdup(range);
+		report_start_diff(view, relative, last ? activity->last_before : activity->before,
+			activity->after, scope, FALSE);
+		g_free(scope);
 	}
-	ReportDiff *job = g_new0(ReportDiff, 1);
-	job->path = relative;
-	job->directory = g_strdup(view->directory);
-	const gchar *range = view->file_day ? view->file_day->date : view->range;
-	job->scope = last ? g_strdup_printf("%s\n%s", insight_tr("Last recorded change"), range) : g_strdup(range);
-	job->revisions[0] = g_strdup(last ? activity->last_before : activity->before);
-	job->revisions[1] = g_strdup(activity->after);
-	view->diff_busy = TRUE;
-	report_diff_controls(view);
-	gtk_label_set_text(GTK_LABEL(view->file_status), insight_tr("Reading saved snapshots…"));
-	GTask *task = g_task_new(view->window, view->cancel, report_diff_ready, NULL);
-	g_task_set_task_data(task, job, report_diff_free);
-	g_task_run_in_thread(task, report_diff_worker);
-	g_object_unref(task);
+	g_free(relative);
 }
 
 /* EN: Refresh data's report comparison controls on selection changes. selection is unused.

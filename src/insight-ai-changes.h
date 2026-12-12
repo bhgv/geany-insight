@@ -4,6 +4,7 @@
 #ifndef INSIGHT_AI_CHANGES_H
 #define INSIGHT_AI_CHANGES_H
 #include <gio/gio.h>
+#include <gtk/gtk.h>
 
 void insight_ai_changes_add(GKeyFile *batch, const gchar *path, const gchar *before,
 	const gchar *after, gboolean created);
@@ -12,5 +13,6 @@ void insight_ai_changes_finish(GFile *pending, gboolean applied);
 gboolean insight_ai_changes_record(const gchar *path, const gchar *request,
 	const gchar *before, const gchar *after, GError **error);
 void insight_ai_changes_show(void);
+void insight_ai_changes_show_commit(GtkWidget *parent, const gchar *directory, const gchar *commit, gint64 timestamp);
 
 #endif
