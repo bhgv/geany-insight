@@ -61,6 +61,43 @@ static void journal_select(G_GNUC_UNUSED GtkTreeSelection *selection, gpointer d
 	gtk_label_set_text(GTK_LABEL(view->journal_hint), insight_tr(hint));
 }
 
+/* EN: Return the selected file for view's AI event, or NULL for other selections.
+ * RU: Возвращает выбранный файл правки ИИ из view либо NULL для другого выбора. */
+static const ReportEventFile *journal_selected_ai_file(WorkReport *view)
+{
+	const ReportEvent *event = journal_selected(view);
+	GtkTreeModel *model;
+	GtkTreeIter row;
+	const ReportEventFile *file = NULL;
+	GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(view->journal_files));
+	if (event && event->ai && gtk_tree_selection_get_selected(selection, &model, &row))
+		gtk_tree_model_get(model, &row, 2, &file, -1);
+	return file;
+}
+
+/* EN: Update the comparison action in data for selection.
+ * RU: Обновляет кнопку сравнения отчёта data при смене выбора selection. */
+static void journal_file_selected(G_GNUC_UNUSED GtkTreeSelection *selection, gpointer data)
+{
+	WorkReport *view = data;
+	gtk_widget_set_sensitive(view->journal_compare, journal_selected_ai_file(view) != NULL);
+}
+
+/* EN: Open the selected AI file comparison in data. button is unused.
+ * RU: Открывает сравнение выбранного файла правки ИИ в data. button не используется. */
+static void journal_compare_clicked(G_GNUC_UNUSED GtkWidget *button, gpointer data)
+{
+	WorkReport *view = data;
+	const ReportEventFile *file = journal_selected_ai_file(view);
+	if (!file)
+		return;
+	const ReportEvent *event = journal_selected(view);
+	gboolean available = insight_ai_changes_compare_commit(view->window, view->directory, event->commit,
+		file->ai_file_index);
+	gtk_label_set_text(GTK_LABEL(view->journal_status), insight_tr(available ? "" :
+		"Could not compare the saved snapshots. Only available UTF-8 files up to 1 MiB are supported."));
+}
+
 /* EN: Open the AI request for event in view as a pinned, read-only record.
  * RU: Открывает запрос ИИ по событию event в view как зафиксированную запись только для чтения. */
 static void journal_show_ai(WorkReport *view, const ReportEvent *event)
@@ -230,7 +267,13 @@ static GtkWidget *report_journal_page(WorkReport *view)
 	view->journal_ai = gtk_button_new_with_label(insight_tr("View AI request and changes"));
 	gtk_widget_set_name(view->journal_ai, "insight-ai-work-report-journal-ai");
 	gtk_widget_set_sensitive(view->journal_ai, FALSE);
-	gtk_box_pack_start(GTK_BOX(box), view->journal_ai, FALSE, FALSE, 0);
+	GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+	gtk_box_pack_start(GTK_BOX(actions), view->journal_ai, FALSE, FALSE, 0);
+	view->journal_compare = gtk_button_new_with_label(insight_tr("Compare applied change"));
+	gtk_widget_set_name(view->journal_compare, "insight-ai-work-report-journal-compare-ai");
+	gtk_widget_set_sensitive(view->journal_compare, FALSE);
+	gtk_box_pack_start(GTK_BOX(actions), view->journal_compare, FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(box), actions, FALSE, FALSE, 0);
 	view->journal_hint = gtk_label_new("");
 	view->journal_status = gtk_label_new("");
 	gtk_label_set_line_wrap(GTK_LABEL(view->journal_hint), TRUE);
@@ -241,6 +284,9 @@ static GtkWidget *report_journal_page(WorkReport *view)
 	g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(view->journal_list)),
 		"changed", G_CALLBACK(journal_select), view);
 	g_signal_connect(view->journal_list, "row-activated", G_CALLBACK(journal_activate), view);
+	g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(view->journal_files)),
+		"changed", G_CALLBACK(journal_file_selected), view);
+	g_signal_connect(view->journal_compare, "clicked", G_CALLBACK(journal_compare_clicked), view);
 	g_signal_connect(view->journal_files, "row-activated", G_CALLBACK(journal_file_activate), view);
 	g_signal_connect(view->journal_ai, "clicked", G_CALLBACK(journal_ai_clicked), view);
 	return box;

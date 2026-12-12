@@ -66,6 +66,7 @@ typedef struct
 	GCancellable *cancel;
 	GPtrArray *rows, *events;
 	GtkWidget *journal_list, *journal_files, *journal_ai, *journal_status, *journal_hint, *journal_filter, *journal_search;
+	GtkWidget *journal_compare;
 } WorkReport;
 
 /* EN: Parse text as an ISO date or a relative day in now's local time zone.

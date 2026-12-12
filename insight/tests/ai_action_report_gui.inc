@@ -239,12 +239,12 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 		return FALSE;
 	}
 
-	GtkWidget *diff = top(stage == 5 ? "insight-ai-change-diff" : "insight-project-history-diff");
+	GtkWidget *diff = top(stage >= 5 ? "insight-ai-change-diff" : "insight-project-history-diff");
 	if (!diff || gtk_widget_get_sensitive(named(diff, "insight-diff-cancel")))
 		return FALSE;
 	gchar *before = report_diff_text(diff, "insight-diff-left");
 	gchar *after = report_diff_text(diff, "insight-diff-right");
-	if (stage == 5)
+	if (stage >= 5)
 	{
 		g_assert_cmpstr(before, ==, flow_source);
 		g_assert_nonnull(strstr(after, "// Return the active value only in enabled mode."));
@@ -258,8 +258,21 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 	g_free(after);
 	gtk_widget_destroy(diff);
 
-	if (stage == 5)
+	if (stage == 6)
 		return TRUE;
+	if (stage == 5)
+	{
+		GtkTreeView *list = GTK_TREE_VIEW(named(report, "insight-ai-work-report-journal-files"));
+		GtkTreePath *first = gtk_tree_path_new_first();
+		gtk_tree_view_set_cursor(list, first, NULL, FALSE);
+		gtk_tree_path_free(first);
+		GtkWidget *compare = named(report, "insight-ai-work-report-journal-compare-ai");
+		g_assert_true(gtk_widget_get_sensitive(compare));
+		gtk_button_clicked(GTK_BUTTON(compare));
+		g_assert_nonnull(top("insight-ai-change-diff"));
+		stage++;
+		return FALSE;
+	}
 	if (stage >= 3)
 	{
 		if (stage == 3)

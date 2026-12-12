@@ -17,4 +17,7 @@ void insight_ai_changes_show(void);
 void insight_ai_changes_show_commit(GtkWidget *parent, const gchar *directory, const gchar *commit,
 	gint64 timestamp, gint file_index);
 
+gboolean insight_ai_changes_compare_commit(GtkWidget *parent, const gchar *directory, const gchar *commit,
+	guint file_index);
+
 #endif

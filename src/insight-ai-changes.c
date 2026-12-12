@@ -287,6 +287,24 @@ static gchar *record_snapshot(const ChangeBrowser *browser, const gchar *group, 
 	return text;
 }
 
+/* EN: Open the archived file group in browser under parent. Return FALSE if snapshots are missing.
+ * RU: Открывает снимки файла group из browser в окне parent. Возвращает FALSE при отсутствии снимков. */
+static gboolean compare_change_file(GtkWidget *parent, const ChangeBrowser *browser, const gchar *group)
+{
+	gchar *path = g_key_file_get_string(browser->record, group, "path", NULL);
+	gchar *before = record_snapshot(browser, group, "before");
+	gchar *after = record_snapshot(browser, group, "after");
+	gchar *request = g_key_file_get_string(browser->record, "change", "request", NULL);
+	gboolean available = path && before && after;
+	if (available)
+		insight_diff_show_ai_change(parent, path, before, after, request);
+	g_free(request);
+	g_free(after);
+	g_free(before);
+	g_free(path);
+	return available;
+}
+
 /* EN: Load the selected change in combo into browser in data and display its original request.
  * RU: Загружает выбранную в combo правку в browser из data и показывает исходный запрос. */
 static void change_selected(GtkComboBox *combo, gpointer data)
@@ -373,16 +391,7 @@ static void show_change_records(GtkWidget *parent, gchar *directory, GPtrArray *
 		const gchar *group = gtk_combo_box_get_active_id(GTK_COMBO_BOX(browser.files));
 		if (group)
 		{
-			gchar *path = g_key_file_get_string(browser.record, group, "path", NULL);
-			gchar *before = record_snapshot(&browser, group, "before");
-			gchar *after = record_snapshot(&browser, group, "after");
-			gchar *request = g_key_file_get_string(browser.record, "change", "request", NULL);
-			if (path && before && after)
-				insight_diff_show_ai_change(parent, path, before, after, request);
-			g_free(request);
-			g_free(after);
-			g_free(before);
-			g_free(path);
+			compare_change_file(parent, &browser, group);
 		}
 	}
 	g_signal_handlers_disconnect_by_data(changes, &browser);
@@ -417,4 +426,21 @@ void insight_ai_changes_show_commit(GtkWidget *parent, const gchar *directory, c
 	record->git = TRUE;
 	g_ptr_array_add(records, record);
 	show_change_records(parent, g_strdup(directory), records, file_index);
+}
+
+/* EN: Compare file_index of commit in directory under parent. Return FALSE if the record is unavailable.
+ * RU: Сравнивает файл file_index коммита commit из directory в окне parent. При отсутствии записи возвращает FALSE. */
+gboolean insight_ai_changes_compare_commit(GtkWidget *parent, const gchar *directory, const gchar *commit,
+	guint file_index)
+{
+	ChangeRecord record = {.git = TRUE, .identifier = g_strdup(commit)};
+	ChangeBrowser browser = {.directory = g_strdup(directory), .selected = &record};
+	browser.record = record_metadata(&browser, &record);
+	gchar *group = g_strdup_printf("file-%u", file_index);
+	gboolean available = browser.record && compare_change_file(parent, &browser, group);
+	g_free(group);
+	g_clear_pointer(&browser.record, g_key_file_unref);
+	g_free(browser.directory);
+	g_free(record.identifier);
+	return available;
 }
