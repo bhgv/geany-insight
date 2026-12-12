@@ -67,8 +67,8 @@ def report_date(value):
     return value
 
 
-# EN: Validate item against exact workspace reads, caching validated line counts in lines.
-# RU: Сверяет item со снимками workspace и сохраняет проверенное число строк в lines.
+# EN: Validate item against exact workspace reads, caching validated source lines in lines.
+# RU: Сверяет item со снимками workspace и сохраняет проверенные строки в lines.
 def captured_location(item, workspace, lines):
     path = field(item.get('path'), 512)
     line = item.get('line')
@@ -79,10 +79,22 @@ def captured_location(item, workspace, lines):
         content = workspace.contents(path)
         if hashlib.sha256(content.encode('utf-8')).hexdigest() != digest:
             raise ValueError('A source changed after it was read.')
-        lines[path] = len(re.split(r'\r\n?|\n', content))
-    if type(line) is not int or not 1 <= line <= lines[path]:
+        lines[path] = re.split(r'\r\n?|\n', content)
+    if type(line) is not int or not 1 <= line <= len(lines[path]):
         raise ValueError('Invalid source line.')
     return {'path': path, 'line': str(line), 'label': field(item.get('label'), 200), 'digest': digest}
+
+
+# EN: Derive hashes of the nonblank line and its immediate neighbors from captured source.
+# RU: Вычисляет хеши непустой строки line и её ближайших соседей из снимка source.
+def search_anchor(source, line):
+    fields = {}
+    if source[line - 1].strip():
+        for offset, key in ((0, 'anchor'), (-1, 'before'), (1, 'after')):
+            index = line + offset - 1
+            if 0 <= index < len(source) and source[index].strip():
+                fields[key] = hashlib.sha256(source[index].encode('utf-8')).hexdigest()
+    return fields
 
 
 # EN: Encode up to 48 distinct search matches from action against captured workspace reads in groups.
@@ -99,6 +111,7 @@ def search_results(action, workspace, groups):
         result = captured_location(item, workspace, lines)
         key = result['path'], result['line']
         if key not in seen:
+            result.update(search_anchor(lines[result['path']], int(result['line'])))
             groups['match-' + str(len(seen))] = result
             seen.add(key)
     groups['action']['matches'] = str(len(seen))

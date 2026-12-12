@@ -8,7 +8,7 @@ Open search through Search/Replace commands, toolbar buttons or shortcuts. Scope
 
 Choose **Search with AI…** from the search field’s context menu to draft a request using panel data. Depending on the panel, the context includes open document paths or rows from commands, files, symbols, relationships, the class inspector or the project journal. Large lists are sampled up to 160 rows. The context field shows what will be included when you send the request.
 
-In project AI search, verified source locations appear under **Source matches**. Double-click a match to open its file at the reported line. If the source changed after the answer, run the search again to refresh the locations.
+In project AI search, verified source locations appear under **Source matches**. Double-click a match to open its file at the reported line. After an edit, the editor looks for the original line and checks adjacent lines. The status shows the new line number when the match moves. If the matching text changed or its location is ambiguous, run the search again.
 
 ## Short tutorial
 

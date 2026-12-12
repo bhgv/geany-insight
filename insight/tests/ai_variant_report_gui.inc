@@ -139,15 +139,40 @@ static void assert_ai_search_draft(GtkEntry *entry, const gchar *query, const gc
 	gtk_widget_destroy(open_ai_search_draft(entry, query, expected_scope));
 }
 
-/* EN: Run project AI search and check its result opens the exact source and rejects stale text.
+/* EN: Return to source, activate first in list and check whether it jumps to helper at line (zero based).
+ * A negative line verifies that the current tab stays at source.
+ * RU: Возвращается к source, активирует first в list и проверяет переход к строке line от нуля в helper.
+ * Отрицательная строка проверяет, что открытая вкладка source сохраняется. */
+static void check_search_navigation(GtkTreeView *list, GtkTreePath *first, GeanyDocument *helper, gint line)
+{
+	g_assert_true(document_open_file(path, FALSE, NULL, NULL) == source);
+	gtk_tree_view_row_activated(list, first, gtk_tree_view_get_column(list, 0));
+	g_assert_true(document_get_current() == (line < 0 ? source : helper));
+	if (line >= 0)
+		g_assert_cmpint(sci_get_current_line(helper->editor->sci), ==, line);
+}
+
+/* EN: Run project AI search and check its result opens, relocates and rejects ambiguous source lines.
  * Return TRUE once the mock request and navigation have both completed.
- * RU: Выполняет поиск ИИ и проверяет переход к исходнику и отклонение устаревшего совпадения.
- * Возвращает TRUE после завершения запроса и проверки перехода. */
+ * RU: Выполняет поиск ИИ и проверяет переход, поиск смещённой строки и отказ при неоднозначности.
+ * Возвращает TRUE после завершения запроса и проверки переходов. */
 static gboolean assert_project_search_matches(void)
 {
 	static GtkWidget *assistant;
+	static GeanyDocument *helper;
+	static gchar *original;
+	static gboolean was_changed;
+	const gchar *fixture = "/* before helper */\nint helper_function(void) { return 7; }\n/* after helper */\n";
 	if (!assistant)
 	{
+		gchar *helper_path = g_build_filename(root, "helper.c", NULL);
+		helper = document_open_file(helper_path, FALSE, NULL, NULL);
+		g_free(helper_path);
+		g_assert_nonnull(helper);
+		original = sci_get_contents(helper->editor->sci, -1);
+		was_changed = helper->changed;
+		sci_set_text(helper->editor->sci, fixture);
+		g_assert_true(document_open_file(path, FALSE, NULL, NULL) == source);
 		GtkEntry *query = GTK_ENTRY(named(window, "insight-project-query"));
 		gchar *previous = g_strdup(gtk_entry_get_text(query));
 		assistant = open_ai_search_draft(query, "Find helper_function", "Search project:");
@@ -165,19 +190,32 @@ static gboolean assert_project_search_matches(void)
 	g_assert_true(gtk_widget_get_mapped(GTK_WIDGET(list)));
 	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(list), NULL), ==, 1);
 	GtkTreePath *first = gtk_tree_path_new_first();
-	gtk_tree_view_row_activated(list, first, gtk_tree_view_get_column(list, 0));
-	GeanyDocument *helper = document_get_current();
-	g_assert_true(g_str_has_suffix(helper->file_name, "helper.c"));
-	g_assert_cmpint(sci_get_current_line(helper->editor->sci), ==, 0);
-	gchar *original = sci_get_contents(helper->editor->sci, -1);
-	sci_set_text(helper->editor->sci, "int changed_search_fixture;\n");
-	g_assert_true(document_open_file(path, FALSE, NULL, NULL) == source);
-	gtk_tree_view_row_activated(list, first, gtk_tree_view_get_column(list, 0));
+	check_search_navigation(list, first, helper, 1);
+
+	gchar *changed = g_strconcat("/* inserted */\r\n", fixture, NULL);
+	sci_set_text(helper->editor->sci, changed);
+	g_free(changed);
+	check_search_navigation(list, first, helper, 2);
 	GtkWidget *status = named(assistant, "insight-ai-source-search-status");
+	g_assert_cmpstr(gtk_label_get_text(GTK_LABEL(status)), ==, "Source match moved to line 3.");
+
+	changed = g_strconcat("/* decoy before */\nint helper_function(void) { return 7; }\n",
+		"/* decoy after */\n", fixture, NULL);
+	sci_set_text(helper->editor->sci, changed);
+	g_free(changed);
+	check_search_navigation(list, first, helper, 4);
+
+	changed = g_strconcat(fixture, fixture, NULL);
+	sci_set_text(helper->editor->sci, changed);
+	g_free(changed);
+	check_search_navigation(list, first, helper, -1);
 	g_assert_nonnull(strstr(gtk_label_get_text(GTK_LABEL(status)), "source has changed"));
-	g_assert_true(document_get_current() == source);
+
+	sci_set_text(helper->editor->sci, "int changed_search_fixture;\n");
+	check_search_navigation(list, first, helper, -1);
 	sci_set_text(helper->editor->sci, original);
-	g_free(original);
+	document_set_text_changed(helper, was_changed);
+	g_clear_pointer(&original, g_free);
 	gtk_tree_path_free(first);
 	gtk_widget_destroy(assistant);
 	assistant = NULL;

@@ -105,8 +105,8 @@ class Handler(BaseHTTPRequestHandler):
                 assert 'helper_function' in context['requested_sources'][0]['text']
                 answer = {'explanation': 'Found the helper definition.',
                           'action': {'kind': 'search-results', 'matches': [
-                              {'path': 'helper.c', 'line': 1, 'label': 'Helper definition'},
-                              {'path': 'helper.c', 'line': 1, 'label': 'Duplicate'}]}}
+                              {'path': 'helper.c', 'line': 2, 'label': 'Helper definition'},
+                              {'path': 'helper.c', 'line': 2, 'label': 'Duplicate'}]}}
         if data['model'] in ('project-report', 'project-empty-report'):
             day = 'today' if data['model'] == 'project-report' else '2001-01-01'
             answer = {'explanation': 'Opening the local report.',

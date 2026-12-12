@@ -4179,3 +4179,4 @@ Find matches in the provided search context. If there is not enough context, sug
 Source matches	Совпадения в исходниках
 Double-click a match to open its source	Дважды щёлкните по совпадению, чтобы открыть исходник
 The search source has changed or is unavailable. Run the search again.	Исходник изменился или недоступен. Повторите поиск.
+Source match moved to line %u.	Совпадение теперь на строке %u.
