@@ -309,3 +309,15 @@ Continue the previous exercise. In the commit that restores the broken selector,
 ![From a broken form to a rehearsed transfer](../media/automatic-regression-investigation.svg)
 
 A reduction checks up to 40 candidate sets per run and handles up to 60 actions or fragments. The result is a verified subset within that budget. File additions, deletions, mode changes and binary changes are treated as whole units. A rehearsed transfer supports up to 128 UTF-8 files of 1 MiB each.
+
+## Fix double submission and verify normal submission and retry after an error
+
+Use the [complete form, local server and scenario suite](../ru/automatic-ai-tutorial.md#исправить-двойную-отправку-формы-и-доказать-что-обычная-отправка-и-повтор-после-ошибки) from the Russian exercise. Select Chromium and `index.html` with `750 --dev 'node server.cjs' --scenario forms.json --coverage`.
+
+1. Confirm that a single click submits once, a double click reproduces two `POST /save` requests, and a server error permits retry. The suite checks request counts, DOM element counts and retained field values. `allowHttp` permits an exact same-origin route and status code during the intended failure case.
+2. Ask automatic AI to prevent concurrent submissions while allowing retry after a response or failed request. In the repaired branch, rerun the entire saved suite.
+3. Open **Investigate saved revisions… → Compare browser scenario variants** and select the normal-submit case. Compare the full case and variations with empty, whitespace and long values, double submission and network latency. Export the suite if a variation needs different expected results, such as zero requests for empty input.
+4. Inspect the cases that executed changed browser functions and open their committed source. **Review impact…** opens the static callers, dependencies and related test files. Observed coverage reports executed named browser functions and uses available source maps.
+5. Open **Checks and trade-offs** to compare saved branches by checks, median time, peak heap and changed lines. Time and memory are available when the run collected them. Choose limits and pin checks for a branch. Save an affected file and confirm the offered background rerun. Its report shows changes since the last successful check.
+
+![Form assertions, source evidence and the next saved edit](../media/automatic-form-assurance.svg)

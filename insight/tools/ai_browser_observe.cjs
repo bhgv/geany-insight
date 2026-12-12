@@ -9,6 +9,7 @@ const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
 const development = require('./ai_browser_server.cjs');
+const {collectCoverage, countRequest, expectedError} = require('./ai_browser_contracts.cjs');
 const {casesOf, installRecorder, replay} = require('./ai_browser_scenarios.cjs');
 const {Inspector, inProject, operations, sourceMarker, write} = require('./ai_node_observe.cjs');
 
@@ -63,6 +64,8 @@ class Browser extends Inspector {
         this.settled = false;
         this.action = 0;
         this.caseTime = 0;
+        this.caseRequests = new Map((config.case?.checks ?? []).filter(check => check.kind === 'request-count')
+            .map(check => [check.method + ' ' + check.path, 0]));
         let buffer = '';
         child.stdio[4].setEncoding('utf8');
         child.stdio[4].on('data', chunk => {
@@ -176,9 +179,12 @@ class Browser extends Inspector {
             const message = params.args.map(arg => String(arg.value ?? arg.description ?? arg.type).slice(0, 400)).join(' ');
             this.consoleEntry('Console ' + params.type + ': ' + message, params.stackTrace,
                               params.type === 'error' || params.type === 'assert');
+        } else if (method === 'Network.requestWillBeSent' && this.caseRequests.size) {
+            countRequest(this, params.request);
         } else if (method === 'Network.responseReceived') {
             const item = params.response;
-            if (item.status >= 400 && ['Document', 'Script', 'Stylesheet', 'Fetch', 'XHR'].includes(params.type))
+            if (item.status >= 400 && !expectedError(this, item) &&
+                ['Document', 'Script', 'Stylesheet', 'Fetch', 'XHR'].includes(params.type))
                 this.consoleEntry(`HTTP ${item.status} · ${item.url}`, null, true);
         } else if (method === 'Target.detachedFromTarget' && params.sessionId === this.session && !this.done) {
             this.finish(1, 'The browser tab closed before the scenario finished.');
@@ -191,10 +197,13 @@ class Browser extends Inspector {
                 return;
             }
             setTimeout(() => {
-                if (this.waiting && !this.done)
+                if (this.done) return;
+                if (this.waiting) {
                     this.finish(1, 'The page finished before the requested browser observation.');
-                else
-                    this.finish(this.errorSeen ? 1 : 0);
+                    return;
+                }
+                collectCoverage(this).then(() => this.finish(this.errorSeen ? 1 : 0),
+                    error => this.finish(2, error.message));
             }, this.config.settle).unref();
         }
     }
@@ -212,6 +221,14 @@ class Browser extends Inspector {
             await this.arm(this.config.observations[0]);
         }
         await this.post('Network.enable');
+        if (this.config.case?.latency) {
+            await this.post('Network.emulateNetworkConditions', {offline: false, latency: this.config.case.latency,
+                downloadThroughput: -1, uploadThroughput: -1});
+        }
+        if (this.config.coverage) {
+            await this.post('Profiler.enable');
+            await this.post('Profiler.startPreciseCoverage', {callCount: true, detailed: false});
+        }
         await this.post('Page.enable');
         if (this.config.record)
             this.recordEvent = await installRecorder(this, this.config.record);
@@ -323,6 +340,7 @@ async function runSession(config, origin, webRoot) {
 async function run(config) {
     const cases = config.plan != null ? casesOf(config.plan) : null;
     config.logBudget = {remaining: 15000};
+    config.coverageBudget = {remaining: 36};
     const webRoot = fs.realpathSync(config.dev ? process.cwd() : path.dirname(config.entry));
     const deadline = Date.now() + config.timeout * 1000;
     const server = config.dev ? await development.start(config.dev, webRoot, Math.min(config.timeout, 25)) :

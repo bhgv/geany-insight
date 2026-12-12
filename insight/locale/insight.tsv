@@ -4608,3 +4608,31 @@ Mode	Режим
 Check	Проверка
 Repeats	Повторы
 Could not prepare an exact transfer. Review conflicts and file limits.	Не удалось подготовить точный перенос. Проверьте конфликты и ограничения на файлы.
+Compare browser scenario variants	Сравнить варианты сценария браузера
+Save browser scenario	Сохранить сценарий браузера
+Executed changed function	Выполненная изменённая функция
+Related test from graph	Связанный тест по графу
+Affected caller	Затронутый вызов
+Checks and trade-offs	Проверки и компромиссы
+Pinned checks…	Закреплённые проверки…
+Unpin checks	Открепить проверки
+Pin checks after saves	Закрепить проверки после сохранения
+Changes since last successful check	Изменения с последней успешной проверки
+Over limit	Превышен лимит
+Within limits	В пределах лимитов
+Trade-off	Компромисс
+Another variant is at least as good	Есть вариант не хуже по всем метрикам
+Time limit (ms)	Лимит времени (мс)
+Heap limit (MiB)	Лимит кучи (МиБ)
+Changed line limit	Лимит строк правки
+0 means no limit	0 — без ограничения
+The measurements have different or missing environments.	Окружения замеров различаются или не записаны.
+Median time (ms)	Медиана времени (мс)
+Peak heap (MiB)	Пик кучи (МиБ)
+Changed lines	Изменённые строки
+Limits	Лимиты
+Recorded cases	Записанные сценарии
+Select an experiment with a saved source change.	Выберите эксперимент с сохранённой правкой исходников.
+Could not prepare the pinned project check.	Не удалось подготовить закреплённую проверку проекта.
+Save the experiment snapshot and repeat its pinned checks?	Сохранить снимок эксперимента и повторить его закреплённые проверки?
+Repeat pinned checks on the saved project?	Повторить закреплённые проверки для сохранённого проекта?

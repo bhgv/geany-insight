@@ -404,6 +404,8 @@ void insight_ai_investigation_worker(GTask *task, G_GNUC_UNUSED gpointer object,
 	}
 	else if (job->mode == INVESTIGATE_FLAKY)
 		measure_flakiness(&reduction);
+	else if (job->mode == INVESTIGATE_MUTATIONS)
+		insight_ai_assurance_browser(job, cancel);
 	else
 		inspect_patch(&reduction);
 	g_free(reduction.failure);
@@ -419,7 +421,7 @@ void insight_ai_investigation_worker(GTask *task, G_GNUC_UNUSED gpointer object,
 	g_key_file_set_string(record, "investigation", "log", job->log->str);
 	if (job->branch)
 		g_key_file_set_string(record, "investigation", "branch", job->branch);
-	if (job->mode == INVESTIGATE_SCENARIO && job->success)
+	if ((job->mode == INVESTIGATE_SCENARIO || job->mode == INVESTIGATE_MUTATIONS) && job->success)
 		g_key_file_set_string(record, "investigation", "scenario", job->scenario);
 	if (!insight_experiment_store(job->recipe->directory, "automatic-investigations", job->id, record))
 		g_string_append(job->log, "Could not save investigation history.\n");

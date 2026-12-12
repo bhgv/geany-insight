@@ -8,6 +8,7 @@ on:
       - .github/workflows/insight-project-language-debug.yml
       - src/insight-ai-automatic*
       - src/insight-ai-investigation*
+      - src/insight-ai-assurance*
       - src/insight-experiment-environment.*
       - src/insight-ai-language-debug*
       - src/insight-ai-debug-sources.c

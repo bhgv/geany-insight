@@ -313,3 +313,112 @@ require=debug;
 ![От сбоя формы до проверенного переноса](../media/automatic-regression-investigation.svg)
 
 Поиск сокращения проверяет до 40 наборов на запуск и берёт до 60 действий или фрагментов. Он даёт проверенный набор в пределах этого бюджета. Добавление и удаление файлов, смена режима и бинарные правки проверяются целиком. В пробный перенос входят до 128 файлов UTF-8 размером до 1 МиБ каждый.
+
+## Исправить двойную отправку формы и доказать, что обычная отправка и повтор после ошибки работают
+
+Создай проект с тремя файлами. В примере первая отправка имени `retry` возвращает `503`, а следующая в том же сеансе проходит. Обычная отправка проходит сразу. Задержка позволяет увидеть дубль при двух нажатиях подряд.
+
+**`index.html`**
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<form><input id="name"><button id="send">Отправить</button></form>
+<p id="status"></p><ul id="rows"></ul>
+<script src="/form.js"></script>
+```
+
+**`form.js`**
+
+```js
+const field = document.querySelector('#name');
+const status = document.querySelector('#status');
+const session = crypto.randomUUID();
+
+async function submit(event) {
+    event.preventDefault();
+    const response = await fetch('/save', {
+        method: 'POST', headers: {'X-Session': session}, body: field.value
+    });
+    status.textContent = response.ok ? 'Сохранено' : 'Можно повторить';
+    if (response.ok) document.querySelector('#rows').append(document.createElement('li'));
+}
+
+document.querySelector('form').addEventListener('submit', submit);
+```
+
+**`server.cjs`**
+
+```js
+const fs = require('node:fs');
+const http = require('node:http');
+const failed = new Set();
+
+http.createServer((request, response) => {
+    if (request.method === 'POST' && request.url === '/save') {
+        let name = '';
+        request.setEncoding('utf8');
+        request.on('data', chunk => { name += chunk; });
+        request.on('end', () => {
+            const session = request.headers['x-session'];
+            const reject = name === 'retry' && !failed.has(session);
+            if (reject) failed.add(session);
+            setTimeout(() => { response.statusCode = reject ? 503 : 200; response.end(); }, 180);
+        });
+        return;
+    }
+    if (request.url === '/form.js') {
+        response.setHeader('content-type', 'text/javascript');
+        response.end(fs.readFileSync('form.js'));
+    } else {
+        response.setHeader('content-type', 'text/html');
+        response.end(fs.readFileSync('index.html'));
+    }
+}).listen(Number(process.env.PORT), '127.0.0.1');
+```
+
+Сохрани `forms.json` со следующими сценариями. `checks` выполняются после последнего действия и паузы браузера. `allowHttp` принимает только ожидаемый код ошибки для конкретного пути того же сервера.
+
+```json
+{
+  "version": 1,
+  "cases": [
+    {"name":"Обычная отправка", "steps":[
+      {"action":"fill", "selector":"#name", "value":"Ada"},
+      {"action":"click", "selector":"#send"},
+      {"action":"text", "selector":"#status", "value":"Сохранено"}
+    ], "checks":[
+      {"kind":"request-count", "method":"POST", "path":"/save", "count":1},
+      {"kind":"element-count", "selector":"#rows li", "count":1}
+    ]},
+    {"name":"Двойное нажатие", "steps":[
+      {"action":"fill", "selector":"#name", "value":"Ada"},
+      {"action":"double-click", "selector":"#send"},
+      {"action":"text", "selector":"#status", "value":"Сохранено"}
+    ], "checks":[
+      {"kind":"request-count", "method":"POST", "path":"/save", "count":1},
+      {"kind":"element-count", "selector":"#rows li", "count":1}
+    ]},
+    {"name":"Повтор после ошибки", "allowHttp":[{"path":"/save", "status":503}], "steps":[
+      {"action":"fill", "selector":"#name", "value":"retry"},
+      {"action":"click", "selector":"#send"},
+      {"action":"text", "selector":"#status", "value":"Можно повторить"},
+      {"action":"click", "selector":"#send"},
+      {"action":"text", "selector":"#status", "value":"Сохранено"}
+    ], "checks":[
+      {"kind":"request-count", "method":"POST", "path":"/save", "count":2},
+      {"kind":"element-count", "selector":"#rows li", "count":1},
+      {"kind":"field-value", "selector":"#name", "value":"retry"}
+    ]}
+  ]
+}
+```
+
+1. Выбери **Chromium**, файл `index.html` и аргументы `750 --dev 'node server.cjs' --scenario forms.json --coverage`. На исходной версии сценарий двойного нажатия должен показать два `POST /save` вместо одного.
+2. Попроси автоматического помощника предотвратить параллельную отправку и разрешить повтор после завершения запроса, включая ошибку. Проверь в отдельной ветке все три сценария и их условия.
+3. В отчёте открой **Исследовать сохранённые версии… → Сравнить варианты сценария браузера**. Выбери исходную и исправленную версии и имя **Обычная отправка**. Geany автоматически проверит варианты с пустым вводом, пробелами, длинной строкой, двойным нажатием и задержкой сети. Условия исходного сценария копируются. Если приложению положено отклонять пустой ввод, сохрани сгенерированный JSON и задай для пустого ввода ожидаемые ноль запросов и ноль записей.
+4. Посмотри, какие затронутые функции выполнил каждый сценарий Chromium. Открой сохранённый исходник из строки отчёта. Через **Оценить влияние…** посмотри вызовы, зависимости и связанные тесты. Связанные тесты определяются графом, а отметка выполнения относится к наблюдаемым именованным функциям браузерного JavaScript и TypeScript с доступной картой исходников.
+5. В **Проверки и компромиссы** сравни ветки по результатам, медиане времени, пику кучи и числу добавленных плюс удалённых строк. Для времени и памяти сначала настрой замер и сбор профиля. Укажи лимиты и выбери подходящую ветку.
+6. Выдели ветку и нажми **Закреплённые проверки… → Закрепить проверки после сохранения**. Сохрани ручную правку в затронутом файле проекта или рабочей копии эксперимента. Geany предложит повторить набор в фоне. В журнале будут исходы этапов и список файлов, изменившихся с последней успешной проверки.
+
+![Проверки формы, связи кода и повтор после правки](../media/automatic-form-assurance.svg)

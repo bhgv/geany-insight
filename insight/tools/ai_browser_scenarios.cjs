@@ -4,6 +4,7 @@
 'use strict';
 const fs = require('node:fs');
 const {performance} = require('node:perf_hooks');
+const {assertContracts, collectCoverage, validateContracts} = require('./ai_browser_contracts.cjs');
 
 const MAX_ACTIONS = 60;
 const WORLD = 'GeanyScenarioRecorder';
@@ -24,6 +25,7 @@ function casesOf(plan) {
         if (item.repeat !== undefined && (!Number.isInteger(item.repeat) || item.repeat < 1 || item.repeat > 5))
             throw new Error('Browser case repeat must be between 1 and 5.');
         for (const step of item.steps) checkStep(step);
+        validateContracts(item);
     }
     return plan.cases;
 }
@@ -31,7 +33,7 @@ function casesOf(plan) {
 /* EN: Reject unsupported actions and cap selector and text values in step.
  * RU: Отклоняет неподдерживаемые действия и ограничивает селектор и текст из step. */
 function checkStep(step) {
-    if (!step || !['click', 'fill', 'press', 'text', 'select'].includes(step.action) ||
+    if (!step || !['click', 'double-click', 'fill', 'press', 'double-press', 'text', 'select'].includes(step.action) ||
         typeof step.selector !== 'string' || !step.selector || step.selector.length > 700 ||
         (['fill', 'text', 'select'].includes(step.action) && (typeof step.value !== 'string' || step.value.length > 1000)))
         throw new Error('Invalid browser action, selector or value.');
@@ -157,11 +159,13 @@ function pageStep(step, origin) {
     const element = document.querySelector(step.selector);
     if (!element || element.disabled) return false;
     if (step.action === 'text') return element.textContent.includes(step.value);
-    if (step.action === 'click') {
+    if (step.action === 'click' || step.action === 'double-click') {
         element.click();
-    } else if (step.action === 'press') {
+        if (step.action === 'double-click') element.click();
+    } else if (step.action === 'press' || step.action === 'double-press') {
         if (!element.form || !element.form.requestSubmit) return false;
         element.form.requestSubmit();
+        if (step.action === 'double-press') element.form.requestSubmit();
     } else {
         const prototype = step.action === 'select' ? HTMLSelectElement.prototype :
             element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -199,14 +203,18 @@ async function replay(browser, item) {
         }
         if (!done || browser.done || browser.errorSeen) {
             const failure = browser.scenarioError || JSON.stringify([step.action, step.selector]);
+            if (!browser.done) await collectCoverage(browser);
             browser.caseResult(1, performance.now() - start, 'Browser action failed at step ' + (index + 1) + '.', failure);
             return;
         }
     }
     const elapsed = Math.max(1, performance.now() - start);
     await pause(browser.config.settle);
-    browser.caseResult(browser.errorSeen || browser.waiting ? 1 : 0, elapsed, undefined,
-        browser.scenarioError || (browser.waiting ? "Pending observation" : ""));
+    if (browser.done) return;
+    const assertion = browser.errorSeen ? '' : await assertContracts(browser, item);
+    await collectCoverage(browser);
+    const failure = browser.scenarioError || assertion || (browser.waiting ? 'Pending observation' : '');
+    browser.caseResult(failure ? 1 : 0, elapsed, assertion || undefined, failure);
 }
 
 module.exports = {casesOf, installRecorder, replay};

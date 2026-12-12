@@ -6,6 +6,7 @@
 #include "../insight/core/diff.h"
 #include "insight-ai-automatic.h"
 #include "insight-ai-investigation.h"
+#include "insight-ai-assurance.h"
 #include "insight-ai-experiment.h"
 #include "insight-ai-language-debug.h"
 #include "insight-ai-change-git.h"
@@ -271,6 +272,14 @@ static void investigate_trial(G_GNUC_UNUSED GtkButton *button, gpointer data)
 	g_free(base);
 }
 
+/* EN: Open the checks and trade-offs for data's selected commit. button is unused.
+ * RU: Открывает проверки и компромиссы для выбранного коммита data. button не используется. */
+static void assurance_trial(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	Report *report = data;
+	insight_ai_assurance_show(report->window, report->root, report->directory, report->record, report->commit);
+}
+
 /* EN: Start a new assistant from data's selected saved commit. button is unused.
  * RU: Запускает нового помощника на выбранном коммите data. button не используется. */
 static void resume_trial(G_GNUC_UNUSED GtkButton *button, gpointer data)
@@ -454,6 +463,11 @@ void insight_ai_automatic_report(GtkWidget *parent, const gchar *project, const 
 	gtk_widget_set_name(investigate, "insight-ai-automatic-investigate");
 	g_signal_connect(investigate, "clicked", G_CALLBACK(investigate_trial), report);
 	gtk_box_pack_start(GTK_BOX(actions), investigate, FALSE, FALSE, 0);
+	GtkWidget *assurance = gtk_button_new_with_label(insight_tr("Checks and trade-offs"));
+	gtk_widget_set_name(assurance, "insight-ai-automatic-assurance");
+	g_signal_connect(assurance, "clicked", G_CALLBACK(assurance_trial), report);
+	gtk_widget_set_halign(assurance, GTK_ALIGN_START);
+	gtk_box_pack_start(GTK_BOX(box), assurance, FALSE, FALSE, 0);
 	if (incomplete && report->id)
 	{
 		GtkWidget *checkpoint = gtk_button_new_with_label(insight_tr("Resume saved checkpoint"));

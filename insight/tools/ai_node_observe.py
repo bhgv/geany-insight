@@ -37,6 +37,7 @@ def browser_options(args):
     parser = argparse.ArgumentParser(prog='Chromium project debugger', allow_abbrev=False)
     parser.add_argument('settle', type=int, nargs='?', default=750)
     parser.add_argument('--dev')
+    parser.add_argument('--coverage', action='store_true')
     parser.add_argument('--route', default='/')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--scenario', type=Path)
@@ -91,6 +92,7 @@ def observe_browser(root, argv, observations, timeout):
         config.write_text(json.dumps({'entry': str(entry), 'root': root, 'browser': browser, 'settle': options.settle,
                                       'record': str(options.record) if options.record else None, 'plan': plan,
                                       'dev': options.dev, 'route': options.route,
+                                      'coverage': options.coverage and not observations and not options.record,
                                       'observations': observations, 'timeout': timeout}), encoding='utf-8')
         return subprocess.call([node, str(helper), str(config)], stdin=subprocess.DEVNULL,
                                timeout=timeout + 4)

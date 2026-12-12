@@ -186,6 +186,77 @@ class Projects(unittest.TestCase):
             self.assertIn('BROWSER-CASE\tSubmit\t0\t', passed.stdout)
             self.assertRegex(passed.stdout, r'BROWSER-CASE\tTitle\t0\t\d+,\d+')
 
+    # EN: Discover duplicate requests, verify final DOM/field contracts, and collect executed function evidence.
+    # RU: Выявляет лишние запросы, проверяет DOM и поле и собирает сведения о выполненной функции.
+    def test_browser_side_effects_and_mutations(self):
+        if not os.environ.get('GEANY_INSIGHT_CHROMIUM'):
+            self.skipTest('Set GEANY_INSIGHT_CHROMIUM to exercise a real browser')
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            entry = root / 'package.json'
+            entry.write_text('{}', encoding='utf-8')
+            (root / 'index.html').write_text('<!doctype html><form><input id="name"><button id="send">Go</button>'
+                '</form><p id="status"></p><div id="rows"></div><script src="/form.js"></script>', encoding='utf-8')
+            (root / 'server.cjs').write_text(
+                "const fs = require('node:fs');\nlet retry = 0;\n"
+                "require('node:http').createServer((req, res) => {\n"
+                " if (req.method === 'POST' && ['/save', '/retry'].includes(req.url)) {\n"
+                "   res.statusCode = req.url === '/save' || retry++ === 0 ? 503 : 200;\n"
+                "   setTimeout(() => res.end('reply'), 100); return;\n"
+                " }\n"
+                " const script = req.url === '/form.js';\n"
+                " res.setHeader('content-type', script ? 'text/javascript' : 'text/html');\n"
+                " res.end(fs.readFileSync(script ? 'form.js' : 'index.html'));\n"
+                "}).listen(Number(process.env.PORT), '127.0.0.1');\n", encoding='utf-8')
+            source = root / 'form.js'
+            broken = ("let busy = false;\n"
+                      "async function submit(event) {\n"
+                      " event.preventDefault();\n"
+                      " const endpoint = document.querySelector('#name').value === 'Retry' ? '/retry' : '/save';\n"
+                      " const response = await fetch(endpoint, {method:'POST'});\n"
+                      " document.querySelector('#status').textContent = response.ok ? 'Saved' : 'Retry';\n"
+                      " if (response.ok) document.querySelector('#rows').append(document.createElement('span'));\n"
+                      " busy = false;\n}\n"
+                      "document.querySelector('form').addEventListener('submit', submit);\n")
+            source.write_text(broken, encoding='utf-8')
+            scenario = root / 'scenario.json'
+            scenario.write_text(json.dumps({'version': 1, 'cases': [{
+                'name': 'Save', 'steps': [{'action': 'fill', 'selector': '#name', 'value': 'Ada'},
+                                          {'action': 'click', 'selector': '#send'}],
+                'allowHttp': [{'path': '/save', 'status': 503}],
+                'checks': [{'kind': 'request-count', 'method': 'POST', 'path': '/save', 'count': 1},
+                           {'kind': 'element-count', 'selector': '#rows span', 'count': 0},
+                           {'kind': 'field-value', 'selector': '#name', 'value': 'Ada'}]}]}), encoding='utf-8')
+            suite = root / 'variants.json'
+            generate = invoke(root, sys.executable, '-I', str(TOOLS / 'ai_reduce_browser_scenario.py'),
+                              str(scenario), 'Save', '--variants', str(suite))
+            self.assertEqual(generate.returncode, 0, generate.stdout)
+            self.assertEqual(len(json.loads(suite.read_text(encoding='utf-8'))['cases']), 6)
+            args = [sys.executable, '-I', str(TOOLS / 'ai_automatic_debug.py'), 'chromium', str(root), str(entry),
+                    '30', '0', '300', '--dev', 'node server.cjs', '--scenario', str(suite), '--coverage']
+            failed = invoke(root, *args)
+            self.assertEqual(failed.returncode, 1, failed.stdout)
+            self.assertIn('request-count · POST /save · expected 1, observed 2', failed.stdout)
+            self.assertIn('BROWSER-COVERAGE\t5. Double submission\tform.js\t2\tsubmit', failed.stdout)
+            source.write_text(broken.replace(" const response", " if (busy) return; busy = true;\n const response"), encoding='utf-8')
+            plan = json.loads(suite.read_text(encoding='utf-8'))
+            plan['cases'].append({'name': 'Retry after error', 'steps': [
+                {'action': 'fill', 'selector': '#name', 'value': 'Retry'},
+                {'action': 'click', 'selector': '#send'},
+                {'action': 'text', 'selector': '#status', 'value': 'Retry'},
+                {'action': 'click', 'selector': '#send'},
+                {'action': 'text', 'selector': '#status', 'value': 'Saved'}],
+                'allowHttp': [{'path': '/retry', 'status': 503}],
+                'checks': [{'kind': 'request-count', 'method': 'POST', 'path': '/retry', 'count': 2},
+                           {'kind': 'element-count', 'selector': '#rows span', 'count': 1},
+                           {'kind': 'field-value', 'selector': '#name', 'value': 'Retry'}]})
+            suite.write_text(json.dumps(plan), encoding='utf-8')
+            passed = invoke(root, *args)
+            self.assertEqual(passed.returncode, 0, passed.stdout)
+            self.assertIn('BROWSER-CASE\tRetry after error\t0\t', passed.stdout)
+            self.assertIn('BROWSER-CASE\t5. Double submission\t0\t', passed.stdout)
+            self.assertIn('BROWSER-CASE\t6. Slow responses\t0\t', passed.stdout)
+
     # EN: Preserve literal arguments and report both successful and failing commands in a test matrix.
     # RU: Сохраняет буквальные аргументы и показывает успешные и неуспешные команды матрицы тестов.
     def test_command_matrix(self):

@@ -25,9 +25,46 @@ def load_case(path, name):
     if len(matching) != 1:
         raise ValueError('Choose one case by its exact name: ' + ', '.join(case['name'] for case in cases))
     case = matching[0]
-    if not isinstance(case.get('steps'), list) or not 1 <= len(case['steps']) <= 60:
+    if (not isinstance(case.get('steps'), list) or not 1 <= len(case['steps']) <= 60 or
+            any(not isinstance(step, dict) for step in case['steps'])):
         raise ValueError('Expected one to sixty browser actions.')
     return case
+
+
+# EN: Write at most six named, deterministic variants of case to destination, keeping its assertions.
+# RU: Пишет до шести именованных вариантов case в destination, сохраняя проверки.
+def write_variants(case, destination):
+    from copy import deepcopy
+
+    original = deepcopy(case)
+    original.pop('repeat', None)
+    variants = [original]
+    fill = next((index for index, step in enumerate(case['steps']) if step.get('action') == 'fill'), None)
+    submit = next((index for index, step in reversed(list(enumerate(case['steps'])))
+                   if step.get('action') in ('click', 'press')), None)
+    if fill is not None:
+        field = case['steps'][fill]
+        for name, value in (('Empty input', ''), ('Whitespace', '   '), ('Long input', 'a' * 512)):
+            if value == field['value']:
+                continue
+            item = {**deepcopy(original), 'name': name}
+            item['steps'][fill]['value'] = value
+            for check in item.get('checks', []):
+                if (check.get('kind') == 'field-value' and check.get('selector') == field['selector'] and
+                        check.get('value') == field['value']):
+                    check['value'] = value
+            variants.append(item)
+    if submit is not None:
+        item = {**deepcopy(original), 'name': 'Double submission'}
+        item['steps'][submit]['action'] = 'double-' + item['steps'][submit]['action']
+        variants.append(item)
+    variants.append({**deepcopy(original), 'name': 'Slow responses', 'latency': max(350, original.get('latency', 0))})
+    for index, item in enumerate(variants):
+        item['name'] = f"{index + 1}. {item['name'][:95]}"
+    data = json.dumps({'version': 1, 'cases': variants}, ensure_ascii=False, indent=2) + '\n'
+    if len(data.encode('utf-8')) > 32768:
+        raise ValueError('The generated suite exceeds 32 KiB. Reduce the input case first.')
+    Path(destination).write_text(data, encoding='utf-8')
 
 
 # EN: Print the action count or write the nonempty subset selected by a hex bitmask.
@@ -39,6 +76,9 @@ def main():
         print(len(case['steps']))
         return
     mask, destination = selection
+    if mask == '--variants':
+        write_variants(case, destination)
+        return
     bits = int(mask, 16)
     if not 0 < bits < (1 << len(case['steps'])):
         raise ValueError('The selected browser actions are outside the case.')

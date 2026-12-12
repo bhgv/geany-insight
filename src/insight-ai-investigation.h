@@ -7,7 +7,7 @@
 #include "insight-experiment-transfer-data.h"
 
 typedef enum { INVESTIGATE_SCENARIO, INVESTIGATE_CAUSE, INVESTIGATE_REPAIR,
-	INVESTIGATE_TRANSFER, INVESTIGATE_FLAKY } InvestigationMode;
+	INVESTIGATE_TRANSFER, INVESTIGATE_FLAKY, INVESTIGATE_MUTATIONS } InvestigationMode;
 typedef enum { INVESTIGATE_BUILD, INVESTIGATE_DEBUG, INVESTIGATE_TEST, INVESTIGATE_REGRESSION } InvestigationPhase;
 
 typedef struct
@@ -32,4 +32,5 @@ gchar *insight_investigation_commit(Investigation *job, const gchar *tree,
 gboolean insight_investigation_prepare_transfer(Investigation *job, const gchar *working,
 	const gchar *tree, const GPtrArray *parts, GCancellable *cancel);
 gboolean insight_investigation_transfer(Investigation *job, GError **error);
+void insight_ai_assurance_browser(Investigation *job, GCancellable *cancel);
 #endif

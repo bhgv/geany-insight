@@ -31,6 +31,11 @@ static gboolean fixture_investigation_step(gpointer data)
 			g_assert_nonnull(strstr(log, "Retained fragments\n2\n"));
 			g_assert_nonnull(strstr(log, "BROWSER-TOOL\tChromium\t"));
 		}
+		if (fixture->mode == INVESTIGATE_MUTATIONS)
+		{
+			g_assert_nonnull(strstr(log, "Executed changed function"));
+			g_assert_nonnull(strstr(log, "SOURCE\tsource.ts\t"));
+		}
 		g_free(log);
 		fixture->checked = TRUE;
 		gtk_dialog_response(GTK_DIALOG(result), fixture->apply ? GTK_RESPONSE_APPLY : GTK_RESPONSE_CLOSE);

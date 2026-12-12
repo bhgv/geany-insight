@@ -16,6 +16,27 @@ static const gchar swift_language_source[] = "func compute(seed: Int = 1) -> Int
 static const gchar swift_relative[] = "Sources/Demo/Score.swift";
 static gboolean swift_fixture, browser_fixture;
 
+/* EN: Select the tested repair in the trade-off table and enable its pinned checks. data is unused.
+ * RU: Выбирает проверенную ветку в таблице и закрепляет её проверки. data не используется. */
+static gboolean fixture_pin_checks(G_GNUC_UNUSED gpointer data)
+{
+	static gboolean pinned;
+	GtkWidget *pin = top("insight-ai-pinned-result");
+	if (pin)
+	{
+		pinned = TRUE;
+		gtk_dialog_response(GTK_DIALOG(pin), GTK_RESPONSE_ACCEPT);
+		return G_SOURCE_CONTINUE;
+	}
+	GtkWidget *dialog = top("insight-ai-assurance");
+	if (!dialog)
+		return G_SOURCE_CONTINUE;
+	GtkWidget *table = named(dialog, "insight-ai-assurance-table");
+	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(GTK_TREE_VIEW(table)), NULL), ==, 2);
+	gtk_dialog_response(GTK_DIALOG(dialog), pinned ? GTK_RESPONSE_CLOSE : 1);
+	return pinned ? G_SOURCE_REMOVE : G_SOURCE_CONTINUE;
+}
+
 /* EN: Return the saved project path for the TypeScript or SwiftPM fixture.
  * RU: Возвращает путь сохранённого файла теста TypeScript или SwiftPM. */
 static const gchar *language_source_path(void)
@@ -206,6 +227,7 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 			gchar *correct = g_key_file_get_string(record, "trial-1", "commit", NULL);
 			gchar *broken = g_key_file_get_string(record, "trial-0", "commit", NULL);
 			run_fixture_investigation(report, INVESTIGATE_SCENARIO, correct, broken, "Submit form", "BROWSER-FAIL", FALSE);
+			run_fixture_investigation(report, INVESTIGATE_MUTATIONS, broken, correct, "Submit form", "Double submission", FALSE);
 			g_free(correct);
 			g_free(broken);
 			g_key_file_unref(record);
@@ -252,22 +274,55 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 	}
 	else
 	{
-		if (g_object_get_data(G_OBJECT(review), "insight-ai-busy"))
+		if (stage == 3 && g_object_get_data(G_OBJECT(review), "insight-ai-busy"))
 			return G_SOURCE_CONTINUE;
-		gchar *reply = text("insight-ai-answer");
-		g_assert_nonnull(strstr(reply, "Observed repaired code at its exact commit."));
-		g_free(reply);
-		assert_source(swift_fixture ? swift_language_source : language_source);
-		if (browser_fixture)
+		if (stage == 3)
 		{
-			scintilla_send_message(source->editor->sci, SCI_APPENDTEXT, strlen("// newer work\n"), (sptr_t)"// newer work\n");
-			g_assert_true(document_save_file(source, FALSE));
-			run_fixture_investigation(report, INVESTIGATE_TRANSFER, NULL, NULL, NULL, "BROWSER-CASE", TRUE);
-			gchar *updated = NULL;
-			g_assert_true(g_file_get_contents(path, &updated, NULL, NULL));
-			g_assert_nonnull(strstr(updated, "score: number = 2"));
-			g_assert_nonnull(strstr(updated, "// newer work"));
-			g_free(updated);
+			gchar *reply = text("insight-ai-answer");
+			g_assert_nonnull(strstr(reply, "Observed repaired code at its exact commit."));
+			g_free(reply);
+			assert_source(swift_fixture ? swift_language_source : language_source);
+			if (browser_fixture)
+			{
+				scintilla_send_message(source->editor->sci, SCI_APPENDTEXT, strlen("// newer work\n"), (sptr_t)"// newer work\n");
+				g_assert_true(document_save_file(source, FALSE));
+				run_fixture_investigation(report, INVESTIGATE_TRANSFER, NULL, NULL, NULL, "BROWSER-CASE", TRUE);
+				gchar *updated = NULL;
+				g_assert_true(g_file_get_contents(path, &updated, NULL, NULL));
+				g_assert_nonnull(strstr(updated, "score: number = 2"));
+				g_assert_nonnull(strstr(updated, "// newer work"));
+				g_free(updated);
+				g_timeout_add(50, fixture_pin_checks, NULL);
+				experiment_click(report, "insight-ai-automatic-assurance");
+				const gchar *edit = "// pinned checks rerun\n";
+				scintilla_send_message(source->editor->sci, SCI_APPENDTEXT, strlen(edit), (sptr_t)edit);
+				g_assert_true(document_save_file(source, FALSE));
+				stage++;
+				return G_SOURCE_CONTINUE;
+			}
+		}
+		else if (stage == 4)
+		{
+			GtkWidget *offer = top("insight-ai-pinned-offer");
+			if (!offer)
+				return G_SOURCE_CONTINUE;
+			gtk_dialog_response(GTK_DIALOG(offer), GTK_RESPONSE_ACCEPT);
+			stage++;
+			return G_SOURCE_CONTINUE;
+		}
+		else
+		{
+			GtkWidget *result = top("insight-ai-pinned-result");
+			g_assert_nonnull(result);
+			GtkWidget *button = gtk_dialog_get_widget_for_response(GTK_DIALOG(result), GTK_RESPONSE_CLOSE);
+			if (strcmp(gtk_button_get_label(GTK_BUTTON(button)), "Close"))
+				return G_SOURCE_CONTINUE;
+			gchar *log = report_diff_text(result, "insight-ai-pinned-output");
+			g_assert_true(g_str_has_prefix(log, "Passed · "));
+			g_assert_nonnull(strstr(log, "Changes since last successful check"));
+			g_assert_nonnull(strstr(log, "BROWSER-CASE\tSubmit form\t0\t"));
+			g_free(log);
+			gtk_widget_destroy(result);
 		}
 		gtk_widget_destroy(review);
 		gtk_widget_destroy(manual);

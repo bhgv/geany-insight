@@ -6,6 +6,7 @@
 #include "insight-ai-change-git.h"
 #include "insight-ai-drafts.h"
 #include "insight-project-git.h"
+#include "insight-ai-assurance.h"
 #include "insight-experiment-transfer-data.h"
 #include "insight-workbench.h"
 #include "project.h"
@@ -403,6 +404,7 @@ static void submit(StateJob *job)
  * RU: Ставит в очередь length байтов bytes для path проекта, включая первое сохранение черновика. */
 void insight_project_git_saved(const gchar *path, const gchar *bytes, gsize length)
 {
+	insight_ai_pinned_saved(path);
 	if (!path || git_admin_path(path) || (!insight_workbench_path_in_project(path) && !insight_ai_drafts_project_has(path)))
 		return;
 	StateJob *job = current_job();

@@ -5,16 +5,18 @@
 #include "insight-ai-investigation.h"
 #include "insight-ai-change-git.h"
 #include "insight-experiment-git.h"
+#include "insight-ai-language-debug.h"
+#include "insight-experiment-graph.h"
 #include "insight-i18n.h"
 #include "insight-project-git.h"
 #include "ui_utils.h"
 #include <string.h>
 
 static const gchar *labels[] = {"Reduce browser scenario", "Isolate regression fragments", "Reduce repair patch",
-	"Rehearse transfer to current project", "Measure intermittent failures"};
-enum { INVESTIGATION_COMPARE = 3, INVESTIGATION_REHEARSE, INVESTIGATION_EXPORT, INVESTIGATION_HISTORY };
+	"Rehearse transfer to current project", "Measure intermittent failures", "Compare browser scenario variants"};
+enum { INVESTIGATION_COMPARE = 3, INVESTIGATION_REHEARSE, INVESTIGATION_EXPORT, INVESTIGATION_HISTORY, INVESTIGATION_IMPACT };
 
-typedef struct { GtkWidget *dialog, *status, *output; } ResultView;
+typedef struct { GtkWidget *dialog, *status, *output, *sources; } ResultView;
 
 /* EN: Return a text view packed in a scroll container into box, initialized with text.
  * RU: Добавляет к box прокручиваемое текстовое поле и заполняет его значением text. */
@@ -97,7 +99,7 @@ static gboolean phase_configured(const Investigation *job)
 	const InsightAiAutomatic *recipe = job->recipe;
 	if (job->mode == INVESTIGATE_REPAIR || job->mode == INVESTIGATE_TRANSFER)
 		return *recipe->build || *recipe->test || *recipe->executable || recipe->fixed_regression_text;
-	if (job->mode == INVESTIGATE_SCENARIO)
+	if (job->mode == INVESTIGATE_SCENARIO || job->mode == INVESTIGATE_MUTATIONS)
 		return !g_strcmp0(recipe->language, "chromium") && *recipe->executable;
 	if (job->phase == INVESTIGATE_BUILD)
 		return *recipe->build;
@@ -144,7 +146,7 @@ static void show_saved(GtkWidget *parent, const gchar *directory)
 		GKeyFile *item = insight_experiment_load(directory, "automatic-investigations", id);
 		if (!item)
 			continue;
-		gint mode = CLAMP(g_key_file_get_integer(item, "investigation", "mode", NULL), 0, INVESTIGATE_FLAKY);
+		gint mode = CLAMP(g_key_file_get_integer(item, "investigation", "mode", NULL), 0, INVESTIGATE_MUTATIONS);
 		gchar *tip = g_key_file_get_string(item, "investigation", "tip", NULL);
 		GDateTime *date = g_date_time_new_from_unix_local(g_key_file_get_int64(item, "investigation", "time", NULL) / G_USEC_PER_SEC);
 		gchar *when = date ? g_date_time_format(date, "%x %X") : g_strdup("");
@@ -201,7 +203,9 @@ static void result_ready(GObject *object, GAsyncResult *result, gpointer data)
 	gtk_dialog_set_response_sensitive(GTK_DIALOG(view->dialog), INVESTIGATION_COMPARE, success && job->candidate);
 	gtk_dialog_set_response_sensitive(GTK_DIALOG(view->dialog), INVESTIGATION_REHEARSE, success && job->branch && job->mode == INVESTIGATE_REPAIR &&
 		g_strcmp0(job->candidate, job->base));
-	gtk_dialog_set_response_sensitive(GTK_DIALOG(view->dialog), INVESTIGATION_EXPORT, success && job->mode == INVESTIGATE_SCENARIO);
+	gtk_dialog_set_response_sensitive(GTK_DIALOG(view->dialog), INVESTIGATION_EXPORT, success && job->scenario &&
+		(job->mode == INVESTIGATE_SCENARIO || job->mode == INVESTIGATE_MUTATIONS));
+	insight_ai_debug_sources_update(view->sources, job->tip, job->log->str);
 }
 
 /* EN: Open the raw diff of job's saved variant against its full original or the rehearsed starting snapshot.
@@ -232,10 +236,15 @@ static gchar *run_investigation(GtkWidget *parent, Investigation *job)
 	gtk_box_pack_start(GTK_BOX(box), view.status, FALSE, FALSE, 8);
 	view.output = log_view(box, "");
 	gtk_widget_set_name(view.output, "insight-ai-investigation-log");
-	const gchar *buttons[] = {"Transfer rehearsed changes", "Compare investigation result", "Rehearse this repair…", "Save reduced scenario"};
+	view.sources = insight_ai_debug_sources(GTK_WINDOW(view.dialog), job->recipe->directory);
+	gtk_box_pack_start(GTK_BOX(box), view.sources, FALSE, TRUE, 0);
+	gboolean scenario = job->mode == INVESTIGATE_SCENARIO || job->mode == INVESTIGATE_MUTATIONS;
+	const gchar *buttons[] = {"Transfer rehearsed changes", "Compare investigation result", "Rehearse this repair…", "Save browser scenario"};
 	const gint responses[] = {GTK_RESPONSE_APPLY, INVESTIGATION_COMPARE, INVESTIGATION_REHEARSE, INVESTIGATION_EXPORT};
-	const gboolean visible[] = {job->mode == INVESTIGATE_TRANSFER, job->mode != INVESTIGATE_SCENARIO && job->mode != INVESTIGATE_FLAKY,
-		job->mode == INVESTIGATE_REPAIR, job->mode == INVESTIGATE_SCENARIO};
+	const gboolean visible[] = {job->mode == INVESTIGATE_TRANSFER, !scenario && job->mode != INVESTIGATE_FLAKY,
+		job->mode == INVESTIGATE_REPAIR, scenario};
+	if (job->mode == INVESTIGATE_MUTATIONS)
+		gtk_dialog_add_button(GTK_DIALOG(view.dialog), insight_tr("Review impact…"), INVESTIGATION_IMPACT);
 	for (guint n = 0; n < G_N_ELEMENTS(responses); n++)
 		if (visible[n])
 			gtk_dialog_add_button(GTK_DIALOG(view.dialog), insight_tr(buttons[n]), responses[n]);
@@ -266,6 +275,8 @@ static gchar *run_investigation(GtkWidget *parent, Investigation *job)
 			compare_result(view.dialog, job);
 		else if (response == INVESTIGATION_EXPORT && job->success)
 			export_scenario(view.dialog, job->scenario);
+		else if (response == INVESTIGATION_IMPACT)
+			insight_experiment_graph_show(view.dialog, job->recipe->directory, job->base, job->tip, NULL, job->recipe->root, TRUE);
 		else
 		{
 			if (response == INVESTIGATION_REHEARSE && job->candidate)
@@ -287,7 +298,7 @@ static void mode_changed(GtkComboBox *mode, gpointer data)
 	gint active = gtk_combo_box_get_active(mode);
 	gtk_widget_set_sensitive(fields[0], active == INVESTIGATE_CAUSE || active == INVESTIGATE_FLAKY);
 	gtk_spin_button_set_range(GTK_SPIN_BUTTON(fields[1]), 2, active == INVESTIGATE_FLAKY ? 20 : 5);
-	gtk_widget_set_sensitive(fields[2], active == INVESTIGATE_SCENARIO);
+	gtk_widget_set_sensitive(fields[2], active == INVESTIGATE_SCENARIO || active == INVESTIGATE_MUTATIONS);
 }
 
 /* EN: Choose an investigation for two saved revisions from record in the active project.
