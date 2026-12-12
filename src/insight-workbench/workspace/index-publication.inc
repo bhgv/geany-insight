@@ -3,6 +3,52 @@
  * RU: Пересборка снимка индекса и публикация событий. */
 
 
+typedef struct
+{
+    gchar *path;
+    gchar *text;
+    TMParserType parser;
+} DraftOverlay;
+
+/* EN: Release the copied draft in data.
+ * RU: Освобождает копию черновика из data. */
+static void draft_overlay_free(gpointer data)
+{
+    DraftOverlay *draft = data;
+    g_free(draft->path);
+    g_free(draft->text);
+    g_free(draft);
+}
+
+/* EN: Capture the active project's drafts in job. Open documents take priority over draft contents.
+ * RU: Копирует черновики проекта в job. Открытые документы имеют приоритет. */
+static GHashTable *capture_draft_overlays(SnapshotJob *job)
+{
+    GHashTable *paths = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    GPtrArray *drafts = wb.workspace_from_project ? insight_ai_drafts_project_paths() : NULL;
+    for (guint i = 0; drafts && i < drafts->len; i++)
+    {
+        const gchar *path = g_ptr_array_index(drafts, i);
+        g_hash_table_add(paths, g_strdup(path));
+        if (document_find_by_filename(path))
+            continue;
+        GeanyFiletype *type = filetypes_detect_from_extension(path);
+        if (!type)
+            continue;
+        filetypes_load_config(type->id, FALSE);
+        if (type->lang < 0)
+            continue;
+        DraftOverlay *draft = g_new0(DraftOverlay, 1);
+        draft->parser = type->lang;
+        draft->path = g_strdup(path);
+        draft->text = insight_ai_drafts_text(path);
+        g_ptr_array_add(job->drafts, draft);
+        g_ptr_array_add(job->paths, g_strdup(path));
+    }
+    g_clear_pointer(&drafts, g_ptr_array_unref);
+    return paths;
+}
+
 /* EN: Queue changed paths and optional symbol names for index listeners.
  * RU: Ставит изменённые пути changed и имена names в очередь подписчиков индекса. */
 static void index_event_publish(GHashTable *changed, GHashTable *names)
@@ -46,6 +92,11 @@ static void snapshot_job_run(GTask *task, gpointer source, gpointer data, GCance
     {
         g_task_return_boolean(task, FALSE);
         return;
+    }
+    for (guint i = 0; j->valid && i < j->drafts->len && !g_cancellable_is_cancelled(cancel); i++)
+    {
+        DraftOverlay *draft = g_ptr_array_index(j->drafts, i);
+        j->valid = draft->text && insight_ai_index_text(j->overlay, draft->path, draft->parser, draft->text);
     }
     j->result = insight_index_clone(j->base);
     gboolean ok = j->valid && j->result != NULL;
@@ -125,6 +176,8 @@ static void refresh_index(void)
     j->previous = insight_index_ref(wb.index);
     j->overlay = insight_index_new();
     j->paths = g_ptr_array_new_with_free_func(g_free);
+    j->drafts = g_ptr_array_new_with_free_func(draft_overlay_free);
+    GHashTable *drafts = capture_draft_overlays(j);
     j->valid = j->overlay != NULL;
     j->epoch = workbench_epoch;
     j->generation = wb.index_generation;
@@ -133,13 +186,15 @@ static void refresh_index(void)
     {
         GeanyDocument *doc = g_ptr_array_index(documents_array, n);
         if (doc->is_valid && doc->file_name &&
-            (!root || insight_project_files_contains(wb.membership, root, doc->file_name)))
+            (!root || g_hash_table_contains(drafts, doc->file_name) ||
+                insight_project_files_contains(wb.membership, root, doc->file_name)))
         {
             g_ptr_array_add(j->paths, g_strdup(doc->file_name));
             if (!insight_native_import(j->overlay, doc->tm_file, doc->file_name))
                 j->valid = FALSE;
         }
     }
+    g_hash_table_unref(drafts);
     g_free(root);
     wb.index_dirty = FALSE;
     wb.snapshot_worker = g_cancellable_new();

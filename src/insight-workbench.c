@@ -25,6 +25,7 @@
 #include <pango/pangocairo.h>
 #include <gdk/gdkkeysyms.h>
 #include "insight-workbench.h"
+#include "insight-ai-drafts.h"
 #include "insight-python-debug.h"
 #include "insight-playground.h"
 #include "insight-swift-language.h"

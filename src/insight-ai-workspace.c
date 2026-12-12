@@ -6,6 +6,7 @@
 #include "document.h"
 #include "editor.h"
 #include "insight-ai-workspace.h"
+#include "insight-ai-drafts.h"
 #include "insight-workbench.h"
 #include "sciwrappers.h"
 #include "../insight/desktop/ai_source_plan.h"
@@ -116,6 +117,20 @@ gchar *insight_ai_workspace_capture(const gchar *root, GError **error)
 			g_string_append_printf(list, "%s ", encoded);
 			g_free(encoded);
 			g_hash_table_add(added, name);
+			gchar *draft = insight_ai_drafts_text(g_ptr_array_index(paths, i));
+			if (draft)
+			{
+				gsize size = strlen(draft);
+				gchar *key = g_compute_checksum_for_string(G_CHECKSUM_SHA256, name, -1);
+				gchar *body = editor_bytes + size <= 384 * 1024 ?
+					g_base64_encode((const guchar *)draft, size) : NULL;
+				g_key_file_set_string(manifest, "buffers", key, body ? body : "!");
+				if (body)
+					editor_bytes += size;
+				g_free(body);
+				g_free(key);
+				g_free(draft);
+			}
 		}
 		else
 			g_free(name);
@@ -163,9 +178,9 @@ gchar *insight_ai_workspace_original(const gchar *root, const InsightAiFile *fil
 	gchar *path = g_build_filename(root, file->name, NULL);
 	GeanyDocument *doc = document_find_by_filename(path);
 	gsize size = 0;
-	gchar *text = DOC_VALID(doc) ? buffer_text(doc, &size) : NULL;
+	gchar *text = DOC_VALID(doc) ? buffer_text(doc, &size) : insight_ai_drafts_text(path);
 	g_free(path);
-	if (!DOC_VALID(doc))
+	if (!DOC_VALID(doc) && !text)
 	{
 		gchar *native = g_filename_from_utf8(root, -1, NULL, NULL, NULL);
 		GFile *folder = native ? g_file_new_for_path(native) : NULL;
@@ -204,6 +219,23 @@ GPtrArray *insight_ai_workspace_prepare_edits(GFile *root, const GPtrArray *file
 		GeanyDocument *doc = utf8 ? document_find_by_filename(utf8) : NULL;
 		if (!doc && path)
 			doc = document_open_file(path, FALSE, NULL, NULL);
+		if (!source)
+		{
+			gchar *native_root = g_file_get_path(root);
+			gchar *utf8_root = g_filename_to_utf8(native_root, -1, NULL, NULL, NULL);
+			gchar *draft_path = utf8_root ? g_build_filename(utf8_root, file->name, NULL) : NULL;
+			gchar *draft = insight_ai_drafts_text(draft_path);
+			if (draft)
+			{
+				doc = document_find_by_filename(draft_path);
+				if (!doc)
+					doc = insight_ai_drafts_open(draft_path);
+			}
+			g_free(draft);
+			g_free(draft_path);
+			g_free(utf8_root);
+			g_free(native_root);
+		}
 		g_clear_object(&source);
 		g_free(path);
 		g_free(utf8);

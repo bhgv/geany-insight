@@ -524,6 +524,7 @@ libgeany_la_SOURCES += \
 	insight-snapshot-compare.c insight-snapshot-compare.h \
 	insight-replace-files.c insight-replace-files.h \
 	insight-editor-ai.c insight-editor-ai.h \
+	insight-ai-drafts.c insight-ai-drafts.h insight-ai-apply.c insight-ai-relations.c \
 	insight-ai-project.c insight-ai-project.h insight-ai-workspace.c insight-ai-workspace.h \
 	insight-ai-diagnostics.c insight-ai-profile-batch.inc \
 	insight-ai.c insight-ai.h \

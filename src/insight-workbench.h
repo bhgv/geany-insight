@@ -4,6 +4,7 @@
 #include <glib.h>
 #include <gtk/gtk.h>
 #include "../insight/desktop/project_report.h"
+#include "../insight/desktop/source_mask.h"
 struct SCNotification;
 struct GeanyEditor;
 typedef enum
@@ -45,6 +46,10 @@ InsightReportSnapshot *insight_workbench_source_snapshot(GError **);
 /* Returns at most limit matching paths; NULL eligible accepts all. */
 GPtrArray *insight_workbench_source_paths(gboolean (*eligible)(const gchar *),guint limit);
 void insight_workbench_manage_project_files(void);
+void insight_workbench_drafts_refresh(void);
+struct GeanyFiletype;
+gboolean insight_workbench_source_dialect(struct GeanyFiletype *type, InsightCodeDialect *out);
+gboolean insight_workbench_path_in_project(const gchar *path);
 /* EN: Borrow inferred language for an unambiguous project include, or NULL.
  * RU: Возвращает заимствованный язык однозначного подключения проекта либо NULL. */
 const gchar *insight_workbench_include_language(const gchar *path);

@@ -14,11 +14,18 @@ Open **Tools → Editor / Project AI Assistant…** with the source document sel
 | --- | --- |
 | **Write or edit the current buffer with AI…** | Opens the buffer in Diff/Merge. Start with an empty buffer to write a new source. |
 | **Create project with AI…** | Proposes starter files. Choose a project name and parent folder in the review to create the sources and a new `.geany` project. |
-| **Generate new project files with AI…** | Creates reviewed files and adds them to the existing project's file list. |
+| **Generate new project files with AI…** | Adds the reviewed files to the current project. Choose whether to save them and whether to open their tabs. |
+| **Generate files outside the project with AI…** | Opens the reviewed files as independent editor tabs. Pick a destination folder and choose whether to save immediately. |
 | **Edit project files with AI…** | Searches and reads indexed project sources as needed, then proposes a set of edits and new files. Open sources use their editor buffers. |
 | **Fix compiler errors with AI…** | Captures compiler output and jumps to the first recognized source location. Use the local terminal's context menu to capture its selection or visible output. |
 
 Choose **Send** to submit the task and allow the assistant to read relevant indexed files for that request. In **Review generated source files…**, compare the contents, choose the files to include, and apply the edits. Each edited buffer receives one Undo action. Select **Save edited files after applying** to write edits to disk immediately. Submit a new request if a source changes after the assistant reads it.
+
+Name the languages and filenames you want in the request, for example `src/main.c`, `tools/check.py` and `scripts/init.lua`. The editor detects the file type from each generated name.
+
+**Save new files to disk** and **Open new files in the editor** are independent for the current-project workflow. With both off, the generated files appear in the project list as session drafts. Open a draft from the list to edit and save it. A normal save creates any required folders and persists the project membership. The editor asks before discarding closed drafts when exiting.
+
+**Analyze source relationships after applying** opens a native report. It reads unsaved tabs and closed project drafts, looks for cross-file call candidates, and lists base types recorded by the parser. For a project it searches the current project scope. Outside the project it analyzes the generated set. Call matches are lexical candidates. The analysis covers up to 256 source files and 32 MiB of text.
 
 Project requests support literal search and targeted file reads within the indexed file list. Each request allows up to four model replies, 256 KiB of read source text and 16 proposed files. The single-buffer Diff/Merge workflow is described below.
 

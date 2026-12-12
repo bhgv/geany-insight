@@ -4023,3 +4023,23 @@ Shell stepping requires a POSIX host	Для пошагового выполне�
 Run Current Buffer	Выполнить текущий буфер
 Check Current Buffer Syntax	Проверить синтаксис текущего буфера
 Go to Source	Перейти к исходнику
+Apply generated files	Применить сгенерированные файлы
+Generate files outside the project with AI…	Создать файлы вне проекта с ИИ…
+Folder for the generated files	Папка для сгенерированных файлов
+Choose a folder for the generated files.	Выберите папку для сгенерированных файлов.
+Choose a folder outside the current project's file rules.	Выберите папку, которая не входит в состав текущего проекта.
+Save new files to disk	Сохранить новые файлы на диск
+Open new files in the editor	Открыть новые файлы в редакторе
+Analyze source relationships after applying	Разобрать связи в исходниках после применения
+Generated sources opened in the editor.	Сгенерированные исходники открыты в редакторе.
+Generated source relationships	Связи сгенерированных исходников
+Analyzing source relationships…	Разбор связей в исходниках…
+Cross-file call candidates (lexical)	Возможные межфайловые вызовы (лексический поиск)
+No unique cross-file call candidates found.	Однозначные кандидаты межфайловых вызовов не найдены.
+Parsed files	Разобрано файлов
+Skipped files	Пропущено файлов
+Analysis reached its work limit.	Достигнут предел объёма анализа.
+The session can hold at most 128 generated project drafts. Save some drafts first.	Сеанс вмещает до 128 сгенерированных черновиков проекта. Сначала сохраните часть черновиков.
+Some generated project drafts are only in memory. Quit and discard them?	Часть сгенерированных черновиков находится только в памяти. Выйти и сбросить их?
+The draft destination changed or is unavailable. Use Save As to choose another path.	Путь черновика изменился или недоступен. Выберите другой путь через «Сохранить как».
+Declared base types	Объявленные базовые типы

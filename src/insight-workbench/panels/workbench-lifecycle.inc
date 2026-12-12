@@ -186,6 +186,8 @@ static void remove_group_accelerators(GtkWidget *widget,GtkAccelGroup *group) {
 }
 /* EN: Stop workbench jobs, close tool panels and release session state on exit.
  * RU: Останавливает задачи, закрывает панели и освобождает состояние при выходе. */
+/* EN: Stop native workbench jobs and release UI and session draft state.
+ * RU: Останавливает задачи рабочей области и освобождает интерфейс и черновики сеанса. */
 void insight_workbench_finalize(void) {
  insight_swift_language_finalize();
  insight_playground_finalize();
@@ -204,7 +206,7 @@ void insight_workbench_finalize(void) {
  if(wb.bookmark_sync_timer) { g_source_remove(wb.bookmark_sync_timer);wb.bookmark_sync_timer=0; }
  if(wb.bookmark_window) gtk_widget_destroy(wb.bookmark_window);
  g_clear_pointer(&wb.bookmark_handles,g_hash_table_destroy);
- wb.alive=FALSE;hdl_cancel_colors();if(wb.type_panel.timer) { g_source_remove(wb.type_panel.timer);wb.type_panel.timer=0; }if(wb.category_panel.timer) { g_source_remove(wb.category_panel.timer);wb.category_panel.timer=0; }if(wb.tree_filter_idle) { g_source_remove(wb.tree_filter_idle);wb.tree_filter_idle=0; }if(wb.file_event_idle) { g_source_remove(wb.file_event_idle);wb.file_event_idle=0; } if(wb.preview_click_timer) { g_source_remove(wb.preview_click_timer);wb.preview_click_timer=0; } stop_definition(); stop_file_preview(); mark_index_dirty();
+ wb.alive=FALSE;insight_ai_drafts_cleanup();hdl_cancel_colors();if(wb.type_panel.timer) { g_source_remove(wb.type_panel.timer);wb.type_panel.timer=0; }if(wb.category_panel.timer) { g_source_remove(wb.category_panel.timer);wb.category_panel.timer=0; }if(wb.tree_filter_idle) { g_source_remove(wb.tree_filter_idle);wb.tree_filter_idle=0; }if(wb.file_event_idle) { g_source_remove(wb.file_event_idle);wb.file_event_idle=0; } if(wb.preview_click_timer) { g_source_remove(wb.preview_click_timer);wb.preview_click_timer=0; } stop_definition(); stop_file_preview(); mark_index_dirty();
  insight_remote_ui_finalize();
  save_search_settings(); save_workbench_settings();bookmark_session_finish(); dock_all_panels(); dock_project(NULL,NULL);
  insight_disk_browser_shutdown(wb.disk_browser);

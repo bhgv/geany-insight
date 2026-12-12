@@ -42,6 +42,15 @@ class Handler(BaseHTTPRequestHandler):
                 answer = {'explanation': 'Verified the captured compiler error and unsaved source.',
                           'files': [{'path': 'source.c', 'text': 'int value = 42;\n'},
                                     {'path': 'src/generated.c', 'text': 'int generated = 1;\n'}]}
+        if data['model'].startswith('placement-'):
+            initial = json.loads(data['messages'][1]['content'])
+            assert 'C files and one Lua file' in initial['question']
+            folders = {'placement-draft': 'drafts', 'placement-saved': 'saved', 'placement-editor': 'editor'}
+            folder = folders[data['model']]
+            answer = {'explanation': 'Prepared two C files and a Lua source.',
+                      'files': [{'path': folder + '/first.c', 'text': 'int ai_target(void) { return 7; }\n'},
+                                {'path': folder + '/second.c', 'text': 'int ai_entry(void) { return ai_target(); }\n'},
+                                {'path': folder + '/tool.lua', 'text': 'local greeting = "hello"\nreturn greeting\n'}]}
         if data['model'] == 'scaffold':
             answer = {'explanation': 'Prepared two starter sources.',
                       'files': [{'path': 'src/main.c', 'text': 'int main(void) { return 0; }\n'},

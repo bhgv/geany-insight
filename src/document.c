@@ -35,6 +35,7 @@
 #include "dialogs.h"
 #include "documentprivate.h"
 #include "insight-workbench.h"
+#include "insight-ai-drafts.h"
 #include "insight-clang.h"
 #include "insight-index.h"
 #include "insight-overview.h"
@@ -1264,6 +1265,10 @@ void document_show_tab(GeanyDocument *doc)
  * pos is the cursor position, which can be overridden by --line and --column.
  * forced_enc can be NULL to detect the file encoding.
  * Returns: doc of the opened file or NULL if an error occurred. */
+/* EN: Open filename at pos or reload doc, honoring readonly, ft and forced_enc.
+ * New project drafts can be opened from memory. Returns the document or NULL.
+ * RU: Открывает filename в pos либо перечитывает doc с учётом readonly, ft и forced_enc.
+ * Открывает черновики проекта из памяти. Возвращает документ или NULL. */
 GeanyDocument *document_open_file_full(GeanyDocument *doc, const gchar *filename, gint pos,
 		gboolean readonly, GeanyFiletype *ft, const gchar *forced_enc)
 {
@@ -1307,6 +1312,25 @@ GeanyDocument *document_open_file_full(GeanyDocument *doc, const gchar *filename
 		{
 			ui_add_recent_document(doc);	/* either add or reorder recent item */
 			document_check_disk_status(doc, TRUE);	/* force a file changed check */
+		}
+	}
+	if (!reload && !doc)
+	{
+		doc = insight_ai_drafts_open(utf8_filename);
+		if (doc)
+		{
+			if (ft)
+				document_set_filetype(doc, ft);
+			if (readonly)
+			{
+				doc->readonly = TRUE;
+				sci_set_readonly(doc->editor->sci, TRUE);
+				document_update_tab_label(doc);
+			}
+			editor_goto_pos(doc->editor, pos, TRUE);
+			g_free(utf8_filename);
+			g_free(locale_filename);
+			return doc;
 		}
 	}
 	if (reload || doc == NULL)
@@ -1995,6 +2019,10 @@ static gchar *write_data_to_disk(const gchar *locale_filename,
 }
 
 
+/* EN: Save len bytes of data for doc at locale_filename. Handle a generated draft's first write exclusively.
+ * Returns an owned error message on failure.
+ * RU: Сохраняет len байтов data для doc по locale_filename, создавая файл черновика эксклюзивно.
+ * При ошибке возвращает выделенное сообщение. */
 static gchar *save_doc(GeanyDocument *doc, const gchar *locale_filename,
 								 const gchar *data, gsize len)
 {
@@ -2003,9 +2031,22 @@ static gchar *save_doc(GeanyDocument *doc, const gchar *locale_filename,
 	g_return_val_if_fail(doc != NULL, g_strdup(g_strerror(EINVAL)));
 	g_return_val_if_fail(data != NULL, g_strdup(g_strerror(EINVAL)));
 
-	err = write_data_to_disk(locale_filename, data, len);
-	if (err)
-		return err;
+	GError *draft_error = NULL;
+	if (insight_ai_drafts_save_new(doc, data, len, &draft_error))
+	{
+		if (draft_error)
+		{
+			err = g_strdup(draft_error->message);
+			g_error_free(draft_error);
+			return err;
+		}
+	}
+	else
+	{
+		err = write_data_to_disk(locale_filename, data, len);
+		if (err)
+			return err;
+	}
 
 	/* now the file is on disk, set real_path */
 	if (doc->real_path == NULL)

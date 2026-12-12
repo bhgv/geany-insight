@@ -101,6 +101,7 @@ static void native_document_event(GObject *object,GeanyDocument *doc,gpointer da
   if(!strcmp(data,"document_activate")) {hdl_queue_paint(doc->editor->sci);hdl_schedule_colors();}
   else hdl_invalidate_colors();
  }
+ if(!strcmp(data,"document_save")) insight_ai_drafts_saved(doc);
  if(!strcmp(data,"document_close")) insight_search_links_closed(wb.search_links,doc);
  if(!strcmp(data,"document_close") && doc && doc->is_valid && doc->file_name && wb.notes) for(guint i=0;i<notes_for(INSIGHT_BOOKMARK)->items->len;i++) { const InsightNote *note=g_ptr_array_index(notes_for(INSIGHT_BOOKMARK)->items,i);if(note->kind==INSIGHT_BOOKMARK && !g_strcmp0(note->path,doc->file_name)) { bookmark_prepare_tags(doc);break; } }
  insight_window_list_document_event(doc ? doc->id : 0,data); if(!strcmp(data,"document_close") || !strcmp(data,"document_save")) insight_workbench_bookmarks_changed();

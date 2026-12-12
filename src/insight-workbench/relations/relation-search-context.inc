@@ -61,6 +61,13 @@ static gboolean source_dialect(GeanyFiletype *ft, InsightCodeDialect *out)
     return TRUE;
 }
 
+/* EN: Expose the standard dialect for type to other native source actions in out.
+ * RU: Возвращает стандартный диалект type для других действий с исходниками в out. */
+gboolean insight_workbench_source_dialect(GeanyFiletype *type, InsightCodeDialect *out)
+{
+    return source_dialect(type, out);
+}
+
 /* EN: Resolve ft into out using the shared structural/call-search language mapping.
  * RU: Определяет ft в out по общей таблице языков структурных действий и поиска вызовов. */
 static gboolean structural_dialect(GeanyFiletype *ft, InsightCodeDialect *out)

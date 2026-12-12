@@ -304,6 +304,8 @@ static void review_generated_sources(G_GNUC_UNUSED GtkWidget *widget,gpointer da
   else if(a->source_mode==INSIGHT_AI_EDIT_PROJECT)
    status(a,save_failures ? "Project changes applied. Some edited files could not be saved." :
     "Project changes applied.");
+  else if(a->source_mode==INSIGHT_AI_EDITOR_FILES)
+   status(a,"Generated sources opened in the editor.");
   else
    status(a,"Generated sources added to the project.");
  }
@@ -316,18 +318,20 @@ static void review_generated_sources(G_GNUC_UNUSED GtkWidget *widget,gpointer da
 static void open_project_assistant(InsightAiSourceMode mode,const gchar *context,const gchar *question)
 {
  gboolean new_project=mode==INSIGHT_AI_NEW_PROJECT;
- if(!new_project && !app->project)
+ gboolean standalone=mode==INSIGHT_AI_EDITOR_FILES;
+ if(!new_project && !standalone && !app->project)
  {
   ui_set_statusbar(TRUE,"%s",insight_tr("Open a Geany project to generate files for it."));
   return;
  }
- const gchar *label=new_project ? "Create project with AI…" : mode==INSIGHT_AI_EDIT_PROJECT ?
+ const gchar *label=standalone ? "Generate files outside the project with AI…" :
+  new_project ? "Create project with AI…" : mode==INSIGHT_AI_EDIT_PROJECT ?
   "Edit project files with AI…" : "Generate new project files with AI…";
  GtkWidget *window=assistant_create(insight_tr(label),context ? context :
-  (new_project ? "" : app->project->name),NULL,NULL,NULL,NULL);
+  (new_project || standalone ? "" : app->project->name),NULL,NULL,NULL,NULL);
  Assistant *a=g_object_get_data(G_OBJECT(window),STATE);
  a->source_mode=mode;
- if(!new_project)
+ if(!new_project && !standalone)
  {
   a->project_file=g_strdup(app->project->file_name);
   a->project_root=project_get_base_path();

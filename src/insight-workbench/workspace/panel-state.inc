@@ -117,12 +117,14 @@ static void usage_start(GtkWidget *,gpointer);
 static void relation_view_update(void);
 static void relation_report_show(GtkWidget *,gpointer);
 static void relation_print_show(GtkWidget *,gpointer);
-typedef struct { InsightIndex *base,*overlay,*result,*previous; GPtrArray *paths; GHashTable *changed,*names,*all_names; guint64 epoch,generation; gboolean valid; } SnapshotJob;
+typedef struct { InsightIndex *base,*overlay,*result,*previous; GPtrArray *paths,*drafts; GHashTable *changed,*names,*all_names; guint64 epoch,generation; gboolean valid; } SnapshotJob;
 static void retire_index_run(GTask *task,gpointer source,gpointer data,GCancellable *cancel) { (void)source; (void)cancel; insight_index_free(data); g_task_return_boolean(task,TRUE); }
 static void retire_index(InsightIndex *index) { if(!index) return; GTask *task=g_task_new(NULL,NULL,NULL,NULL); g_task_set_task_data(task,index,NULL); g_task_run_in_thread(task,retire_index_run); g_object_unref(task); }
 static void retire_names_run(GTask *task,gpointer source,gpointer data,GCancellable *cancel) { (void)source; (void)cancel; g_hash_table_unref(data); g_task_return_boolean(task,TRUE); }
 static void retire_names(GHashTable *names) { if(!names) return; GTask *task=g_task_new(NULL,NULL,NULL,NULL); g_task_set_task_data(task,names,NULL); g_task_run_in_thread(task,retire_names_run); g_object_unref(task); }
-static void snapshot_job_free(gpointer data) { SnapshotJob *j=data; retire_index(j->base); retire_index(j->overlay); retire_index(j->result); retire_index(j->previous); retire_names(j->changed); retire_names(j->names); retire_names(j->all_names); g_ptr_array_free(j->paths,TRUE); g_free(j); }
+/* EN: Release the snapshot job in data and its source overlays.
+ * RU: Освобождает задачу снимка из data и её временные исходники. */
+static void snapshot_job_free(gpointer data) { SnapshotJob *j=data; retire_index(j->base); retire_index(j->overlay); retire_index(j->result); retire_index(j->previous); retire_names(j->changed); retire_names(j->names); retire_names(j->all_names); g_ptr_array_free(j->paths,TRUE); g_ptr_array_unref(j->drafts); g_free(j); }
 static void mark_index_dirty(void) { wb.index_generation++; wb.index_dirty=TRUE; if(wb.snapshot_worker) { g_cancellable_cancel(wb.snapshot_worker); g_clear_object(&wb.snapshot_worker); } }
 /* Worker-owned per-file fingerprints: publication reports only files whose
  * symbol records actually changed, including removals and empty overlays. */

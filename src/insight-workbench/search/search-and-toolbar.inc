@@ -182,6 +182,31 @@ static InsightReportSnapshot *capture_project_report(GError **error)
  gchar *root=utils_get_utf8_from_locale(wb.root);
  InsightReportSnapshot *snapshot=insight_report_snapshot_new(app->project->name,root,app->project->file_name,wb.files,wb.index,wb.skipped,wb.files->len>=10000 || wb.skipped>0 || wb.watch_incomplete,error);if(snapshot) snapshot->calls=insight_index_ref(wb.disk_calls);g_free(root);return snapshot;
 }
+/* EN: Publish draft-only paths to the current project list and refresh its symbol index.
+ * RU: Добавляет пути черновиков в список проекта и обновляет индекс символов. */
+void insight_workbench_drafts_refresh(void)
+{
+ if(!wb.alive || !wb.workspace_from_project || !wb.files)
+  return;
+ append_project_drafts(wb.files);
+ files_filter(NULL,NULL);
+ tree_refresh();
+ mark_index_dirty();
+ refresh_index();
+}
+
+/* EN: Return whether path would be included in the active project's membership.
+ * RU: Проверяет, входит ли path в состав открытого проекта. */
+gboolean insight_workbench_path_in_project(const gchar *path)
+{
+ if(!wb.alive || !app->project || !wb.workspace_from_project || !wb.membership || !wb.root)
+  return FALSE;
+ gchar *root=utils_get_utf8_from_locale(wb.root);
+ gboolean included=insight_project_files_contains(wb.membership,root,path);
+ g_free(root);
+ return included;
+}
+
 GPtrArray *insight_workbench_source_paths(gboolean (*eligible)(const gchar *),guint limit) {
  GPtrArray *paths=g_ptr_array_new_with_free_func(g_free);
  if(wb.alive && app->project && wb.workspace_from_project && wb.files)

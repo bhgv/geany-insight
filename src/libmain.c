@@ -38,6 +38,7 @@
 #include "callbacks.h"
 #include "dialogs.h"
 #include "document.h"
+#include "insight-ai-drafts.h"
 #include "encodingsprivate.h"
 #include "filetypes.h"
 #include "geanyobject.h"
@@ -1459,9 +1460,12 @@ static gboolean check_no_unsaved(void)
 }
 
 
-/* Returns false when quitting is aborted due to user cancellation */
+/* EN: Close the editor after confirming any in-memory drafts. Return false on cancellation.
+ * RU: Закрывает редактор после подтверждения для черновиков в памяти. При отмене возвращает false. */
 gboolean main_quit(void)
 {
+	if (!insight_ai_drafts_confirm_quit())
+		return FALSE;
 	main_status.quitting = TRUE;
 
 	if (! check_no_unsaved())

@@ -2,6 +2,22 @@
 /* EN: Incremental workspace traversal and source scheduling.
  * RU: Поэтапный обход проекта и планирование индексации. */
 
+/* EN: Add the active project draft paths to files, retaining unique disk paths.
+ * RU: Добавляет пути черновиков проекта в files, сохраняя уникальные пути на диске. */
+static void append_project_drafts(GPtrArray *files)
+{
+    if (!wb.workspace_from_project)
+        return;
+    GPtrArray *drafts = insight_ai_drafts_project_paths();
+    for (guint i = 0; i < drafts->len; i++)
+    {
+        const gchar *path = g_ptr_array_index(drafts, i);
+        if (!g_ptr_array_find_with_equal_func(files, path, g_str_equal, NULL))
+            g_ptr_array_add(files, g_strdup(path));
+    }
+    g_ptr_array_unref(drafts);
+}
+
 /* EN: Return whether the scan can keep traversing directories.
  * RU: Сообщает, может ли сканирование продолжить обход каталогов. */
 static gboolean scan_continue(void)
@@ -174,6 +190,7 @@ static gboolean scan_step(gpointer data)
             g_hash_table_unref(live);
         }
         wb.force_parse = FALSE;
+        append_project_drafts(wb.scan_members);
         if (!wb.scan_failed)
         {
             GPtrArray *old = wb.files;
