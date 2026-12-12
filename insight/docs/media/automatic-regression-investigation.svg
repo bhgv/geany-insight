@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="792" height="136" viewBox="0 0 792 136" role="img" aria-labelledby="title">
+  <title id="title">Reproduce, isolate, reduce the repair and rehearse transfer</title>
+  <rect x="1" y="1" width="790" height="134" rx="14" fill="#f3f6fa" stroke="#cad4e0"/>
+  <g fill="#fff" stroke="#aebdcd">
+    <rect x="22" y="29" width="162" height="78" rx="8"/>
+    <rect x="217" y="29" width="162" height="78" rx="8"/>
+    <rect x="412" y="29" width="162" height="78" rx="8"/>
+    <rect x="607" y="29" width="162" height="78" rx="8"/>
+  </g>
+  <path d="M190 68h20m-6-5 6 5-6 5m181-5h20m-6-5 6 5-6 5m181-5h20m-6-5 6 5-6 5" fill="none" stroke="#527189" stroke-width="2"/>
+  <g fill="#21384e" font-family="sans-serif" font-size="14" text-anchor="middle">
+    <text x="103" y="61">Повторить сбой</text><text x="103" y="85">Reproduce</text>
+    <text x="298" y="61">Найти фрагмент</text><text x="298" y="85">Isolate</text>
+    <text x="493" y="61">Сократить правку</text><text x="493" y="85">Reduce repair</text>
+    <text x="688" y="61">Проверить перенос</text><text x="688" y="85">Rehearse transfer</text>
+  </g>
+</svg>

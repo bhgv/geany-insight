@@ -202,6 +202,14 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 			g_assert_nonnull(strstr(evidence, "Browser step 2"));
 			g_timeout_add(50, verify_browser_matrix, NULL);
 			experiment_click(report, "insight-ai-automatic-compare");
+			GKeyFile *record = first_automatic_record();
+			gchar *correct = g_key_file_get_string(record, "trial-1", "commit", NULL);
+			gchar *broken = g_key_file_get_string(record, "trial-0", "commit", NULL);
+			run_fixture_investigation(report, INVESTIGATE_SCENARIO, correct, broken, "Submit form", "BROWSER-FAIL", FALSE);
+			g_free(correct);
+			g_free(broken);
+			g_key_file_unref(record);
+			run_fixture_investigation(report, INVESTIGATE_FLAKY, NULL, NULL, NULL, "Unavailable 0", FALSE);
 		}
 		g_free(evidence);
 		experiment_click(report, "insight-ai-automatic-review");
@@ -250,6 +258,17 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 		g_assert_nonnull(strstr(reply, "Observed repaired code at its exact commit."));
 		g_free(reply);
 		assert_source(swift_fixture ? swift_language_source : language_source);
+		if (browser_fixture)
+		{
+			scintilla_send_message(source->editor->sci, SCI_APPENDTEXT, strlen("// newer work\n"), (sptr_t)"// newer work\n");
+			g_assert_true(document_save_file(source, FALSE));
+			run_fixture_investigation(report, INVESTIGATE_TRANSFER, NULL, NULL, NULL, "BROWSER-CASE", TRUE);
+			gchar *updated = NULL;
+			g_assert_true(g_file_get_contents(path, &updated, NULL, NULL));
+			g_assert_nonnull(strstr(updated, "score: number = 2"));
+			g_assert_nonnull(strstr(updated, "// newer work"));
+			g_free(updated);
+		}
 		gtk_widget_destroy(review);
 		gtk_widget_destroy(manual);
 		gtk_widget_destroy(experiment);

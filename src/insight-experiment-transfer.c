@@ -221,7 +221,7 @@ static GtkWidget *merge_table(GPtrArray *plan, GtkWidget *parent)
 
 /* EN: Collect selected file operations from plan and validate the aggregate snapshot before saving.
  * RU: Собирает включённые операции plan и проверяет общий размер снимков перед сохранением. */
-static GPtrArray *transfer_selection(GPtrArray *plan)
+GPtrArray *insight_transfer_selection(GPtrArray *plan)
 {
 	GPtrArray *files = g_ptr_array_new();
 	GHashTable *paths = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
@@ -252,6 +252,27 @@ static GPtrArray *transfer_selection(GPtrArray *plan)
 	return files;
 }
 
+/* EN: Stage the exact files with their AI request for project/root. Return an owned pending record or set error.
+ * RU: Сохраняет точные files с запросом ИИ для project/root. Возвращает подготовленную запись либо заполняет error. */
+GFile *insight_transfer_stage_ai(const gchar *project, const gchar *root, const gchar *request,
+	const GPtrArray *files, GError **error)
+{
+	if (!request || !*request)
+		return NULL;
+	GKeyFile *batch = g_key_file_new();
+	for (guint n = 0; n < files->len; n++)
+	{
+		TransferFile *file = files->pdata[n];
+		gchar *path = g_build_filename(root, file->relative, NULL);
+		insight_ai_changes_add(batch, path, file->before.text ? file->before.text : "",
+			file->after.text ? file->after.text : "", !file->before.text);
+		g_free(path);
+	}
+	GFile *pending = g_key_file_has_group(batch, "change") ? insight_ai_changes_stage(project, request, batch, error) : NULL;
+	g_key_file_unref(batch);
+	return pending;
+}
+
 /* EN: Stage the actual transferred AI edit with its request from experiment/tip in directory.
  * project/root identify the destination. files hold the merged texts; return NULL with error on failure.
  * RU: Подготавливает фактически переносимую правку ИИ с запросом из experiment/tip в directory.
@@ -264,22 +285,7 @@ static GFile *stage_transferred_ai(const gchar *project, const gchar *root, cons
 		return NULL;
 	gchar *commit = g_key_file_get_string(workflow, "workflow", "commit", NULL);
 	gchar *request = g_key_file_get_string(workflow, "workflow", "request", NULL);
-	GFile *pending = NULL;
-	if (request && !g_strcmp0(commit, tip))
-	{
-		GKeyFile *batch = g_key_file_new();
-		for (guint n = 0; n < files->len; n++)
-		{
-			TransferFile *file = files->pdata[n];
-			gchar *path = g_build_filename(root, file->relative, NULL);
-			insight_ai_changes_add(batch, path, file->before.text ? file->before.text : "",
-				file->after.text ? file->after.text : "", !file->before.text);
-			g_free(path);
-		}
-		if (g_key_file_has_group(batch, "change"))
-			pending = insight_ai_changes_stage(project, request, batch, error);
-		g_key_file_unref(batch);
-	}
+	GFile *pending = !g_strcmp0(commit, tip) ? insight_transfer_stage_ai(project, root, request, files, error) : NULL;
 	g_free(commit);
 	g_free(request);
 	g_key_file_unref(workflow);
@@ -324,7 +330,7 @@ gboolean insight_transfer_review(GtkWidget *parent, const gchar *project, const 
 		}
 		if (response == GTK_RESPONSE_APPLY && experiment)
 		{
-			GPtrArray *selected = transfer_selection(plan);
+			GPtrArray *selected = insight_transfer_selection(plan);
 			if (selected->len)
 				insight_experiment_preview_check(dialog, directory, experiment, root, selected);
 			else
@@ -334,7 +340,7 @@ gboolean insight_transfer_review(GtkWidget *parent, const gchar *project, const 
 		}
 		if (response != GTK_RESPONSE_ACCEPT)
 			break;
-		GPtrArray *files = transfer_selection(plan);
+		GPtrArray *files = insight_transfer_selection(plan);
 		GError *error = NULL;
 		GFile *pending = files->len ? stage_transferred_ai(project, root, directory, experiment, tip, files, &error) : NULL;
 		gchar *id = files->len && !error ? insight_transfer_save(directory, base, tip, files) : NULL;

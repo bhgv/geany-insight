@@ -78,6 +78,13 @@ def observe_browser(root, argv, observations, timeout):
                     if (found := shutil.which(name))), None)
     if not node or not browser:
         raise FileNotFoundError('Install Node.js and Chromium, or set GEANY_INSIGHT_CHROMIUM.')
+    for name, tool in (('Node', node), ('Chromium', browser)):
+        try:
+            version = subprocess.run([tool, '--version'], stdin=subprocess.DEVNULL, capture_output=True,
+                                     text=True, timeout=2, check=True).stdout.splitlines()[0][:300]
+        except (OSError, subprocess.SubprocessError, IndexError, UnicodeError):
+            version = '(unavailable)'
+        print(f'BROWSER-TOOL\t{name}\t{version}', flush=True)
     helper = Path(__file__).with_name('ai_browser_observe.cjs').resolve()
     with tempfile.TemporaryDirectory(prefix='geany-browser-debug-') as name:
         config = Path(name) / 'observations.json'

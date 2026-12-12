@@ -326,6 +326,10 @@ static gboolean automatic_step(G_GNUC_UNUSED gpointer data)
 		g_assert_cmpstr(g_object_get_data(G_OBJECT(repair), "insight-automatic-resume"), ==, endpoints[1]);
 		g_assert_nonnull(g_object_get_data(G_OBJECT(repair), "insight-automatic-saved-recipe"));
 		gtk_widget_destroy(repair);
+		gchar *cause_base = g_key_file_get_string(run, "trial-2", "commit", NULL);
+		run_fixture_investigation(report, INVESTIGATE_CAUSE, cause_base, endpoints[1], NULL, "Retained fragments", FALSE);
+		run_fixture_investigation(report, INVESTIGATE_REPAIR, NULL, cause_base, NULL, "Retained fragments\n2 ·", FALSE);
+		g_free(cause_base);
 		g_free(endpoints[0]);
 		g_free(endpoints[1]);
 		g_key_file_unref(run);

@@ -74,6 +74,8 @@ static gboolean timeout(gpointer p) { (void)p;g_error("Editor AI timeout phase %
 #include "ai_actions_gui.inc"
 #include "ai_experiment_roadmap_gui.inc"
 #include "ai_experiment_replay_gui.inc"
+#include "insight-ai-investigation.h"
+#include "ai_investigation_gui.inc"
 #include "ai_automatic_gui.inc"
 #include "ai_language_debug_gui.inc"
 

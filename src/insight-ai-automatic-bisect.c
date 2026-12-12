@@ -3,6 +3,7 @@
  * RU: Ищет первую воспроизводимо сбойную версию через git bisect в отдельной копии. */
 #include "geany.h"
 #include "insight-ai-automatic.h"
+#include "insight-ai-investigation.h"
 #include "insight-ai-change-git.h"
 #include "insight-ai-language-debug.h"
 #include "insight-diff.h"
@@ -21,7 +22,7 @@ typedef struct
 	GKeyFile *record;
 } Bisect;
 
-enum { BISECT_PATCH = 1, BISECT_FIX = 2 };
+enum { BISECT_PATCH = 1, BISECT_FIX = 2, BISECT_INVESTIGATE = 3 };
 enum { SEARCH_BUILD, SEARCH_DEBUG, SEARCH_TEST, SEARCH_REGRESSION };
 
 /* EN: Release data's immutable inputs, worker result and recipe.
@@ -249,6 +250,7 @@ static void bisect_ready(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gp
 		bisect_files(job);
 		insight_ai_debug_sources_update(job->sources, job->culprit, job->source_log);
 		gtk_dialog_set_response_sensitive(GTK_DIALOG(job->dialog), BISECT_FIX, TRUE);
+		gtk_dialog_set_response_sensitive(GTK_DIALOG(job->dialog), BISECT_INVESTIGATE, TRUE);
 		gtk_dialog_set_response_sensitive(GTK_DIALOG(job->dialog), BISECT_PATCH,
 			gtk_combo_box_get_active(GTK_COMBO_BOX(job->files)) >= 0);
 	}
@@ -295,13 +297,15 @@ static void run_bisect(GtkWidget *parent, Bisect *job)
 {
 	job->dialog = gtk_dialog_new_with_buttons(insight_tr("Regression search"), GTK_WINDOW(parent),
 		GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Close"), GTK_RESPONSE_CLOSE,
-		insight_tr("Show source diff"), BISECT_PATCH, insight_tr("Fix in a new AI experiment…"), BISECT_FIX, NULL);
+		insight_tr("Show source diff"), BISECT_PATCH, insight_tr("Fix in a new AI experiment…"), BISECT_FIX,
+		insight_tr("Investigate saved revisions…"), BISECT_INVESTIGATE, NULL);
 	gtk_widget_set_name(job->dialog, "insight-ai-bisect-result");
 	gtk_widget_set_name(gtk_dialog_get_widget_for_response(GTK_DIALOG(job->dialog), BISECT_FIX),
 		"insight-ai-bisect-fix");
 	gtk_window_set_default_size(GTK_WINDOW(job->dialog), 860, 500);
 	gtk_dialog_set_response_sensitive(GTK_DIALOG(job->dialog), BISECT_PATCH, FALSE);
 	gtk_dialog_set_response_sensitive(GTK_DIALOG(job->dialog), BISECT_FIX, FALSE);
+	gtk_dialog_set_response_sensitive(GTK_DIALOG(job->dialog), BISECT_INVESTIGATE, FALSE);
 	GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(job->dialog));
 	job->status = gtk_label_new(insight_tr("Checking saved revisions…"));
 	gtk_widget_set_name(job->status, "insight-ai-bisect-status");
@@ -327,6 +331,16 @@ static void run_bisect(GtkWidget *parent, Bisect *job)
 	while ((response = gtk_dialog_run(GTK_DIALOG(job->dialog))) == BISECT_PATCH)
 		culprit_diff(job);
 	gtk_widget_destroy(job->dialog);
+	if (response == BISECT_INVESTIGATE && job->culprit)
+	{
+		gchar *first_parent = g_strconcat(job->culprit, "^1", NULL);
+		const gchar *args[] = {"rev-parse", "--verify", first_parent, NULL};
+		gchar *base = insight_private_git_run(job->recipe->directory, args, NULL);
+		insight_ai_investigation_show(parent, job->recipe->project, job->recipe->root, job->recipe->directory,
+			job->record, base ? g_strstrip(base) : job->good, job->culprit, job->phase);
+		g_free(base);
+		g_free(first_parent);
+	}
 	if (response == BISECT_FIX && job->culprit)
 		insight_ai_automatic_resume_recipe(job->recipe->project, job->recipe->root,
 			job->culprit, job->record, job->evidence);

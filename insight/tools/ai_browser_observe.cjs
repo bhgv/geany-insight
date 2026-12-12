@@ -116,7 +116,11 @@ class Browser extends Inspector {
     /* EN: Write at most 60 console or exception entries, mapping frames to saved source files.
      * RU: Пишет до 60 записей консоли или исключений, сопоставляя кадры исходным файлам. */
     consoleEntry(message, stack, isError) {
-        if (isError) this.errorSeen = true;
+        if (isError) {
+            this.errorSeen = true;
+            this.scenarioError ??= message.split('\n', 1)[0].slice(0, 400)
+                .replace(/https?:\/\/127\.0\.0\.1:\d+/g, '<local>');
+        }
         if (++this.outputCount > 60 || this.config.logBudget.remaining < 1) return;
         this.config.logBudget.remaining -= Math.min(message.length, 1000) + 600;
         write(this.action && isError ? `Browser step ${this.action}: ${message.slice(0, 1000)}` : message.slice(0, 1000));
@@ -139,9 +143,11 @@ class Browser extends Inspector {
         }
     }
 
-    /* EN: Finish a case with status and measured elapsed time, printing message if supplied.
-     * RU: Завершает сценарий со статусом status, временем elapsed и сообщением message. */
-    caseResult(status, elapsed, message) {
+    /* EN: Finish with status and elapsed time, optional message and stable failure signature.
+     * RU: Завершает со статусом status, временем elapsed, сообщением message и признаком failure. */
+    caseResult(status, elapsed, message, failure) {
+        if (status && failure)
+            write(`BROWSER-FAIL\t${this.config.case.name}\t${JSON.stringify(failure)}`);
         this.caseTime = Math.max(0, Math.round(elapsed));
         this.finish(status, message);
     }

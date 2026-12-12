@@ -565,6 +565,7 @@ dist_insighttool_DATA += insight/tools/swift_lsp.py insight/tools/swift_lsp_acti
 dist_insighttool_DATA += insight/tools/python_playground.py insight/tools/shell_debug.py insight/tools/JavaRunner.java
 dist_insighttool_DATA += insight/tools/ai_automatic_debug.py insight/tools/ai_automatic_scripts.py \
 	insight/tools/ai_automatic_lua.lua insight/tools/ai_automatic_profile.py insight/tools/ai_automatic_regression.py \
+	insight/tools/ai_reduce_browser_scenario.py \
 	insight/tools/ai_node_profile.py insight/tools/ai_project_recipe.py insight/tools/ai_browser_observe.cjs \
 	insight/tools/ai_browser_server.cjs insight/tools/ai_browser_scenarios.cjs insight/tools/ai_case_matrix.py \
 	insight/tools/ai_node_observe.py insight/tools/ai_node_observe.cjs insight/tools/ai_swift_observe.py
@@ -578,7 +579,7 @@ dist_insightdocmedia_DATA += insight/docs/media/console-ai.jpg insight/docs/medi
 insightdoc_DATA += insight/docs/editor-ai.md insight/docs/ai-project-diagrams.md insight/docs/ai-experiments-tutorial.md insight/docs/automatic-ai-tutorial.md
 dist_insightdocmedia_DATA += insight/docs/media/editor-ai.svg
 EXTRA_DIST += insight/tests/ai_edit_session_test.c insight/tests/editor_ai_gui_test.c insight/tests/ai_project_gui.inc insight/tests/ai_placement_gui.inc insight/tests/ai_context_history_gui.inc insight/tests/ai_actions_gui.inc insight/tests/ai_action_report_gui.inc insight/tests/ai_variant_report_gui.inc insight/tests/ai_experiment_gui.inc insight/tests/ai_experiment_transfer_gui.inc insight/tests/ai_report_export_gui.inc insight/tests/ai_experiment_roadmap_gui.inc insight/tests/ai_experiment_replay_gui.inc insight/tests/ai_automatic_gui.inc insight/tests/automatic_tools_fixture.py insight/tests/automatic_debug_test.py insight/tests/ai_language_debug_gui.inc insight/tests/swift_node_debug_test.py insight/tests/project_language_debug_test.py insight/tests/browser_record_fixture.cjs insight/tests/swift_dap_fixture.py insight/tests/ai_change_git_test.c
-dist_insightdocmedia_DATA += insight/docs/media/project-ai.svg insight/docs/media/ai-project-diagrams.svg insight/docs/media/project-experiment-workflow.svg insight/docs/media/ai-experiments-tutorial.svg insight/docs/media/ai-experiment-review.jpg insight/docs/media/ai-experiment-graph.jpg insight/docs/media/experiment-merge-rehearsal.svg insight/docs/media/automatic-ai-workflow.svg insight/docs/media/automatic-ai-evidence.svg insight/docs/media/automatic-trial-comparison.svg insight/docs/media/browser-scenario-replay.svg insight/docs/media/automatic-regression-search.svg
+dist_insightdocmedia_DATA += insight/docs/media/project-ai.svg insight/docs/media/ai-project-diagrams.svg insight/docs/media/project-experiment-workflow.svg insight/docs/media/ai-experiments-tutorial.svg insight/docs/media/ai-experiment-review.jpg insight/docs/media/ai-experiment-graph.jpg insight/docs/media/experiment-merge-rehearsal.svg insight/docs/media/automatic-ai-workflow.svg insight/docs/media/automatic-ai-evidence.svg insight/docs/media/automatic-trial-comparison.svg insight/docs/media/browser-scenario-replay.svg insight/docs/media/automatic-regression-search.svg insight/docs/media/automatic-regression-investigation.svg
 
 dist_insightdocmedia_DATA += insight/docs/media/editor-ai.jpg
 

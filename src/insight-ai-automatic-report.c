@@ -5,6 +5,7 @@
 #include "app.h"
 #include "../insight/core/diff.h"
 #include "insight-ai-automatic.h"
+#include "insight-ai-investigation.h"
 #include "insight-ai-experiment.h"
 #include "insight-ai-language-debug.h"
 #include "insight-ai-change-git.h"
@@ -259,6 +260,17 @@ static void review_trial(GtkButton *button, gpointer data)
 	g_free(group);
 }
 
+/* EN: Investigate data's selected commit against the original snapshot. button is unused.
+ * RU: Исследует выбранный коммит data относительно исходного снимка. button не используется. */
+static void investigate_trial(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	Report *report = data;
+	gchar *base = g_key_file_get_string(report->record, "run", "base", NULL);
+	insight_ai_investigation_show(report->window, report->project, report->root, report->directory,
+		report->record, base, report->commit, -1);
+	g_free(base);
+}
+
 /* EN: Start a new assistant from data's selected saved commit. button is unused.
  * RU: Запускает нового помощника на выбранном коммите data. button не используется. */
 static void resume_trial(G_GNUC_UNUSED GtkButton *button, gpointer data)
@@ -438,6 +450,10 @@ void insight_ai_automatic_report(GtkWidget *parent, const gchar *project, const 
 	gtk_widget_set_name(bisect, "insight-ai-automatic-bisect");
 	g_signal_connect(bisect, "clicked", G_CALLBACK(bisect_report), report);
 	gtk_box_pack_start(GTK_BOX(actions), bisect, FALSE, FALSE, 0);
+	GtkWidget *investigate = gtk_button_new_with_label(insight_tr("Investigate saved revisions…"));
+	gtk_widget_set_name(investigate, "insight-ai-automatic-investigate");
+	g_signal_connect(investigate, "clicked", G_CALLBACK(investigate_trial), report);
+	gtk_box_pack_start(GTK_BOX(actions), investigate, FALSE, FALSE, 0);
 	if (incomplete && report->id)
 	{
 		GtkWidget *checkpoint = gtk_button_new_with_label(insight_tr("Resume saved checkpoint"));

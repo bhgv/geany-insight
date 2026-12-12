@@ -4581,3 +4581,30 @@ Run to compare	Запуск для сравнения
 Resumed the saved automatic checkpoint	Продолжен сохранённый запуск
 The recorded environment changed since the checkpoint	Окружение изменилось после контрольной точки
 Rejected a candidate by project rules	Кандидат отклонён по правилам проекта
+Reduce browser scenario	Сократить сценарий браузера
+Isolate regression fragments	Выделить фрагменты регрессии
+Reduce repair patch	Сократить патч исправления
+Rehearse transfer to current project	Проверить перенос в текущий проект
+Measure intermittent failures	Измерить плавающие сбои
+Save reduced scenario	Сохранить сокращённый сценарий
+Investigation history	История исследований
+Investigation completed	Исследование завершено
+No verified result	Проверенный результат не получен
+Compare investigation result	Сравнить результат исследования
+Rehearse this repair…	Проверить перенос этого исправления…
+Transfer rehearsed changes	Перенести проверенные изменения
+Rehearsed changes transferred.	Проверенные изменения перенесены.
+Investigate saved revisions…	Исследовать сохранённые версии…
+Base revision	Базовая версия
+Candidate revision	Проверяемая версия
+Browser case name (for suites)	Имя сценария браузера (для набора)
+Choose two different saved commits and a configured check.	Выберите два разных сохранённых коммита и настроенную проверку.
+Retained fragments	Оставшиеся фрагменты
+Reduced repair	Сокращённое исправление
+Isolated regression fragments	Выделенные фрагменты регрессии
+The project changed. Run the transfer rehearsal again.	Проект изменился. Повторите пробный перенос.
+Could not save a transfer restore point.	Не удалось сохранить точку восстановления переноса.
+Mode	Режим
+Check	Проверка
+Repeats	Повторы
+Could not prepare an exact transfer. Review conflicts and file limits.	Не удалось подготовить точный перенос. Проверьте конфликты и ограничения на файлы.

@@ -52,7 +52,7 @@ def install_script_tools(build, destination, strip):
     shutil.copy2(ROOT / 'insight/tools/python_playground.py', tools)
     shutil.copy2(ROOT / 'insight/tools/shell_debug.py', tools)
     for helper in ('ai_automatic_debug.py', 'ai_automatic_scripts.py', 'ai_automatic_lua.lua',
-                   'ai_automatic_profile.py', 'ai_automatic_regression.py',
+                   'ai_automatic_profile.py', 'ai_automatic_regression.py', 'ai_reduce_browser_scenario.py',
                    'ai_node_profile.py', 'ai_project_recipe.py', 'ai_browser_observe.cjs',
                    'ai_browser_server.cjs', 'ai_browser_scenarios.cjs', 'ai_case_matrix.py',
                    'ai_node_observe.py', 'ai_node_observe.cjs', 'ai_swift_observe.py'):
@@ -64,7 +64,7 @@ def install_script_tools(build, destination, strip):
                  'automatic-ai-tutorial.md', 'en/automatic-ai-tutorial.md', 'ru/automatic-ai-tutorial.md',
                  'media/automatic-ai-workflow.svg', 'media/automatic-ai-evidence.svg',
                  'media/automatic-trial-comparison.svg', 'media/browser-scenario-replay.svg',
-                 'media/automatic-regression-search.svg']:
+                 'media/automatic-regression-search.svg', 'media/automatic-regression-investigation.svg']:
         target = docs / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / 'insight/docs' / name, target)

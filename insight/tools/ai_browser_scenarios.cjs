@@ -198,13 +198,15 @@ async function replay(browser, item) {
             await pause(40);
         }
         if (!done || browser.done || browser.errorSeen) {
-            browser.caseResult(1, performance.now() - start, 'Browser action failed at step ' + (index + 1) + '.');
+            const failure = browser.scenarioError || JSON.stringify([step.action, step.selector]);
+            browser.caseResult(1, performance.now() - start, 'Browser action failed at step ' + (index + 1) + '.', failure);
             return;
         }
     }
     const elapsed = Math.max(1, performance.now() - start);
     await pause(browser.config.settle);
-    browser.caseResult(browser.errorSeen || browser.waiting ? 1 : 0, elapsed);
+    browser.caseResult(browser.errorSeen || browser.waiting ? 1 : 0, elapsed, undefined,
+        browser.scenarioError || (browser.waiting ? "Pending observation" : ""));
 }
 
 module.exports = {casesOf, installRecorder, replay};

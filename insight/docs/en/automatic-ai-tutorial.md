@@ -295,3 +295,17 @@ require=debug;
 A JSON `@file` command matrix can give each case an `env` object, a `prepare` argv array and a `version` argv array. For Node 22 and 24, specify the matching executable in each case's `argv` and `version`. Preparation and version probes run before timed repetitions. The matrix report records tool version output and omits the environment values themselves.
 
 **Saved AI runs…** compares independent runs by median time, recorded peak heap, frozen inputs and tool/environment records. It labels different conditions explicitly. After interruption, open the report and choose **Resume saved checkpoint**, then send the stored request. Finished trials remain in the report. An already committed candidate can repeat its unfinished check without asking the model for another patch.
+
+## Isolate the edit that broke the form, reduce the repair and rehearse its transfer
+
+Continue the previous exercise. In the commit that restores the broken selector, make an unrelated edit elsewhere in the source. Add an optional action to the recorded form, such as filling a field the submit handler ignores.
+
+1. From the automatic run report, select **Investigate saved revisions…**, then **Reduce browser scenario**. Choose the working and failing commits. For a suite, enter the exact name of the case. Geany tries removing groups of actions and keeps a plan that passes on the working commit and reproduces the same failure on the bad one. Use **Save reduced scenario** to export it as JSON.
+2. Find the first failing commit with `git bisect`. Open **Investigate saved revisions…** in the result. **Isolate regression fragments** starts with the first parent, the culprit and the same check. If the failure requires a combination of edits, the journal retains the group that reproduced it. Geany saves that variant as a separate experiment branch.
+3. Create a repair using **Fix in a new AI experiment…**. Select the successful trial and run **Reduce repair patch**. Each retained variant reruns the configured checks. Use **Compare investigation result** to see what was removed. The experiment list keeps the full and reduced variants.
+4. Select **Rehearse this repair…**. Save any newer project edits you want included first. Geany applies the repair to a clean copy of the latest saved internal project revision and replays the saved scenario and the other configured checks. Review Git diagnostics if there is a conflict. After a successful rehearsal, choose **Transfer rehearsed changes**. Rehearse again if the saved project or target file changed in the meantime.
+5. Choose **Measure intermittent failures** and increase the repetition count when the failure comes and goes. The report lists each revision’s outcomes, unavailable runs, actual Chromium version and matrix tool versions when present. Run order reverses in each successive pair. Find the journal again under **Investigation history**.
+
+![From a broken form to a rehearsed transfer](../media/automatic-regression-investigation.svg)
+
+A reduction checks up to 40 candidate sets per run and handles up to 60 actions or fragments. The result is a verified subset within that budget. File additions, deletions, mode changes and binary changes are treated as whole units. A rehearsed transfer supports up to 128 UTF-8 files of 1 MiB each.

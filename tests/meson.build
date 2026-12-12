@@ -883,7 +883,7 @@ test('Insight automatic TypeScript and semi-automatic debugger review GUI', edit
 
 test('Insight automatic Chromium and semi-automatic browser debugger GUI', editor_ai_test,
   args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--browser-debug'],
-  timeout: 60, is_parallel: false)
+  timeout: 120, is_parallel: false)
 test('Insight automatic SwiftPM and semi-automatic debugger review GUI', editor_ai_test,
   args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--swiftpm-debug'],
   timeout: 180, is_parallel: false)
