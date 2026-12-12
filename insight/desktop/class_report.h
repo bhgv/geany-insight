@@ -13,7 +13,7 @@ typedef struct {
 } InsightClassRow;
 typedef struct {
     gchar *name, *language, *notice;
-    GPtrArray *bases, *methods, *chains, *friends, *order;
+    GPtrArray *bases, *methods, *chains, *friends, *order, *data_members;
     GHashTable *sources, *dependencies;
     gsize bytes;
     gboolean partial;

@@ -90,8 +90,9 @@ static void class_done(GObject *object, GAsyncResult *result, gpointer data)
         view->setting = TRUE;
         view->selected = NULL;
         gtk_tree_store_clear(view->tree);
-        for (guint n = 0; n < 4; n++)
-            gtk_list_store_clear(view->lists[n]);
+        for (guint n = 0; n < G_N_ELEMENTS(view->lists); n++)
+            if (view->lists[n])
+                gtk_list_store_clear(view->lists[n]);
         insight_class_report_free(view->report);
         view->report = job->report;
         job->report = NULL;

@@ -135,7 +135,12 @@ static gboolean open_class(GKeyFile *action, const gchar *root)
 		doc = insight_ai_drafts_project_has(path) ? insight_ai_drafts_open(path) :
 			document_open_file(native, FALSE, NULL, NULL);
 	if (DOC_VALID(doc))
-		insight_class_inspector_query(doc, symbol);
+	{
+		gboolean show_data = g_key_file_get_boolean(action, "action", "show_data", NULL);
+		gchar *member_filter = show_data ? action_field(action, "member_filter", 240) : NULL;
+		insight_class_inspector_query(doc, symbol, show_data, member_filter);
+		g_free(member_filter);
+	}
 	g_free(relative);
 	g_free(symbol);
 	g_free(path);

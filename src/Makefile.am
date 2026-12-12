@@ -818,4 +818,5 @@ libgeany_la_SOURCES += ../insight/core/rename_name.c ../insight/core/rename_name
 
 libgeany_la_SOURCES += insight-class-inspector.c insight-class-inspector.h insight-class-inspector/sources.inc insight-class-inspector/jobs.inc insight-class-inspector/review.inc insight-class-inspector/window.inc
 libgeany_la_SOURCES += ../insight/desktop/class_report.c ../insight/desktop/class_report.h ../insight/desktop/class_python.c ../insight/desktop/class_python.h ../insight/core/class_mro.c ../insight/core/class_mro.h
-libgeany_la_SOURCES += ../insight/desktop/class-python/declarations.inc ../insight/desktop/class-python/bases.inc ../insight/desktop/class-python/members.inc ../insight/desktop/class-python/report.inc ../insight/desktop/clang-cpp/class-inspector.inc ../insight/desktop/clang-cpp/class-methods.inc
+libgeany_la_SOURCES += ../insight/desktop/class-python/declarations.inc ../insight/desktop/class-python/bases.inc ../insight/desktop/class-python/members.inc ../insight/desktop/class-python/report.inc ../insight/desktop/clang-cpp/class-inspector.inc ../insight/desktop/clang-cpp/class-methods.inc \
+	../insight/desktop/clang-cpp/class-data-members.inc

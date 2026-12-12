@@ -30,6 +30,7 @@ InsightClassReport *insight_class_report_new(const gchar *name, const gchar *lan
     report->chains = g_ptr_array_new_with_free_func(class_row_free);
     report->friends = g_ptr_array_new_with_free_func(class_row_free);
     report->order = g_ptr_array_new_with_free_func(class_row_free);
+    report->data_members = g_ptr_array_new_with_free_func(class_row_free);
     report->sources = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
     report->dependencies = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
     return report;
@@ -49,6 +50,7 @@ void insight_class_report_free(InsightClassReport *report)
     g_ptr_array_unref(report->chains);
     g_ptr_array_unref(report->friends);
     g_ptr_array_unref(report->order);
+    g_ptr_array_unref(report->data_members);
     g_hash_table_unref(report->sources);
     g_hash_table_unref(report->dependencies);
     g_free(report);

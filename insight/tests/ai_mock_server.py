@@ -79,7 +79,8 @@ class Handler(BaseHTTPRequestHandler):
             files = json.loads(data['messages'][2]['content'])['project_files']
             origin = next(path for path in files if path.startswith('class_origin.'))
             answer = {'explanation': 'Opening the native class inspector.',
-                      'action': {'kind': 'class-inspector', 'path': origin, 'symbol': 'Engine'}}
+                      'action': {'kind': 'class-inspector', 'path': origin, 'symbol': 'Engine',
+                                 'show_data': origin.endswith('.cpp'), 'member_filter': 'timeout'}}
         if data['model'] == 'project-format':
             messages = data['messages']
             if len(messages) == 3:

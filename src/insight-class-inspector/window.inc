@@ -13,15 +13,17 @@ static GtkWidget *class_button(GtkWidget *box, const gchar *name, const gchar *l
     return button;
 }
 
-/* EN: Build view's five inspection tables in notebook, retaining base-tree structure and exact report-row navigation pointers.
- * RU: Создаёт пять таблиц view в notebook, сохраняя дерево баз и указатели точной навигации по строкам отчёта. */
+/* EN: Build view's inspection tables in notebook, retaining base-tree structure and exact report-row navigation pointers.
+ * RU: Создаёт таблицы view в notebook, сохраняя дерево баз и указатели точной навигации по строкам отчёта. */
 static void class_tables(ClassView *view, GtkWidget *notebook)
 {
-    const gchar *pages[] = {"Ancestry / friends", "Methods / origins", "Override / lookup chains", "Friend grants", "Python MRO"};
+    const gchar *pages[] = {"Ancestry / friends", "Methods / origins", "Override / lookup chains",
+        "Friend grants", "Python MRO", "Data members / origins"};
     const gchar *names[] = {"insight-class-inspector-bases", "insight-class-inspector-methods", "insight-class-inspector-chains",
-        "insight-class-inspector-friends", "insight-class-inspector-mro"};
+        "insight-class-inspector-friends", "insight-class-inspector-mro", "insight-class-inspector-data"};
     const gchar *columns[] = {"Symbol", "Declared in / granting class", "Signature / base edge", "State", "Source"};
-    for (guint n = 0; n < 5; n++)
+    const gchar *data_columns[] = {"Symbol", "Declaring class", "Type / access", "State", "Source"};
+    for (guint n = 0; n < (view->python ? CLASS_DATA_PAGE : CLASS_PAGE_COUNT); n++)
     {
         GtkTreeModel *model = NULL;
         if (!n)
@@ -44,7 +46,8 @@ static void class_tables(ClassView *view, GtkWidget *notebook)
         {
             GtkCellRenderer *renderer = gtk_cell_renderer_text_new();
             g_object_set(renderer, "ellipsize", PANGO_ELLIPSIZE_END, NULL);
-            GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(insight_tr(columns[c]), renderer, "text", c, NULL);
+            const gchar *title = n == CLASS_DATA_PAGE ? data_columns[c] : columns[c];
+            GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(insight_tr(title), renderer, "text", c, NULL);
             gtk_tree_view_column_set_resizable(column, TRUE);
             gtk_tree_view_column_set_sizing(column, GTK_TREE_VIEW_COLUMN_FIXED);
             gtk_tree_view_column_set_fixed_width(column, c == 4 ? 240 : c == 2 ? 200 : 170);
@@ -60,10 +63,11 @@ static void class_tables(ClassView *view, GtkWidget *notebook)
 }
 
 /* EN: Inspect query from doc with native ancestry, friendship and member provenance.
- * With no query the window opens for interactive use.
+ * show_data selects the C++ data tab and member_filter seeds its filter. A NULL query opens interactive entry.
  * RU: Исследует query в doc с нативными данными о наследовании, друзьях и членах класса.
- * При пустом query окно открывается для ручного ввода. */
-void insight_class_inspector_query(GeanyDocument *doc, const gchar *query)
+ * show_data выбирает вкладку данных C++, member_filter заполняет фильтр. NULL в query открывает ручной ввод. */
+void insight_class_inspector_query(GeanyDocument *doc, const gchar *query, gboolean show_data,
+    const gchar *member_filter)
 {
     gboolean python = DOC_VALID(doc) && doc->file_name && class_python_path(doc->file_name);
     const gchar *dot = DOC_VALID(doc) && doc->file_name ? strrchr(doc->file_name, '.') : NULL;
@@ -81,6 +85,7 @@ void insight_class_inspector_query(GeanyDocument *doc, const gchar *query)
     view->caret = SEND(doc->editor->sci, SCI_GETCURRENTPOS, 0, 0);
     view->project = g_strdup(app->project ? app->project->file_name : NULL);
     view->python = python;
+    view->show_data = show_data && !python;
     view->dirty = TRUE;
     view->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_widget_set_name(view->window, "insight-class-inspector-window");
@@ -114,7 +119,7 @@ void insight_class_inspector_query(GeanyDocument *doc, const gchar *query)
     gtk_box_pack_start(GTK_BOX(bar), view->friends, FALSE, FALSE, 0);
     view->filter = gtk_search_entry_new();
     gtk_widget_set_name(view->filter, "insight-class-inspector-filter");
-    gtk_entry_set_placeholder_text(GTK_ENTRY(view->filter), insight_tr("Filter methods, classes, signatures and source locations"));
+    gtk_entry_set_placeholder_text(GTK_ENTRY(view->filter), insight_tr("Filter names, classes, types and source locations"));
     gtk_box_pack_start(GTK_BOX(box), view->filter, FALSE, FALSE, 0);
     GtkWidget *panes = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
     gtk_box_pack_start(GTK_BOX(box), panes, TRUE, TRUE, 0);
@@ -158,6 +163,8 @@ void insight_class_inspector_query(GeanyDocument *doc, const gchar *query)
     if (query && *query)
     {
         gtk_entry_set_text(GTK_ENTRY(view->query), query);
+        if (view->show_data && member_filter)
+            gtk_entry_set_text(GTK_ENTRY(view->filter), member_filter);
         view->retry_until = g_get_monotonic_time() + 10 * G_TIME_SPAN_SECOND;
         class_inspect(NULL, view);
     }
@@ -167,5 +174,5 @@ void insight_class_inspector_query(GeanyDocument *doc, const gchar *query)
  * RU: Открывает инспектор для текущего редактора. widget и data не используются. */
 static void class_open(G_GNUC_UNUSED GtkWidget *widget, G_GNUC_UNUSED gpointer data)
 {
-    insight_class_inspector_query(document_get_current(), NULL);
+    insight_class_inspector_query(document_get_current(), NULL, FALSE, NULL);
 }

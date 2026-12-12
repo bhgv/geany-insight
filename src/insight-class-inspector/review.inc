@@ -113,13 +113,14 @@ static void class_tree(ClassView *view)
     class_controls(view);
 }
 
-/* EN: Publish report categories in view after old models are cleared and select the ancestry page; no source document is opened.
- * RU: Публикует категории отчёта в view после очистки старых моделей и выбирает вкладку предков; исходные документы не открываются. */
+/* EN: Publish report categories in view after old models are cleared and select the requested page; no source document is opened.
+ * RU: Публикует категории отчёта в view после очистки старых моделей и выбирает нужную вкладку; исходные документы не открываются. */
 static void class_populate(ClassView *view)
 {
-    GPtrArray *rows[] = {view->report->methods, view->report->chains, view->report->friends, view->report->order};
-    for (guint n = 0; n < 4; n++)
-        for (guint r = 0; r < rows[n]->len; r++)
+    GPtrArray *rows[] = {view->report->methods, view->report->chains, view->report->friends, view->report->order,
+        view->report->data_members};
+    for (guint n = 0; n < G_N_ELEMENTS(rows); n++)
+        for (guint r = 0; view->lists[n] && r < rows[n]->len; r++)
         {
             GtkTreeIter iter;
             gtk_list_store_append(view->lists[n], &iter);
@@ -127,6 +128,11 @@ static void class_populate(ClassView *view)
         }
     gtk_notebook_set_current_page(GTK_NOTEBOOK(view->tabs), 0);
     class_tree(view);
+    if (view->show_data)
+    {
+        view->show_data = FALSE;
+        gtk_notebook_set_current_page(GTK_NOTEBOOK(view->tabs), CLASS_DATA_PAGE);
+    }
     gchar *message = g_strdup_printf("%s • %s • %s\n%s", view->report->name, view->report->language,
         insight_tr(view->report->partial ? "Partial inspection — see row states" : "Captured declaration analysis"),
         insight_tr(view->report->notice ? view->report->notice : ""));
@@ -169,8 +175,9 @@ static void class_filter_changed(GtkEditable *editable, gpointer data)
 {
     (void)editable;
     ClassView *view = data;
-    for (guint n = 0; n < 5; n++)
-        gtk_tree_model_filter_refilter(GTK_TREE_MODEL_FILTER(gtk_tree_view_get_model(GTK_TREE_VIEW(view->tables[n]))));
+    for (guint n = 0; n < G_N_ELEMENTS(view->tables); n++)
+        if (view->tables[n])
+            gtk_tree_model_filter_refilter(GTK_TREE_MODEL_FILTER(gtk_tree_view_get_model(GTK_TREE_VIEW(view->tables[n]))));
 }
 
 /* EN: Open view's selected source after checking all inputs/dependencies; widget is unused and failure preserves the active editor.

@@ -4104,3 +4104,11 @@ Format the source using the project's existing style and preserve behavior.	От
 Project analysis ready.	Анализ проекта готов.
 Date	Дата
 Waiting for project indexing before inspecting the class…	Ожидание индексации проекта перед анализом класса…
+Data members / origins	Поля и статические данные
+Own data member	Собственный член данных
+Static definition	Определение статического члена
+Static declaration only	Объявление статического члена
+Instance field	Поле экземпляра
+Filter names, classes, types and source locations	Фильтр по именам, классам, типам и местам в исходнике
+Declaring class	Класс-владелец
+Type / access	Тип и доступ

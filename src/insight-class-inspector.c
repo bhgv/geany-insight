@@ -22,18 +22,19 @@
 #define CLASS_STATE "insight-class-inspector-state"
 #define SEND(s,m,w,l) scintilla_send_message(s,m,w,l)
 enum { CLASS_NAME, CLASS_OWNER, CLASS_SIGNATURE, CLASS_STATUS, CLASS_LOCATION, CLASS_ROW, CLASS_COLUMNS };
+enum { CLASS_DATA_PAGE = 5, CLASS_PAGE_COUNT };
 typedef struct {
     GtkWidget *window, *query, *inspect, *stop, *status, *friends, *open, *drill, *filter, *preview_label, *tabs;
-    GtkWidget *tables[5];
+    GtkWidget *tables[CLASS_PAGE_COUNT];
     GtkTreeStore *tree;
-    GtkListStore *lists[4];
+    GtkListStore *lists[CLASS_PAGE_COUNT - 1];
     ScintillaObject *preview;
     InsightClassReport *report;
     InsightClassRow *selected;
     GHashTable *inputs;
     gchar *origin, *project;
     guint origin_id, caret;
-    gboolean python, busy, closed, setting, dirty;
+    gboolean python, busy, closed, setting, dirty, show_data;
     guint64 serial;
     guint retry_source;
     gint64 retry_until;

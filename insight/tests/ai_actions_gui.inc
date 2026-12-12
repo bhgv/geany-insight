@@ -21,6 +21,8 @@ static const gchar *class_base_text =
 	"class Monitor;\n"
 	"struct Core {\n"
 	"    int reset() { return 1; }\n"
+	"    int timeout;\n"
+	"    int retries;\n"
 	"    friend class Monitor;\n"
 	"};\n";
 static const gchar *method_owner = "Core";
@@ -58,11 +60,37 @@ static void assert_ai_class_result(GtkWidget *inspector)
 {
 	GtkEntry *query = GTK_ENTRY(named(inspector, "insight-class-inspector-query"));
 	g_assert_cmpstr(gtk_entry_get_text(query), ==, "Engine");
+	GtkTreeView *methods = GTK_TREE_VIEW(named(inspector, "insight-class-inspector-methods"));
+	GtkNotebook *tabs = GTK_NOTEBOOK(named(inspector, "insight-class-inspector-tabs"));
+#ifdef HAVE_CLANG_CPP
+	GtkTreeView *fields = GTK_TREE_VIEW(named(inspector, "insight-class-inspector-data"));
+	gint data_page = gtk_notebook_page_num(tabs, gtk_widget_get_parent(GTK_WIDGET(fields)));
+	g_assert_cmpint(gtk_notebook_get_current_page(tabs), ==, data_page);
+	GtkTreeModel *field_model = gtk_tree_view_get_model(fields);
+	g_assert_cmpint(gtk_tree_model_iter_n_children(field_model, NULL), ==, 1);
+	GtkTreeIter field;
+	g_assert_true(gtk_tree_model_get_iter_first(field_model, &field));
+	gchar *field_name, *field_owner, *lookup;
+	gtk_tree_model_get(field_model, &field, 0, &field_name, 1, &field_owner, 3, &lookup, -1);
+	g_assert_cmpstr(field_name, ==, "timeout");
+	g_assert_cmpstr(field_owner, ==, "Core");
+	g_assert_cmpstr(lookup, ==, "Inherited lookup candidate");
+	g_free(field_name);
+	g_free(field_owner);
+	g_free(lookup);
+	GtkTreePath *field_target = gtk_tree_model_get_path(field_model, &field);
+	gtk_tree_view_row_activated(fields, field_target, gtk_tree_view_get_column(fields, 0));
+	gtk_tree_path_free(field_target);
+	GeanyDocument *field_document = document_get_current();
+	g_assert_true(g_str_has_suffix(field_document->file_name, class_base_path));
+	gchar *field_selection = sci_get_selection_contents(field_document->editor->sci);
+	g_assert_cmpstr(field_selection, ==, "timeout");
+	g_free(field_selection);
+	gtk_entry_set_text(GTK_ENTRY(named(inspector, "insight-class-inspector-filter")), "");
+#endif
 	GtkTreeView *friends = GTK_TREE_VIEW(named(inspector, "insight-class-inspector-friends"));
 	GtkTreeModel *friend_model = gtk_tree_view_get_model(friends);
 	g_assert_cmpint(gtk_tree_model_iter_n_children(friend_model, NULL), ==, friend_count);
-	GtkTreeView *methods = GTK_TREE_VIEW(named(inspector, "insight-class-inspector-methods"));
-	GtkNotebook *tabs = GTK_NOTEBOOK(named(inspector, "insight-class-inspector-tabs"));
 	gtk_notebook_set_current_page(tabs, gtk_notebook_page_num(tabs, gtk_widget_get_parent(GTK_WIDGET(methods))));
 	GtkTreeModel *model = gtk_tree_view_get_model(methods);
 	GtkTreeIter row;
@@ -192,7 +220,7 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 				g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 0);
 				g_assert_true(g_str_has_prefix(gtk_label_get_text(GTK_LABEL(status)), "No local project activity"));
 				gtk_widget_destroy(report);
-				project_send("project-class", "Inspect Engine and show who defines reset.");
+				project_send("project-class", "Inspect Engine and show where timeout or reset is declared.");
 				break;
 			}
 			GtkTreeIter row;

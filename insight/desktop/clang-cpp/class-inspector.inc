@@ -208,6 +208,7 @@ public:
     }
 
 #include "class-methods.inc"
+#include "class-data-members.inc"
 };
 }
 
@@ -265,6 +266,7 @@ extern "C" InsightClassReport *insight_clang_cpp_class_report(const gchar *path,
     inspector.report = insight_class_report_new(inspector.name(record).c_str(), "C++ / Clang");
     inspector.bases(record, -1, "", {}, 0);
     inspector.members(record);
+    inspector.data_members(record);
     inspector.friendships();
     if (diagnostics.errors)
     {

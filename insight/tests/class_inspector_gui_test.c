@@ -18,7 +18,23 @@ static gchar *root, *path, *parent_path, *live;
 static gboolean python;
 static guint phase;
 static gint64 until;
-static const gchar *cpp_parent = "// captured class source\nclass Buddy; int helper(int);\nstruct A {virtual int run() const {return 1;} int keep(){return 1;} friend class Buddy; friend int helper(int);};\nstruct B:virtual A {int run() const override {return 2;}};\nstruct C:virtual A {};\nstruct D:B,C {int run() const final override {return 3;}};\n";
+static const gchar *cpp_parent =
+    "// captured class source\n"
+    "class Buddy; int helper(int);\n"
+    "struct A {\n"
+    "    virtual int run() const { return 1; }\n"
+    "    int keep() { return 1; }\n"
+    "    int inherited;\n"
+    "    int hidden;\n"
+    "    static int counter;\n"
+    "    static int declaration_only;\n"
+    "    friend class Buddy; friend int helper(int);\n"
+    "};\n"
+    "struct B: virtual A { int run() const override { return 2; } };\n"
+    "struct C: virtual A {};\n"
+    "struct X { int conflict; };\n"
+    "struct Y { int conflict; };\n"
+    "struct D: B, C, X, Y { int hidden; int run() const final override { return 3; } };\n";
 static const gchar *py_parent = "# captured class source\nclass A:\n    def run(self): return 'A'\n    def keep(self): return 1\nclass B(A):\n    pass\nclass C(A):\n    def run(self): return 'C'\n";
 
 /* EN: Find a descendant or submenu named name under widget; returns a borrowed widget or NULL.
@@ -119,6 +135,48 @@ static void choose(const gchar *table, const gchar *name, const gchar *owner)
     gtk_tree_view_expand_to_path(tree, match.path);
     gtk_tree_view_set_cursor(tree, match.path, NULL, FALSE);
     gtk_tree_path_free(match.path);
+}
+
+/* EN: Select a data member by name/owner and check the compiler's displayed lookup state.
+ * RU: Выбирает член данных по name/owner и проверяет состояние поиска expected от компилятора. */
+static void expect_data_state(const gchar *name, const gchar *owner, const gchar *expected)
+{
+    const gchar *table = "insight-class-inspector-data";
+    choose(table, name, owner);
+    GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(named(view, table)));
+    GtkTreeModel *model;
+    GtkTreeIter row;
+    g_assert_true(gtk_tree_selection_get_selected(selection, &model, &row));
+    gchar *state = NULL;
+    gtk_tree_model_get(model, &row, 3, &state, -1);
+    g_assert_cmpstr(state, ==, expected);
+    g_free(state);
+}
+
+/* EN: Follow a static data definition in the translation unit and a declaration in its header.
+ * RU: Переходит к определению статического члена в единице трансляции и к объявлению в заголовке. */
+static void verify_data_navigation(void)
+{
+    expect_data_state("inherited", "A", "Inherited lookup candidate");
+    expect_data_state("hidden", "A", "Hidden by name");
+    expect_data_state("hidden", "D", "Own data member");
+    expect_data_state("conflict", "X", "Ambiguous lookup");
+    expect_data_state("conflict", "Y", "Ambiguous lookup");
+    expect_data_state("counter", "A", "Inherited lookup candidate");
+    click("insight-class-inspector-open");
+    g_assert_true(document_get_current() == origin);
+    ScintillaObject *sci = origin->editor->sci;
+    gchar *selection = sci_get_selection_contents(sci);
+    g_assert_cmpstr(selection, ==, "counter");
+    g_assert_cmpint(sci_get_current_line(sci), ==, 1);
+    g_free(selection);
+
+    expect_data_state("declaration_only", "A", "Inherited lookup candidate");
+    click("insight-class-inspector-open");
+    g_assert_cmpstr(document_get_current()->file_name, ==, parent_path);
+    selection = sci_get_selection_contents(document_get_current()->editor->sci);
+    g_assert_cmpstr(selection, ==, "declaration_only");
+    g_free(selection);
 }
 
 /* EN: Assert the current document buffer is unchanged from the live input, including its original Undo state.
@@ -226,6 +284,10 @@ static gboolean step(gpointer data)
                 g_assert_false(SEND(sci, SCI_CANUNDO, 0, 0));
             }
             unchanged();
+            if (python)
+                g_assert_null(named(view, "insight-class-inspector-data"));
+            else
+                verify_data_navigation();
             choose("insight-class-inspector-bases", python ? "bases.B" : "B", NULL);
             click("insight-class-inspector-drill");
             phase++;
@@ -291,7 +353,7 @@ int main(int argc, char **argv)
     g_assert_cmpint(g_mkdir(root, 0700), ==, 0);
     path = g_build_filename(root, python ? "client.py" : "client.cpp", NULL);
     parent_path = g_build_filename(root, python ? "bases.py" : "classes.hpp", NULL);
-    const gchar *source = python ? "from bases import B, C\nclass D(B,C):\n    def own(self): return 4\n" : "#include \"classes.hpp\"\nint caller(D &d){return d.run();}\n";
+    const gchar *source = python ? "from bases import B, C\nclass D(B,C):\n    def own(self): return 4\n" : "#include \"classes.hpp\"\nint A::counter = 7;\nint caller(D &d){return d.run() + d.inherited;}\n";
     live = g_strconcat(source, python ? "# unsaved snapshot\n" : "// unsaved snapshot\n", NULL);
     g_assert_true(g_file_set_contents(path, source, -1, NULL));
     g_assert_true(g_file_set_contents(parent_path, python ? py_parent : cpp_parent, -1, NULL));
