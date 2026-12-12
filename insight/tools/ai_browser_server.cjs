@@ -1,0 +1,110 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Start a user-configured development server for one disposable project checkout.
+ * RU: Запускает заданный пользователем сервер разработки для одноразовой копии проекта. */
+'use strict';
+const http = require('node:http');
+const net = require('node:net');
+const {execFileSync, spawn} = require('node:child_process');
+
+/* EN: Get a number from an ephemeral loopback listener without binding a public address.
+ * RU: Получает номер временного порта, открывая только loopback. */
+async function loopbackPort() {
+    const listener = http.createServer();
+    await new Promise((resolve, reject) => {
+        listener.once('error', reject);
+        listener.listen(0, '127.0.0.1', resolve);
+    });
+    const port = listener.address().port;
+    await new Promise(resolve => listener.close(resolve));
+    return port;
+}
+
+/* EN: Wait for a loopback connection at port until deadline or child exits.
+ * RU: Ждёт подключения к loopback-порту port до deadline или выхода child. */
+async function ready(port, child, deadline) {
+    while (Date.now() < deadline && child.exitCode === null && child.signalCode === null) {
+        const replied = await new Promise(resolve => {
+            const socket = net.createConnection({host: '127.0.0.1', port});
+            socket.setTimeout(300);
+            socket.once('connect', () => { socket.destroy(); resolve(true); });
+            socket.once('timeout', () => { socket.destroy(); resolve(false); });
+            socket.once('error', () => resolve(false));
+        });
+        if (replied) return;
+        await new Promise(resolve => setTimeout(resolve, 80));
+    }
+    throw new Error('The development server did not answer on its assigned loopback port.');
+}
+
+/* EN: Start argv in cwd, replacing {port} with an ephemeral loopback port. Return the URL and async cleanup.
+ * RU: Запускает argv в cwd с временным loopback-портом вместо {port}. Возвращает URL и очистку. */
+async function start(argv, cwd, timeout) {
+    const port = await loopbackPort();
+    const origin = 'http://127.0.0.1:' + port;
+    const [program, ...args] = argv.map(value => value.replaceAll('{port}', String(port)));
+    const windowsNpm = process.platform === 'win32' && /^(npm|npx)(\.cmd)?$/i.test(program);
+    const child = spawn(program, args, {cwd, shell: windowsNpm,
+        env: {...process.env, HOST: '127.0.0.1', PORT: String(port), GEANY_INSIGHT_WEB_PORT: String(port)},
+        stdio: ['ignore', 'pipe', 'pipe']});
+    let size = 0;
+    let spawnError;
+    child.on('error', error => { spawnError = error; child.exitCode = 1; });
+    const log = chunk => {
+        if (size >= 23000) return;
+        const output = chunk.subarray(0, 23000 - size);
+        size += output.length;
+        process.stdout.write(output);
+    };
+    child.stdout.on('data', log);
+    child.stderr.on('data', log);
+
+    /* EN: Terminate the owned server and its process group, waiting briefly for a clean exit.
+     * RU: Останавливает сервер и его группу процессов, недолго ожидая штатного выхода. */
+    async function close() {
+        if (!child.pid) return;
+        if (process.platform === 'win32') {
+            await new Promise(resolve => {
+                const killer = spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {stdio: 'ignore'});
+                killer.once('error', () => { child.kill(); resolve(); });
+                killer.once('exit', resolve);
+            });
+        } else {
+            const descendants = new Set([child.pid]);
+            try {
+                const rows = execFileSync('ps', ['-e', '-o', 'pid=,ppid='], {encoding: 'utf8', timeout: 500})
+                    .trim().split('\n').map(line => line.trim().split(/\s+/).map(Number));
+                for (let count = 0; count <= rows.length;) {
+                    count = descendants.size;
+                    for (const [pid, parent] of rows)
+                        if (descendants.has(parent)) descendants.add(pid);
+                    if (count === descendants.size) break;
+                }
+            } catch {
+                // The editor's own process group still covers all children during cancellation.
+            }
+            for (const pid of [...descendants].reverse()) {
+                try { process.kill(pid, 'SIGKILL'); } catch { /* Already exited. */ }
+            }
+
+        }
+        process.removeListener('SIGTERM', onAbort);
+        process.removeListener('SIGINT', onAbort);
+    }
+
+    /* EN: Clean up a detached server on cancellation. RU: Завершает отдельный сервер при отмене. */
+    function onAbort() {
+        close().finally(() => process.exit(130));
+    }
+
+    process.once('SIGTERM', onAbort);
+    process.once('SIGINT', onAbort);
+    try {
+        await ready(port, child, Date.now() + timeout * 1000);
+        return {origin, close};
+    } catch (error) {
+        await close();
+        throw spawnError || error;
+    }
+}
+
+module.exports = {start};

@@ -4529,3 +4529,26 @@ These revisions have no recorded head-to-head timing.	Для этих верси
 Open recorded source	Открыть сохранённый исходник
 Debug Swift / JS / TS / Web…	Отладить Swift / JS / TS / веб…
 Swift, Node and Chromium debugger	Отладчик Swift, Node и Chromium
+Chromium accepts --scenario FILE and --dev COMMAND --route /path.	Для Chromium доступны --scenario ФАЙЛ и --dev КОМАНДА --route /путь.
+Use @FILE to run a saved JSON command matrix.	Укажите @ФАЙЛ для запуска списка команд из JSON.
+Check the browser scenario path and options.	Проверьте путь сценария браузера и параметры запуска.
+Check the test matrix file path.	Проверьте путь файла с набором тестов.
+Record browser scenario…	Записать сценарий в браузере…
+Record	Записать
+Select Chromium to record a browser scenario.	Чтобы записать сценарий, выберите Chromium.
+Assemble trial fragments…	Собрать фрагменты попыток…
+Build and check variant	Собрать и проверить вариант
+Assembled AI fragments	Собранные фрагменты ИИ
+Selected text fragments from saved automatic attempts.	Выбранные текстовые фрагменты сохранённых попыток автоматики.
+Selected fragments overlap in %s at line %u.	Выбранные фрагменты пересекаются в %s на строке %u.
+Could not save the assembled experiment.	Не удалось сохранить собранный эксперимент.
+Verify assembled variant	Проверка собранного варианта
+Review and transfer…	Посмотреть и перенести…
+Checking the assembled Git revision…	Проверяется собранная версия Git…
+The assembled variant passed its checks.	Собранный вариант прошёл проверки.
+The assembled variant failed or stopped.	Проверка собранного варианта завершилась ошибкой или была прервана.
+Choose nonoverlapping fragments to check against the same baseline.	Выберите непересекающиеся фрагменты для проверки на общей исходной версии.
+Choose at least one fragment.	Выберите хотя бы один фрагмент.
+Scenario	Сценарий
+Browser	Браузер
+Verification	Проверка

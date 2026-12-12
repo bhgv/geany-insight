@@ -22,3 +22,51 @@ static GKeyFile *npm_recipe(const gchar *python, const gchar *root, const gchar 
 	g_free(helper);
 	return recipe;
 }
+
+/* EN: Validate the relative folder and executable in job and parse its optional launch arguments.
+ * Return a translated validation error or NULL after accepting the recipe.
+ * RU: Проверяет относительные пути и аргументы запуска job. Возвращает сообщение либо NULL при успехе. */
+static const gchar *validate_automatic(InsightAiAutomatic *job)
+{
+	if (!g_strcmp0(job->cwd, "."))
+		*job->cwd = '\0';
+	if (g_str_has_prefix(job->executable, "./"))
+		memmove(job->executable, job->executable + 2, strlen(job->executable) - 1);
+	gchar *cwd = insight_experiment_build_directory(job->root, job->cwd);
+	if (!cwd)
+		return "Choose an existing working directory relative to the project.";
+	g_free(cwd);
+	if (*job->executable)
+	{
+		if (!g_strcmp0(job->language, "swift"))
+		{
+			if (!insight_ai_language_relative(job->executable, FALSE))
+				return "Choose an executable path inside the project.";
+		}
+		else
+		{
+			gchar *target = insight_experiment_source_path(job->root, job->executable, TRUE);
+			if (!target)
+				return "Choose an executable path inside the project.";
+			g_free(target);
+		}
+	}
+	if (!*job->test && (*job->benchmark || !*job->executable))
+		return "Set a test command for benchmarking, or an executable for debugging.";
+	g_strfreev(job->arguments);
+	job->arguments = NULL;
+	if (*job->argument_text && !g_shell_parse_argv(job->argument_text, NULL, &job->arguments, NULL))
+		return "Check the quotes in the program arguments.";
+	GError *error = NULL;
+	if (!insight_ai_browser_freeze(job, job->root, FALSE, &error))
+	{
+		g_clear_error(&error);
+		return "Check the browser scenario path and options.";
+	}
+	if (!insight_ai_test_suite_freeze(job, &error))
+	{
+		g_clear_error(&error);
+		return "Check the test matrix file path.";
+	}
+	return NULL;
+}

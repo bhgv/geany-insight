@@ -66,15 +66,26 @@ static void language_prepare(gboolean use_swift, gboolean use_browser)
 		gchar *html = g_build_filename(root, "index.html", NULL);
 		gchar *script = g_build_filename(root, "build.cjs", NULL);
 		gchar *package = g_build_filename(root, "package.json", NULL);
-		g_assert_true(g_file_set_contents(html, "<!doctype html><script type=module src='web.js'></script>", -1, NULL));
+		g_assert_true(g_file_set_contents(html, "<!doctype html><title>Fixture form</title>"
+			"<h1 id='title'>Fixture form</h1><form id='form'><input id='name'>"
+			"<button id='send'>Submit</button></form><script type=module src='web.js'></script>", -1, NULL));
 		g_assert_true(g_file_set_contents(script,
 			"const fs = require('node:fs');\n"
 			"const source = fs.readFileSync('source.ts', 'utf8');\n"
-			"fs.writeFileSync('web.js', source.replace(': number', '') + "
-			"'//# sourceMappingURL=web.js.map\\n');\n"
+			"const output = source.replace(': number', '').replace('}\\ncompute();', '}\\n' + "
+			"\"document.querySelector('#form').addEventListener('submit', event => { event.preventDefault(); compute(); });\");\n"
+			"fs.writeFileSync('web.js', output + '//# sourceMappingURL=web.js.map\\n');\n"
 			"fs.writeFileSync('web.js.map', JSON.stringify({version: 3, sources: ['source.ts'], "
 			"names: [], mappings: 'AAAA;AACA;AACA;AACA;AACA;AACA'}));\n", -1, NULL));
 		g_assert_true(g_file_set_contents(package, "{\"scripts\": {\"build\": \"node build.cjs\"}}\n", -1, NULL));
+		gchar *scenario = g_build_filename(root, "scenario.json", NULL);
+		g_assert_true(g_file_set_contents(scenario,
+			"{\"version\":1,\"cases\":[{\"name\":\"Submit form\",\"steps\":["
+			"{\"action\":\"fill\",\"selector\":\"#name\",\"value\":\"fixture\"},"
+			"{\"action\":\"click\",\"selector\":\"#send\"}]},"
+			"{\"name\":\"Page title\",\"repeat\":2,\"steps\":["
+			"{\"action\":\"text\",\"selector\":\"#title\",\"value\":\"Fixture form\"}]}]}\n", -1, NULL));
+		g_free(scenario);
 		g_free(package);
 		g_free(script);
 		g_free(html);
@@ -107,9 +118,38 @@ static gboolean accept_language_automatic(G_GNUC_UNUSED gpointer data)
 		gtk_entry_set_text(GTK_ENTRY(entry), "index.html");
 	}
 	gtk_entry_set_text(GTK_ENTRY(named(dialog, "insight-ai-automatic-arguments")),
-		browser_fixture ? "200" : "\"argument with spaces\"");
+		browser_fixture ? "200 --scenario scenario.json" : "\"argument with spaces\"");
 	gtk_spin_button_set_value(GTK_SPIN_BUTTON(named(dialog, "insight-ai-automatic-attempts")), 1);
 	gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+	return G_SOURCE_REMOVE;
+}
+
+/* EN: Compare the two saved case lists in the browser fixture. data is unused.
+ * RU: Сравнивает сохранённые результаты браузерного теста. data не используется. */
+static gboolean verify_browser_matrix(G_GNUC_UNUSED gpointer data)
+{
+	GtkWidget *pair = top("insight-ai-automatic-pair");
+	if (!pair)
+	{
+		GtkWidget *chooser = top("insight-ai-automatic-pair-chooser");
+		if (chooser)
+			gtk_dialog_response(GTK_DIALOG(chooser), GTK_RESPONSE_ACCEPT);
+		return G_SOURCE_CONTINUE;
+	}
+	GtkTreeView *table = GTK_TREE_VIEW(named(pair, "insight-ai-trial-case-comparison"));
+	GtkTreeModel *model = gtk_tree_view_get_model(table);
+	g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 2);
+	GtkTreeIter row;
+	g_assert_true(gtk_tree_model_iter_nth_child(model, &row, NULL, 1));
+	gchar *name, *baseline, *candidate;
+	gtk_tree_model_get(model, &row, 0, &name, 1, &baseline, 2, &candidate, -1);
+	g_assert_nonnull(strstr(name, "Submit form"));
+	g_assert_nonnull(strstr(baseline, "Failed"));
+	g_assert_nonnull(strstr(candidate, "Passed"));
+	g_free(name);
+	g_free(baseline);
+	g_free(candidate);
+	gtk_dialog_response(GTK_DIALOG(pair), GTK_RESPONSE_CLOSE);
 	return G_SOURCE_REMOVE;
 }
 
@@ -155,6 +195,14 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 		gchar *evidence = report_diff_text(report, "insight-ai-automatic-output");
 		g_assert_nonnull(strstr(evidence, swift_fixture ? "Score.swift:3" : "source.ts:3"));
 		g_assert_nonnull(strstr(evidence, "score = 1"));
+		if (browser_fixture)
+		{
+			g_assert_nonnull(strstr(evidence, "BROWSER-CASE\tSubmit form\t0\t"));
+			g_assert_nonnull(strstr(evidence, "BROWSER-CASE\tPage title\t0\t"));
+			g_assert_nonnull(strstr(evidence, "Browser step 2"));
+			g_timeout_add(50, verify_browser_matrix, NULL);
+			experiment_click(report, "insight-ai-automatic-compare");
+		}
 		g_free(evidence);
 		experiment_click(report, "insight-ai-automatic-review");
 		experiment = top("insight-ai-experiment-review");
@@ -165,8 +213,11 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 		GtkComboBox *backend = GTK_COMBO_BOX(named(manual, "insight-ai-language-backend"));
 		const gchar *expected = swift_fixture ? "swift" : browser_fixture ? "chromium" : "typescript";
 		g_assert_cmpstr(gtk_combo_box_get_active_id(backend), ==, expected);
-		g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(named(manual, "insight-ai-language-args"))), ==,
-			browser_fixture ? "200" : "\"argument with spaces\"");
+		const gchar *args = gtk_entry_get_text(GTK_ENTRY(named(manual, "insight-ai-language-args")));
+		if (browser_fixture)
+			g_assert_nonnull(strstr(args, "browser-scenarios"));
+		else
+			g_assert_cmpstr(args, ==, "\"argument with spaces\"");
 		gtk_entry_set_text(GTK_ENTRY(named(manual, "insight-ai-language-source")), language_source_path());
 		gtk_spin_button_set_value(GTK_SPIN_BUTTON(named(manual, "insight-ai-language-line")), 3);
 		experiment_click(manual, "insight-ai-language-observe");

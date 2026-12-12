@@ -2,6 +2,8 @@
 /* EN: Show durable automatic AI reports and launch the existing experiment diff review.
  * RU: Показывает отчёты автоматического ИИ и открывает дифф эксперимента. */
 #include "geany.h"
+#include "app.h"
+#include "../insight/core/diff.h"
 #include "insight-ai-automatic.h"
 #include "insight-ai-experiment.h"
 #include "insight-ai-language-debug.h"
@@ -307,7 +309,9 @@ static void fill_trials(GtkListStore *table, GKeyFile *record, guint count, gint
 	}
 }
 
+#include "insight-ai-automatic-cases.inc"
 #include "insight-ai-automatic-compare.inc"
+#include "insight-ai-automatic-compose.inc"
 
 /* EN: Display the saved automation run for id from directory under parent. project/root identify the review target.
  * RU: Показывает сохранённый автоматический сеанс id из directory в окне parent. project/root задают проект. */
@@ -416,6 +420,10 @@ void insight_ai_automatic_report(GtkWidget *parent, const gchar *project, const 
 		g_object_set_data(G_OBJECT(compare), "trial-selection", selection);
 		g_signal_connect(compare, "clicked", G_CALLBACK(compare_trials), report);
 		gtk_box_pack_start(GTK_BOX(actions), compare, FALSE, FALSE, 0);
+		GtkWidget *compose = gtk_button_new_with_label(insight_tr("Assemble trial fragments…"));
+		gtk_widget_set_name(compose, "insight-ai-automatic-compose");
+		g_signal_connect(compose, "clicked", G_CALLBACK(compose_trials), report);
+		gtk_box_pack_start(GTK_BOX(actions), compose, FALSE, FALSE, 0);
 	}
 	g_object_set_data(G_OBJECT(report->review), "trial-selection", selection);
 	g_signal_connect(report->review, "clicked", G_CALLBACK(review_trial), report);

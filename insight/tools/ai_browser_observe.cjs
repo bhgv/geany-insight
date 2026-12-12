@@ -8,6 +8,8 @@ const os = require('node:os');
 const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
+const development = require('./ai_browser_server.cjs');
+const {casesOf, installRecorder, replay} = require('./ai_browser_scenarios.cjs');
 const {Inspector, inProject, operations, sourceMarker, write} = require('./ai_node_observe.cjs');
 
 const contentTypes = {
@@ -59,6 +61,8 @@ class Browser extends Inspector {
         this.waiting = config.observations.length > 0;
         this.outputCount = 0;
         this.settled = false;
+        this.action = 0;
+        this.caseTime = 0;
         let buffer = '';
         child.stdio[4].setEncoding('utf8');
         child.stdio[4].on('data', chunk => {
@@ -113,15 +117,33 @@ class Browser extends Inspector {
      * RU: Пишет до 60 записей консоли или исключений, сопоставляя кадры исходным файлам. */
     consoleEntry(message, stack, isError) {
         if (isError) this.errorSeen = true;
-        if (++this.outputCount > 60) return;
-        write(message);
-        for (const frame of (stack?.callFrames || []).slice(0, 10)) {
+        if (++this.outputCount > 60 || this.config.logBudget.remaining < 1) return;
+        this.config.logBudget.remaining -= Math.min(message.length, 1000) + 600;
+        write(this.action && isError ? `Browser step ${this.action}: ${message.slice(0, 1000)}` : message.slice(0, 1000));
+        for (const frame of (stack?.callFrames || []).slice(0, 6)) {
             const location = this.location({location: frame});
             if (location) {
                 write(`${location.file}:${location.line}: ${frame.functionName || '<module>'} · ${message.slice(0, 180).split('\n')[0]}`);
                 sourceMarker(this.config.root, location);
             }
         }
+    }
+
+    /* EN: Announce step's action number without sharing a typed value with the assistant.
+     * RU: Печатает номер действия step без передачи введённого значения помощнику. */
+    writeAction(number, step) {
+        this.action = number;
+        if (this.config.logBudget.remaining > 0) {
+            this.config.logBudget.remaining -= step.selector.length + 40;
+            write(`Browser step ${number} · ${step.action} · ${step.selector}`);
+        }
+    }
+
+    /* EN: Finish a case with status and measured elapsed time, printing message if supplied.
+     * RU: Завершает сценарий со статусом status, временем elapsed и сообщением message. */
+    caseResult(status, elapsed, message) {
+        this.caseTime = Math.max(0, Math.round(elapsed));
+        this.finish(status, message);
     }
 
     /* EN: Resolve a protocol response or collect page events from text.
@@ -152,8 +174,16 @@ class Browser extends Inspector {
             const item = params.response;
             if (item.status >= 400 && ['Document', 'Script', 'Stylesheet', 'Fetch', 'XHR'].includes(params.type))
                 this.consoleEntry(`HTTP ${item.status} · ${item.url}`, null, true);
-        } else if (method === 'Page.loadEventFired' && !this.settled) {
+        } else if (method === 'Target.detachedFromTarget' && params.sessionId === this.session && !this.done) {
+            this.finish(1, 'The browser tab closed before the scenario finished.');
+        } else if (method === 'Runtime.bindingCalled' && this.recordEvent) {
+            this.recordEvent(params);
+        } else if (method === 'Page.loadEventFired' && !this.settled && !this.config.record) {
             this.settled = true;
+            if (this.config.case) {
+                replay(this, this.config.case).catch(error => this.finish(2, error.message));
+                return;
+            }
             setTimeout(() => {
                 if (this.waiting && !this.done)
                     this.finish(1, 'The page finished before the requested browser observation.');
@@ -177,7 +207,11 @@ class Browser extends Inspector {
         }
         await this.post('Network.enable');
         await this.post('Page.enable');
-        const result = await this.post('Page.navigate', {url: this.urlFor(this.config.entry)});
+        if (this.config.record)
+            this.recordEvent = await installRecorder(this, this.config.record);
+        const result = await this.post('Page.navigate', {
+            url: this.config.dev ? this.origin + this.config.route : this.urlFor(this.config.entry)
+        });
         if (result.errorText) this.finish(2, result.errorText);
     }
 
@@ -242,22 +276,21 @@ class Browser extends Inspector {
     }
 }
 
-/* EN: Run config with its own profile, loopback listener and hard deadline. Return the observation status.
- * RU: Запускает config с отдельным профилем, loopback-портом и сроком. Возвращает статус. */
-async function run(config) {
-    const webRoot = fs.realpathSync(path.dirname(config.entry));
-    const server = await listen(webRoot);
+/* EN: Run config in a fresh Chromium profile against origin/webRoot, with a hard session timeout.
+ * RU: Запускает config с новым профилем, origin/webRoot и ограничением времени. */
+async function runSession(config, origin, webRoot) {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'geany-browser-'));
-    const port = server.address().port;
-    const args = ['--headless', '--disable-gpu', '--disable-background-networking', '--no-first-run',
+    const args = ['--disable-gpu', '--disable-background-networking', '--no-first-run',
                   '--no-default-browser-check', '--remote-debugging-pipe', '--user-data-dir=' + profile,
-                  '--proxy-server=http://127.0.0.1:1', '--proxy-bypass-list=<-loopback>;127.0.0.1:' + port];
+                  '--proxy-server=http://127.0.0.1:1', '--proxy-bypass-list=<-loopback>;' + new URL(origin).host];
+    args.unshift(config.record ? '--no-startup-window' : '--headless');
     const child = spawn(config.browser, args, {stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe']});
     let timer;
     let stderr = '';
     try {
         return await new Promise(resolve => {
-            const browser = new Browser(config, child, 'http://127.0.0.1:' + port, webRoot, resolve);
+            const browser = new Browser(config, child, origin, webRoot,
+                status => resolve({status, time: browser.caseTime}));
             child.stderr.on('data', chunk => {
                 if (stderr.length < 5000) stderr += chunk.toString().slice(0, 5000 - stderr.length);
             });
@@ -269,8 +302,6 @@ async function run(config) {
         });
     } finally {
         clearTimeout(timer);
-        server.closeAllConnections();
-        server.close();
         if (child.pid && child.exitCode === null && child.signalCode === null) {
             child.stdio[3].end();
             const cleanup = setTimeout(() => child.kill('SIGKILL'), 1000);
@@ -281,9 +312,59 @@ async function run(config) {
     }
 }
 
-run(JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))).then(status => {
-    process.exitCode = status;
-}, error => {
-    write(error.message);
-    process.exitCode = 2;
-});
+/* EN: Run config against a static or development server, replaying each case in a fresh browser.
+ * RU: Запускает config на статическом или dev-сервере, повторяя сценарии в чистых браузерах. */
+async function run(config) {
+    const cases = config.plan != null ? casesOf(config.plan) : null;
+    config.logBudget = {remaining: 15000};
+    const webRoot = fs.realpathSync(config.dev ? process.cwd() : path.dirname(config.entry));
+    const deadline = Date.now() + config.timeout * 1000;
+    const server = config.dev ? await development.start(config.dev, webRoot, Math.min(config.timeout, 25)) :
+        await listen(webRoot);
+    const origin = config.dev ? server.origin : 'http://127.0.0.1:' + server.address().port;
+    try {
+        const session = options => runSession({...options, timeout: Math.max(0.1, (deadline - Date.now()) / 1000)},
+                                              origin, webRoot);
+        if (!cases) return (await session(config)).status;
+        let result = 0;
+        const outcomes = [];
+        for (const item of cases) {
+            const times = [];
+            let status = 0;
+            const repetitions = config.observations.length ? 1 : (item.repeat || 1);
+            for (let n = 0; n < repetitions && !status; n++) {
+                if (Date.now() >= deadline) {
+                    status = 124;
+                    break;
+                }
+                write(`Browser case · ${item.name} · ${n + 1}/${repetitions}`);
+                const observation = await session({...config, case: item});
+                status = observation.status;
+                if (observation.time) times.push(observation.time);
+                if (config.observations.length && status === 0) return 0;
+            }
+            result = Math.max(result, status);
+            outcomes.push(`BROWSER-CASE\t${item.name}\t${status}\t${times.join(',')}`);
+        }
+        outcomes.forEach(write);
+        return result;
+    } finally {
+        if (config.dev) {
+            await server.close();
+        } else {
+            server.closeAllConnections();
+            server.close();
+        }
+    }
+}
+
+module.exports = {Browser, listen};
+
+if (require.main === module) {
+    run(JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))).then(status => {
+        process.exitCode = status;
+    }, error => {
+        write(error.message);
+        process.exitCode = 2;
+    });
+}

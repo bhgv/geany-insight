@@ -222,7 +222,20 @@ static gint check_command(const InsightAiAutomatic *job, const InsightAiCheckout
 	const gchar *command, GString *log, gint64 *elapsed, GCancellable *cancel)
 {
 	gint status;
-	gchar *output = insight_ai_automatic_process(copy->cwd, command, NULL, job->timeout, cancel, &status, elapsed);
+	gchar *output;
+	if (job->test_suite && !strcmp(phase, "Test"))
+	{
+		gchar *directory = g_path_get_dirname(job->debug_helper);
+		gchar *helper = g_build_filename(directory, "ai_case_matrix.py", NULL);
+		gchar *limit = g_strdup_printf("%u", job->timeout + 4);
+		const gchar *argv[] = {job->python, "-I", helper, job->test_suite, limit, NULL};
+		output = insight_ai_automatic_process(copy->cwd, NULL, argv, job->timeout + 2, cancel, &status, elapsed);
+		g_free(limit);
+		g_free(helper);
+		g_free(directory);
+	}
+	else
+		output = insight_ai_automatic_process(copy->cwd, command, NULL, job->timeout, cancel, &status, elapsed);
 	insight_ai_automatic_append_log(log, phase, status, output);
 	if (status && !strcmp(phase, "Test") && (!g_strcmp0(job->language, "javascript") ||
 		!g_strcmp0(job->language, "typescript") || !g_strcmp0(job->language, "chromium")))
@@ -327,7 +340,7 @@ gint insight_ai_automatic_regression(const InsightAiAutomatic *job, const Insigh
 static void profile_trial(const InsightAiAutomatic *job, InsightAiTrial *trial, GCancellable *cancel)
 {
 	const gchar *workload = *job->benchmark ? job->benchmark : job->test;
-	if (!job->profile || !*workload)
+	if (!job->profile || !*workload || (job->test_suite && !*job->benchmark))
 		return;
 	insight_ai_control_event(job->control, "Collecting CPU and memory profiles", NULL);
 	const gchar *argv[] = {job->python, "-I", job->profile_helper, trial->copy.root, workload, job->language, NULL};
@@ -365,6 +378,8 @@ void insight_ai_automatic_evaluate(const InsightAiAutomatic *job, const gchar *c
 			insight_ai_control_event(job->control, "Running the local debugger", job->language);
 			gchar *output = run_debugger(job, &trial->copy, NULL, cancel, &trial->debug);
 			insight_ai_automatic_append_log(trial->log, "Debugger", trial->debug, output);
+			if (!g_strcmp0(job->language, "chromium"))
+				record_node_stack(trial->log, trial->copy.root, output);
 			g_free(output);
 		}
 		if (*job->test && insight_ai_control_checkpoint(job->control, commit, cancel))

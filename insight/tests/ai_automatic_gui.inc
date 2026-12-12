@@ -3,7 +3,8 @@
  * RU: Проверяет цикл отладки и замеров через GTK с контролируемой локальной заменой GDB. */
 
 static const gchar automatic_source[] =
-	"int score(void)\n{\n    return 0;\n}\nint main(void) { return score() < 2; }\n";
+	"int score(void)\n{\n    return 0;\n}\nint main(void) { return score() < 2; }\n"
+	"\nint detail(void)\n{\n    return 17;\n}\n";
 
 /* EN: Write saved source and copy external tool fixtures from beside server into the test PATH.
  * RU: Записывает исходник и копирует инструменты из папки server в тестовый PATH. */
@@ -83,6 +84,45 @@ static gboolean verify_comparison(G_GNUC_UNUSED gpointer data)
 	GtkTreeView *hotspots = GTK_TREE_VIEW(named(pair, "insight-ai-trial-profile-comparison"));
 	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(hotspots), NULL), ==, 2);
 	gtk_dialog_response(GTK_DIALOG(pair), 1);
+	return G_SOURCE_CONTINUE;
+}
+
+/* EN: Choose the source hunk then verify the resulting variant before opening its saved review. data is unused.
+ * RU: Выбирает фрагмент, проверяет собранный вариант и открывает его просмотр. data не используется. */
+static gboolean verify_composition(G_GNUC_UNUSED gpointer data)
+{
+	GtkWidget *check = top("insight-ai-composition-check");
+	if (check)
+	{
+		GtkWidget *review_button = gtk_dialog_get_widget_for_response(GTK_DIALOG(check), GTK_RESPONSE_ACCEPT);
+		if (!gtk_widget_get_sensitive(review_button))
+			return G_SOURCE_CONTINUE;
+		gtk_dialog_response(GTK_DIALOG(check), GTK_RESPONSE_ACCEPT);
+		return G_SOURCE_REMOVE;
+	}
+	GtkWidget *dialog = top("insight-ai-compose-trials");
+	if (dialog)
+	{
+		GtkTreeView *table = GTK_TREE_VIEW(named(dialog, "insight-ai-compose-hunks"));
+		GtkTreeModel *model = gtk_tree_view_get_model(table);
+		GtkTreeIter row;
+		guint selected = 0;
+		for (gboolean have = gtk_tree_model_get_iter_first(model, &row); have;
+			have = gtk_tree_model_iter_next(model, &row))
+		{
+			guint line;
+			gchar *attempt;
+			gtk_tree_model_get(model, &row, 1, &attempt, 3, &line, -1);
+			if ((!strcmp(attempt, "Attempt 1") && line == 3) || (!strcmp(attempt, "Attempt 2") && line > 6))
+			{
+				gtk_list_store_set(GTK_LIST_STORE(model), &row, 0, TRUE, -1);
+				selected++;
+			}
+			g_free(attempt);
+		}
+		g_assert_cmpuint(selected, ==, 2);
+		gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+	}
 	return G_SOURCE_CONTINUE;
 }
 
@@ -173,6 +213,11 @@ static gboolean automatic_step(G_GNUC_UNUSED gpointer data)
 		g_free(output);
 		g_timeout_add(50, verify_comparison, NULL);
 		experiment_click(report, "insight-ai-automatic-compare");
+		g_timeout_add(50, verify_composition, NULL);
+		experiment_click(report, "insight-ai-automatic-compose");
+		GtkWidget *assembled = top("insight-ai-experiment-review");
+		g_assert_nonnull(assembled);
+		gtk_widget_destroy(assembled);
 		GtkTreeView *hotspots = GTK_TREE_VIEW(named(report, "insight-ai-automatic-hotspots"));
 		g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(hotspots), NULL), ==, 2);
 		GtkTreePath *hotspot = gtk_tree_path_new_from_indices(0, -1);

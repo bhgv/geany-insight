@@ -10,6 +10,8 @@ on:
       - src/insight-ai-language-debug*
       - src/insight-ai-debug-sources.c
       - src/insight-ai-project-recipe.inc
+      - src/insight-ai-browser-recipe.c
+      - src/insight-ai-language-launch.inc
       - insight/tests/ai_automatic_gui.inc
       - insight/tests/ai_language_debug_gui.inc
       - insight/tests/ai_mock_server.py
@@ -17,10 +19,13 @@ on:
       - tests/meson.build
       - meson.build
       - insight/tools/ai_*observe*
+      - insight/tools/ai_browser_*.cjs
+      - insight/tools/ai_case_matrix.py
       - insight/tools/ai_automatic_debug.py
       - insight/tools/ai_node_profile.py
       - insight/tools/ai_project_recipe.py
       - insight/tests/project_language_debug_test.py
+      - insight/tests/browser_record_fixture.cjs
       - insight/tests/swift_node_debug_test.py
   workflow_dispatch:
 permissions:
@@ -94,6 +99,8 @@ jobs:
           export GEANY_INSIGHT_LLDB_DAP="$(dirname "$(realpath "$(command -v swiftc)")")/lldb-dap"
           test -x "$GEANY_INSIGHT_CHROMIUM"
           test -x "$GEANY_INSIGHT_LLDB_DAP"
+          GEANY_BROWSER_RECORD_HEADFUL=1 xvfb-run -a -s "-screen 0 1280x900x24" \
+            python3 -I insight/tests/project_language_debug_test.py Projects.test_browser_record
           xvfb-run -a -s "-screen 0 1600x1200x24" meson test -C _debug --no-rebuild --print-errorlogs \
             'Insight automatic SwiftPM and semi-automatic debugger review GUI' \
             'Insight automatic TypeScript and semi-automatic debugger review GUI' \

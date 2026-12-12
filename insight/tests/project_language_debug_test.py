@@ -131,6 +131,77 @@ class Projects(unittest.TestCase):
             self.assertEqual(repaired.returncode, 0, repaired.stdout)
             self.assertIn('repaired browser fixture', repaired.stdout)
 
+    # EN: Verify the recorder with trusted Chromium input while keeping password values out of the recording.
+    # RU: Проверяет запись доверенного ввода Chromium и отсутствие пароля в сценарии.
+    def test_browser_record(self):
+        if not os.environ.get('GEANY_INSIGHT_CHROMIUM'):
+            self.skipTest('Set GEANY_INSIGHT_CHROMIUM to exercise a real browser')
+        result = invoke(TOOLS.parent, 'node', str(Path(__file__).with_name('browser_record_fixture.cjs').resolve()))
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    # EN: Run a development server and compare a failed and an independent passing case before and after repair.
+    # RU: Запускает dev-сервер и сравнивает сбой и независимый успешный сценарий до и после исправления.
+    def test_browser_form_suite(self):
+        if not os.environ.get('GEANY_INSIGHT_CHROMIUM'):
+            self.skipTest('Set GEANY_INSIGHT_CHROMIUM to exercise a real browser')
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            entry = root / 'package.json'
+            entry.write_text('{"name":"web-fixture"}', encoding='utf-8')
+            (root / 'index.html').write_text(
+                '<!doctype html><h1 id="title">Web form</h1><form><input id="name">'
+                '<button id="submit">Submit</button></form><p id="result"></p>'
+                '<script src="/form.js"></script>', encoding='utf-8')
+            server = root / 'server.cjs'
+            server.write_text(
+                "const fs = require('node:fs');\n"
+                "require('node:http').createServer((req, res) => {\n"
+                " const script = req.url === '/form.js';\n"
+                " res.setHeader('content-type', script ? 'text/javascript' : 'text/html');\n"
+                " res.end(fs.readFileSync(script ? 'form.js' : 'index.html'));\n"
+                "}).listen(Number(process.env.PORT), '127.0.0.1');\n", encoding='utf-8')
+            source = root / 'form.js'
+            broken = ("document.querySelector('form').addEventListener('submit', event => {\n"
+                      " event.preventDefault();\n throw new Error('test form failure');\n});\n")
+            source.write_text(broken, encoding='utf-8')
+            suite = root / 'scenario.json'
+            suite.write_text(json.dumps({'version': 1, 'cases': [
+                {'name': 'Submit', 'steps': [
+                    {'action': 'fill', 'selector': '#name', 'value': 'Ada'},
+                    {'action': 'click', 'selector': '#submit'},
+                    {'action': 'text', 'selector': '#result', 'value': 'Ada'}]},
+                {'name': 'Title', 'repeat': 2,
+                 'steps': [{'action': 'text', 'selector': '#title', 'value': 'Web form'}]}]}), encoding='utf-8')
+            args = [sys.executable, '-I', str(TOOLS / 'ai_automatic_debug.py'), 'chromium', str(root),
+                    str(entry), '20', '0', '120', '--dev', 'node server.cjs', '--route', '/', '--scenario', str(suite)]
+            failed = invoke(root, *args)
+            self.assertEqual(failed.returncode, 1, failed.stdout)
+            self.assertIn('Browser step 2: Error: test form failure', failed.stdout)
+            self.assertIn('SOURCE\tform.js\t3', failed.stdout)
+            self.assertIn('BROWSER-CASE\tTitle\t0\t', failed.stdout)
+            source.write_text(broken.replace("throw new Error('test form failure');",
+                "document.querySelector('#result').textContent = document.querySelector('#name').value;"), encoding='utf-8')
+            passed = invoke(root, *args)
+            self.assertEqual(passed.returncode, 0, passed.stdout)
+            self.assertIn('BROWSER-CASE\tSubmit\t0\t', passed.stdout)
+            self.assertRegex(passed.stdout, r'BROWSER-CASE\tTitle\t0\t\d+,\d+')
+
+    # EN: Preserve literal arguments and report both successful and failing commands in a test matrix.
+    # RU: Сохраняет буквальные аргументы и показывает успешные и неуспешные команды матрицы тестов.
+    def test_command_matrix(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            suite = root / 'matrix.json'
+            suite.write_text(json.dumps({'version': 1, 'cases': [
+                {'name': 'One failure', 'argv': [sys.executable, '-c', 'raise SystemExit(4)']},
+                {'name': 'Two repeats', 'repeat': 2,
+                 'argv': [sys.executable, '-c', 'import sys; assert sys.argv[1] == "one argument"', 'one argument']}
+            ]}), encoding='utf-8')
+            result = invoke(root, sys.executable, '-I', str(TOOLS / 'ai_case_matrix.py'), str(suite), '10')
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertRegex(result.stdout, r'CASE\tOne failure\t4\t\d+')
+            self.assertRegex(result.stdout, r'CASE\tTwo repeats\t0\t\d+,\d+')
+
     # EN: Build and verify two Git revisions of a real SwiftPM package under a matching LLDB.
     # RU: Собирает и проверяет две Git-версии настоящего SwiftPM пакета в подходящем LLDB.
     def test_swiftpm(self):

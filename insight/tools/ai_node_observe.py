@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # EN: Launch local Node scripts with optional debugger observations and TypeScript support.
 # RU: Запускает локальные сценарии Node с отладочными наблюдениями и поддержкой TypeScript.
+import argparse
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -29,17 +31,45 @@ def node_command(backend, argv):
     return [node, *flags]
 
 
-# EN: Open argv's local HTML in Chromium and replay observations within timeout.
-# RU: Открывает локальный HTML из argv в Chromium и повторяет observations за timeout.
-def observe_browser(root, argv, observations, timeout):
-    entry = Path(argv[0]).resolve(strict=True)
-    if not entry.is_relative_to(Path(root).resolve()) or entry.suffix.lower() not in ('.html', '.htm'):
-        raise ValueError('Select an HTML entry in the saved project for Chromium.')
-    if len(argv) > 2:
-        raise ValueError('The browser takes at most one argument: milliseconds to wait after page load.')
-    settle = int(argv[1]) if len(argv) == 2 else 750
-    if not 100 <= settle <= 15000:
+# EN: Parse only typed Chromium options in args. Preserve the earlier positional settle time.
+# RU: Разбирает типизированные параметры Chromium из args, включая прежнее время ожидания.
+def browser_options(args):
+    parser = argparse.ArgumentParser(prog='Chromium project debugger', allow_abbrev=False)
+    parser.add_argument('settle', type=int, nargs='?', default=750)
+    parser.add_argument('--dev')
+    parser.add_argument('--route', default='/')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--scenario', type=Path)
+    modes.add_argument('--record', type=Path)
+    options = parser.parse_args(args)
+    if not 100 <= options.settle <= 15000:
         raise ValueError('Choose a browser wait between 100 and 15000 milliseconds.')
+    if not options.route.startswith('/') or options.route.startswith('//') or '\\' in options.route or '#' in options.route:
+        raise ValueError('Choose a relative development route starting with a single slash.')
+    if options.dev:
+        options.dev = shlex.split(options.dev)
+        if not options.dev:
+            raise ValueError('Choose a nonempty development server command.')
+    return options
+
+
+# EN: Open argv's local page in Chromium and replay observations within timeout and checkout root.
+# RU: Открывает локальную страницу argv в Chromium и повторяет observations за timeout внутри root.
+def observe_browser(root, argv, observations, timeout):
+    options = browser_options(argv[1:])
+    entry = Path(argv[0]).resolve(strict=True)
+    suffix_ok = entry.suffix.lower() in ('.html', '.htm') or options.dev and entry.name == 'package.json'
+    if not entry.is_relative_to(Path(root).resolve()) or not suffix_ok:
+        raise ValueError('Select a local HTML entry or package.json with a development server.')
+    if options.record and (observations or not options.record.is_absolute()):
+        raise ValueError('Recording requires an absolute output path and a fresh browser run.')
+    plan = None
+    if options.scenario:
+        if not options.scenario.is_file() or options.scenario.stat().st_size > 32768:
+            raise ValueError('Choose an existing scenario file up to 32 KiB.')
+        plan = json.loads(options.scenario.read_text(encoding='utf-8-sig'))
+        if not isinstance(plan, dict):
+            raise ValueError('Expected an object for the browser suite.')
     node = shutil.which(os.environ.get('GEANY_INSIGHT_NODE', 'node'))
     candidates = ('chromium', 'chromium-browser', 'google-chrome', 'chrome', 'msedge',
                   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
@@ -51,7 +81,9 @@ def observe_browser(root, argv, observations, timeout):
     helper = Path(__file__).with_name('ai_browser_observe.cjs').resolve()
     with tempfile.TemporaryDirectory(prefix='geany-browser-debug-') as name:
         config = Path(name) / 'observations.json'
-        config.write_text(json.dumps({'entry': str(entry), 'root': root, 'browser': browser, 'settle': settle,
+        config.write_text(json.dumps({'entry': str(entry), 'root': root, 'browser': browser, 'settle': options.settle,
+                                      'record': str(options.record) if options.record else None, 'plan': plan,
+                                      'dev': options.dev, 'route': options.route,
                                       'observations': observations, 'timeout': timeout}), encoding='utf-8')
         return subprocess.call([node, str(helper), str(config)], stdin=subprocess.DEVNULL,
                                timeout=timeout + 4)

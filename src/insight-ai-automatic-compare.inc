@@ -205,6 +205,7 @@ static void present_pair(Report *report, const gchar **groups, gchar **labels)
 	gtk_widget_set_name(timing, "insight-ai-automatic-pair-timing");
 	gtk_box_pack_start(GTK_BOX(box), timing, FALSE, FALSE, 4);
 	g_free(delta);
+	pair_cases(box, report->record, groups);
 	pair_hotspots(box, report->record, groups[0], groups[1]);
 	GtkWidget *files = gtk_combo_box_text_new();
 	gtk_box_pack_start(GTK_BOX(box), files, FALSE, FALSE, 6);

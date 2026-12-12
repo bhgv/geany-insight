@@ -213,3 +213,58 @@ for (let run = 0; run < 3; run++) {
 Choose **JavaScript / TypeScript (Chromium)** and enter the project's HTML path, for example `dist/index.html`. If it needs compiling, enter the build command and enable source maps in the compiler. Chromium uses a separate profile while Geany serves the HTML directory through a temporary local address. The browser mode works with the HTML and static assets in that directory. A TypeScript breakpoint can use the original `src/app.ts` file from the map.
 
 Optionally enter the post-load observation time in milliseconds as the program argument, for example `1500`. Console messages, uncaught exceptions and load errors go to the trial log. **Open recorded source** opens the mapped line from the checked commit. In semi-automatic mode you can add breakpoints and steps, then send the output to the assistant. Set `GEANY_INSIGHT_CHROMIUM` to choose a browser binary.
+
+## Record a form failure, ask AI to fix it, and replay both revisions
+
+Create a project with these two files and use a Chromium or Chrome executable that can open a window. Set `GEANY_INSIGHT_CHROMIUM` to choose it explicitly if needed.
+
+`index.html`
+
+```html
+<!doctype html>
+<title>Form demo</title>
+<form id="signup">
+  <label>Name <input id="name" required></label>
+  <button id="submit">Submit</button>
+</form>
+<p id="result"></p>
+<script src="form.js"></script>
+```
+
+`form.js`
+
+```javascript
+document.querySelector("#signup").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const name = document.querySelector("#wrong-name").value.trim();
+    document.querySelector("#result").textContent = "Hello, " + name;
+});
+```
+
+1. From **Debug Swift / JS / TS / Web…**, select Chromium and `index.html`. Click **Record browser scenario…** and choose where to save `signup.json`.
+2. In the new window, enter the sample name `Ada`, submit the form and click **Geany · Finish recording**. The recorder captures actions on supported fields, buttons, links and lists in the main page. It skips passwords, hidden fields and controls marked with `data-insight-private`. Use sample data for recording and sharing.
+3. Open `signup.json` and add `{"action":"text","selector":"#result","value":"Hello, Ada"}` at the end of `steps`. A suite can have up to eight named cases. Set `repeat` on a case to collect up to five samples in clean browser profiles.
+4. In automatic mode, ask “Reproduce the failed form submission, fix it, and preserve the greeting.” Select Chromium with `index.html` and arguments `200 --scenario "/absolute/path/signup.json"`. Geany freezes the scenario so the original and candidates use the same test.
+5. In **Compare automatic trials**, compare the outcomes and action times. The exception points to the submit step, and **Open recorded source** opens the line from the selected commit. Startup and the final observation window are excluded from action timing.
+
+![One form recording replayed against two revisions](../media/browser-scenario-replay.svg)
+
+### Replay with a development server
+
+For Vite, use `package.json` as the entry and the package folder as the working directory. Supply `--dev "npm run dev -- --host 127.0.0.1 --port {port} --strictPort" --route /signup`. Keep the server in the foreground on the assigned loopback port. Geany also sets `HOST`, `PORT` and `GEANY_INSIGHT_WEB_PORT`. Add dependency preparation to the build command where needed. Source navigation works with local or inline source maps.
+
+### Run a command matrix and assemble trial fragments
+
+Enter `@path-to-file.json` as the test command to compare named commands for any language. The following file illustrates one normal case and one edge case.
+
+```json
+{
+  "version": 1,
+  "cases": [
+    {"name": "Normal input", "argv": ["node", "--test", "normal.test.ts"], "repeat": 3},
+    {"name": "Empty input", "argv": ["node", "--test", "empty.test.ts"]}
+  ]
+}
+```
+
+Open **Assemble trial fragments…** in the report. Preview and select text hunks from saved attempts. Overlaps are reported against the common baseline. **Build and check variant** creates a separate Git branch and reruns the saved build, tests and scenarios. After a successful check, **Review and transfer…** opens the normal review for an explicit transfer to the project.

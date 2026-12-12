@@ -308,6 +308,22 @@ void insight_ai_experiment_show(GtkWidget *parent, const gchar *project, const g
 	request_text(overview, "AI response", summary);
 	g_free(summary);
 	gtk_notebook_append_page(GTK_NOTEBOOK(view->tabs), overview, gtk_label_new(insight_tr("Request")));
+	GKeyFile *composition = insight_experiment_load(directory, "composition-checks", id);
+	if (composition)
+	{
+		gchar *verified = g_key_file_get_string(composition, "check", "commit", NULL);
+		gchar *output = g_key_file_get_string(composition, "check", "output", NULL);
+		if (!g_strcmp0(verified, tip) && output)
+		{
+			GtkWidget *verification = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+			request_text(verification, g_key_file_get_boolean(composition, "check", "passed", NULL) ?
+				"The assembled variant passed its checks." : "The assembled variant failed or stopped.", output);
+			gtk_notebook_append_page(GTK_NOTEBOOK(view->tabs), verification, gtk_label_new(insight_tr("Verification")));
+		}
+		g_free(verified);
+		g_free(output);
+		g_key_file_unref(composition);
+	}
 	gtk_notebook_append_page(GTK_NOTEBOOK(view->tabs), changed_files(view), gtk_label_new(insight_tr("Changed files")));
 	refresh_checks(view);
 	GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);

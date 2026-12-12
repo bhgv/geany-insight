@@ -143,8 +143,11 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         assert 'return 3;' in source
                         old, new = 'return 3;', 'return 1;'
+                    updated = source.replace(old, new)
+                    if new == 'return 3;':
+                        updated = updated.replace('return 17;', 'return 19;')
                     answer = {'explanation': 'Fixture attempt ' + new,
-                              'files': [{'path': 'source.c', 'text': source.replace(old, new)}]}
+                              'files': [{'path': 'source.c', 'text': updated}]}
         if data['model'] in ('webdebug-auto', 'webdebug-analysis', 'swiftdebug-auto', 'swiftdebug-analysis'):
             messages = data['messages']
             context = json.loads(messages[1]['content'])['console']

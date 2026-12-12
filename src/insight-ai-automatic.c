@@ -43,9 +43,11 @@ void insight_ai_automatic_free(gpointer data)
 	g_free(job->cwd);
 	g_free(job->build);
 	g_free(job->test);
+	g_free(job->test_suite);
 	g_free(job->benchmark);
 	g_free(job->executable);
 	g_free(job->argument_text);
+	g_free(job->frozen_arguments);
 	g_free(job->language);
 	g_free(job->debug_helper);
 	g_free(job->profile_helper);
@@ -104,21 +106,28 @@ static gboolean improves(const InsightAiAutomatic *job, const Revision *candidat
 	return reference > 0 && candidate->trial.median <= reference - margin;
 }
 
-/* EN: Save only the source markers produced by this trial, omitting prior model evidence.
- * RU: Сохраняет только метки исходников этого прогона без наблюдений из прежних попыток. */
+/* EN: Save source markers and scenario outcomes from this trial, omitting prior model evidence.
+ * RU: Сохраняет метки и результаты сценариев этого прогона без наблюдений прежних попыток. */
 static void record_locations(GKeyFile *report, const gchar *group, const gchar *output)
 {
 	GString *locations = g_string_new(NULL);
+	GString *cases = g_string_new(NULL);
 	gchar **rows = g_strsplit(output, "\n", -1);
-	for (guint n = 0, count = 0; rows[n] && count < 60; n++)
+	for (guint n = 0, count = 0; rows[n]; n++)
 	{
-		if (g_str_has_prefix(rows[n], "SOURCE\t") && strlen(rows[n]) <= 1100)
+		if (g_str_has_prefix(rows[n], "BROWSER-CASE\t") && cases->len < 4096)
+			g_string_append_printf(cases, "Browser\t%s\n", rows[n] + 13);
+		else if (g_str_has_prefix(rows[n], "CASE\t") && cases->len < 4096)
+			g_string_append_printf(cases, "Test\t%s\n", rows[n] + 5);
+		if (count < 60 && g_str_has_prefix(rows[n], "SOURCE\t") && strlen(rows[n]) <= 1100)
 		{
 			g_string_append_printf(locations, "%s\n", rows[n]);
 			count++;
 		}
 	}
 	g_key_file_set_string(report, group, "locations", locations->str);
+	g_key_file_set_string(report, group, "cases", cases->str);
+	g_string_free(cases, TRUE);
 	g_strfreev(rows);
 	g_string_free(locations, TRUE);
 }
@@ -175,10 +184,12 @@ static void record_inputs(const InsightAiAutomatic *job, GKeyFile *report)
 	g_key_file_set_string(report, "run", "cwd", job->cwd);
 	g_key_file_set_string(report, "run", "build", job->build);
 	g_key_file_set_string(report, "run", "test", job->test);
+	if (job->test_suite)
+		g_key_file_set_string(report, "run", "test-suite", job->test_suite);
 	g_key_file_set_string(report, "run", "benchmark", job->benchmark);
 	g_key_file_set_string(report, "run", "executable", job->executable);
 	g_key_file_set_string(report, "run", "language", job->language);
-	g_key_file_set_string(report, "run", "arguments", job->argument_text);
+	g_key_file_set_string(report, "run", "arguments", job->frozen_arguments ? job->frozen_arguments : job->argument_text);
 	g_key_file_set_integer(report, "run", "timeout", job->timeout);
 	g_key_file_set_integer(report, "run", "attempts", job->attempts);
 }

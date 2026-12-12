@@ -3,6 +3,7 @@
  * RU: Выполняет выбранные пользователем наблюдения сохранённых версий Swift, Node и браузера в GTK. */
 #include "geany.h"
 #include "app.h"
+#include "project.h"
 #include "insight-ai-language-debug.h"
 #include "insight-ai-change-git.h"
 #include "insight-experiment-git.h"
@@ -17,7 +18,7 @@ typedef struct
 {
 	GtkWidget *dialog, *config, *inspection, *status, *transcript, *reply, *stop, *run, *sources;
 	GtkWidget *language, *entry, *build, *cwd, *arguments, *source, *line, *frame, *thread, *action;
-	gchar *directory, *commit, *python, *last_source;
+	gchar *directory, *commit, *python, *last_source, *root;
 	InsightAiAutomatic *job;
 	GPtrArray *steps;
 	GCancellable *cancel;
@@ -54,10 +55,11 @@ GKeyFile *insight_ai_language_settings(const InsightAiAutomatic *job)
 	GKeyFile *settings = g_key_file_new();
 	g_key_file_set_string(settings, "language-debug", "backend", job->language);
 	g_key_file_set_string(settings, "language-debug", "entry", job->executable);
-	g_key_file_set_string(settings, "language-debug", "arguments", job->argument_text);
+	g_key_file_set_string(settings, "language-debug", "arguments",
+		job->frozen_arguments ? job->frozen_arguments : job->argument_text);
 	g_key_file_set_string(settings, "checks", "command-0", job->build);
 	g_key_file_set_string(settings, "checks", "subdir-0", job->cwd);
-	if (job->test && *job->test)
+	if (job->test && *job->test && !job->test_suite)
 	{
 		g_key_file_set_string(settings, "checks", "command-1", job->test);
 		g_key_file_set_string(settings, "checks", "subdir-1", job->cwd);
@@ -138,6 +140,7 @@ static void free_manual(gpointer data)
 	g_free(view->commit);
 	g_free(view->python);
 	g_free(view->last_source);
+	g_free(view->root);
 	if (view->job)
 		insight_ai_automatic_free(view->job);
 	g_ptr_array_unref(view->steps);
@@ -242,65 +245,7 @@ static void manual_ready(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gp
 	g_free(log);
 }
 
-/* EN: Run from entry or add one point from data's inspection form, then replay on the same saved commit.
- * button identifies an observation or a fresh run, and the worker owns the dialog until completion.
- * RU: Запускает программу или добавляет наблюдение из формы data и повторяет на сохранённом коммите.
- * button различает режим, поток удерживает окно до завершения. */
-static void run_manual(GtkButton *button, gpointer data)
-{
-	ManualDebug *view = data;
-	if (view->closed || view->cancel)
-		return;
-	InsightAiAutomatic *job = capture_recipe(view);
-	if (!job)
-		return;
-	gboolean observe = g_object_get_data(G_OBJECT(button), "observe") != NULL;
-	gboolean changed = !view->job || g_strcmp0(view->job->language, job->language) ||
-		g_strcmp0(view->job->executable, job->executable) || g_strcmp0(view->job->build, job->build) ||
-		g_strcmp0(view->job->argument_text, job->argument_text) || g_strcmp0(view->job->cwd, job->cwd);
-	if (changed || !observe)
-		g_ptr_array_set_size(view->steps, 0);
-	if (observe)
-	{
-		const gchar *file = gtk_entry_get_text(GTK_ENTRY(view->source));
-		guint line = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(view->line));
-		if ((!line && !view->steps->len) || (line && !insight_ai_language_relative(file, FALSE)) || view->steps->len >= MANUAL_LIMIT)
-		{
-			gtk_label_set_text(GTK_LABEL(view->status), insight_tr(view->steps->len >= MANUAL_LIMIT ?
-				"Start a fresh run before adding more observations." : "Set a project-relative source and line for the first observation."));
-			insight_ai_automatic_free(job);
-			return;
-		}
-		InsightAiObservation *point = g_new0(InsightAiObservation, 1);
-		point->path = line ? g_strdup(file) : NULL;
-		point->line = line;
-		point->frame = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(view->frame));
-		point->thread = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(view->thread));
-		point->step = g_strdup(gtk_combo_box_get_active_id(GTK_COMBO_BOX(view->action)));
-		g_ptr_array_add(view->steps, point);
-		if (point->path)
-		{
-			g_free(view->last_source);
-			view->last_source = g_strdup(point->path);
-		}
-		gtk_spin_button_set_value(GTK_SPIN_BUTTON(view->line), 0);
-	}
-	else
-	{
-		g_free(view->last_source);
-		view->last_source = g_strdup(job->executable);
-	}
-	if (view->job)
-		insight_ai_automatic_free(view->job);
-	view->job = job;
-	view->cancel = g_cancellable_new();
-	gtk_label_set_text(GTK_LABEL(view->status), insight_tr("Replaying the saved revision in a separate checkout…"));
-	manual_controls(view);
-	GTask *task = g_task_new(view->dialog, view->cancel, manual_ready, NULL);
-	g_task_set_task_data(task, view, NULL);
-	g_task_run_in_thread(task, manual_worker);
-	g_object_unref(task);
-}
+#include "insight-ai-language-launch.inc"
 
 /* EN: Send data's displayed debugger output and exact commit to a semi-automatic assistant.
  * RU: Передаёт вывод и точный коммит data полуавтоматическому помощнику. */
@@ -346,6 +291,7 @@ void insight_ai_language_debug(GtkWidget *parent, const gchar *directory, const 
 		return;
 	ManualDebug *view = g_new0(ManualDebug, 1);
 	view->directory = g_strdup(directory);
+	view->root = app->project ? project_get_base_path() : NULL;
 	view->commit = g_strdup(commit);
 	view->steps = g_ptr_array_new_with_free_func(insight_ai_observation_free);
 	view->python = running && running->python ? g_strdup(running->python) : g_find_program_in_path("python3");
@@ -389,9 +335,11 @@ void insight_ai_language_debug(GtkWidget *parent, const gchar *directory, const 
 	view->build = debug_entry(GTK_GRID(config), 2, "Build command (optional)", "insight-ai-language-build", build);
 	view->cwd = debug_entry(GTK_GRID(config), 3, "Working directory (relative)", "insight-ai-language-cwd", cwd);
 	view->arguments = debug_entry(GTK_GRID(config), 4, "Program arguments", "insight-ai-language-args",
-		running ? running->argument_text : NULL);
+		running ? (running->frozen_arguments ? running->frozen_arguments : running->argument_text) : NULL);
 	view->run = debug_button(box, "Run saved program", "insight-ai-language-run", G_CALLBACK(run_manual), view);
 	gtk_widget_set_halign(view->run, GTK_ALIGN_START);
+	gtk_widget_set_tooltip_text(view->arguments, insight_tr("Chromium accepts --scenario FILE and --dev COMMAND --route /path."));
+	debug_button(box, "Record browser scenario…", "insight-ai-language-record", G_CALLBACK(record_browser), view);
 
 	GtkWidget *inspections = view->inspection = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
 	gtk_box_pack_start(GTK_BOX(box), inspections, FALSE, FALSE, 0);

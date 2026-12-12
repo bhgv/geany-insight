@@ -32,7 +32,7 @@ typedef struct
 {
 	gchar *project, *root, *directory, *id, *base;
 	gchar *python, *helper, *endpoint, *model, *key, *question, *context, *location, *attachments;
-	gchar *cwd, *build, *test, *benchmark, *executable, *argument_text, *language;
+	gchar *cwd, *build, *test, *test_suite, *benchmark, *executable, *argument_text, *frozen_arguments, *language;
 	gchar *debug_helper, *profile_helper, *regression_helper;
 	gboolean regression, profile;
 	InsightAiControl *control;
@@ -50,6 +50,8 @@ typedef struct
 	GString *log;
 } InsightAiTrial;
 
+gboolean insight_ai_test_suite_freeze(InsightAiAutomatic *job, GError **error);
+gboolean insight_ai_browser_freeze(InsightAiAutomatic *job, const gchar *root, gboolean can_record, GError **error);
 void insight_ai_automatic_free(gpointer data);
 void insight_ai_automatic_worker(GTask *task, gpointer object, gpointer data, GCancellable *cancel);
 void insight_ai_automatic_report(GtkWidget *parent, const gchar *project, const gchar *root,
