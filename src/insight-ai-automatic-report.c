@@ -20,7 +20,7 @@ enum { TRIAL_NAME, TRIAL_COMMIT, TRIAL_BUILD, TRIAL_GDB, TRIAL_TEST, TRIAL_TIME,
 
 typedef struct
 {
-	gchar *project, *root, *directory;
+	gchar *project, *root, *directory, *id;
 	GKeyFile *record;
 	GtkWidget *window, *details, *review, *profile_info, *sources;
 	GtkListStore *profile;
@@ -35,6 +35,7 @@ static void free_report(gpointer data)
 	g_free(report->project);
 	g_free(report->root);
 	g_free(report->directory);
+	g_free(report->id);
 	g_free(report->commit);
 	g_clear_object(&report->profile);
 	g_key_file_unref(report->record);
@@ -268,6 +269,24 @@ static void resume_trial(G_GNUC_UNUSED GtkButton *button, gpointer data)
 	g_free(question);
 }
 
+/* EN: Resume data's unfinished run with its saved attempt queue. button is unused.
+ * RU: Продолжает незавершённый запуск data с сохранённой очередью. button не используется. */
+static void resume_saved(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	Report *report = data;
+	insight_ai_automatic_resume_checkpoint(report->project, report->root, report->directory,
+		report->id, report->record);
+}
+
+/* EN: Start a regression search from data's saved recipe. button is unused.
+ * RU: Запускает поиск регрессии по сохранённой схеме data. button не используется. */
+static void bisect_report(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	Report *report = data;
+	insight_ai_automatic_bisect(report->window, report->project, report->root, report->directory,
+		report->record, report->commit);
+}
+
 /* EN: Return a translated outcome for key in one trial group of record.
  * RU: Возвращает переведённый результат key для группы попытки group из record. */
 static const gchar *stage_result(GKeyFile *record, const gchar *group, const gchar *key)
@@ -324,12 +343,13 @@ void insight_ai_automatic_report(GtkWidget *parent, const gchar *project, const 
 		ui_set_statusbar(TRUE, "%s", insight_tr("This experiment has no automatic AI report."));
 		return;
 	}
-	guint count = (guint)CLAMP(g_key_file_get_integer(record, "run", "count", NULL), 1, 4);
+	guint count = (guint)CLAMP(g_key_file_get_integer(record, "run", "count", NULL), 0, 4);
 	gint chosen = CLAMP(g_key_file_get_integer(record, "run", "selected", NULL), -1, (gint)count - 1);
 	Report *report = g_new0(Report, 1);
 	report->project = g_strdup(project);
 	report->root = g_strdup(root);
 	report->directory = g_strdup(directory);
+	report->id = g_key_file_get_string(record, "run", "id", NULL);
 	report->record = record;
 	GtkWidget *window = report->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
 	gtk_widget_set_name(window, "insight-ai-automatic-report");
@@ -413,6 +433,18 @@ void insight_ai_automatic_report(GtkWidget *parent, const gchar *project, const 
 	gtk_widget_set_name(resume, "insight-ai-automatic-resume");
 	g_signal_connect(resume, "clicked", G_CALLBACK(resume_trial), report);
 	gtk_box_pack_start(GTK_BOX(actions), resume, FALSE, FALSE, 0);
+	gtk_widget_set_sensitive(resume, count > 0);
+	GtkWidget *bisect = gtk_button_new_with_label(insight_tr("Find the first bad commit…"));
+	gtk_widget_set_name(bisect, "insight-ai-automatic-bisect");
+	g_signal_connect(bisect, "clicked", G_CALLBACK(bisect_report), report);
+	gtk_box_pack_start(GTK_BOX(actions), bisect, FALSE, FALSE, 0);
+	if (incomplete && report->id)
+	{
+		GtkWidget *checkpoint = gtk_button_new_with_label(insight_tr("Resume saved checkpoint"));
+		gtk_widget_set_name(checkpoint, "insight-ai-automatic-checkpoint-resume");
+		g_signal_connect(checkpoint, "clicked", G_CALLBACK(resume_saved), report);
+		gtk_box_pack_start(GTK_BOX(actions), checkpoint, FALSE, FALSE, 0);
+	}
 	if (count > 1)
 	{
 		GtkWidget *compare = gtk_button_new_with_label(insight_tr("Compare automatic trials"));

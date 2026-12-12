@@ -63,7 +63,8 @@ def install_script_tools(build, destination, strip):
                  'shell-scripting.md', 'en/shell-scripting.md', 'ru/shell-scripting.md', 'media/shell-scripting.svg',
                  'automatic-ai-tutorial.md', 'en/automatic-ai-tutorial.md', 'ru/automatic-ai-tutorial.md',
                  'media/automatic-ai-workflow.svg', 'media/automatic-ai-evidence.svg',
-                 'media/automatic-trial-comparison.svg', 'media/browser-scenario-replay.svg']:
+                 'media/automatic-trial-comparison.svg', 'media/browser-scenario-replay.svg',
+                 'media/automatic-regression-search.svg']:
         target = docs / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / 'insight/docs' / name, target)

@@ -194,13 +194,19 @@ class Projects(unittest.TestCase):
             suite = root / 'matrix.json'
             suite.write_text(json.dumps({'version': 1, 'cases': [
                 {'name': 'One failure', 'argv': [sys.executable, '-c', 'raise SystemExit(4)']},
-                {'name': 'Two repeats', 'repeat': 2,
-                 'argv': [sys.executable, '-c', 'import sys; assert sys.argv[1] == "one argument"', 'one argument']}
+                {'name': 'Two repeats', 'repeat': 2, 'env': {'FIXTURE_PROFILE': 'release'},
+                 'prepare': [sys.executable, '-c', 'from pathlib import Path; Path("ready").touch()'],
+                 'version': [sys.executable, '-c', 'import os; print(os.environ["FIXTURE_PROFILE"])'],
+                 'argv': [sys.executable, '-c',
+                          'import os, sys; from pathlib import Path; assert Path("ready").exists(); '
+                          'assert os.environ["FIXTURE_PROFILE"] == "release" and sys.argv[1] == "one argument"',
+                          'one argument']}
             ]}), encoding='utf-8')
             result = invoke(root, sys.executable, '-I', str(TOOLS / 'ai_case_matrix.py'), str(suite), '10')
             self.assertEqual(result.returncode, 1, result.stdout)
             self.assertRegex(result.stdout, r'CASE\tOne failure\t4\t\d+')
             self.assertRegex(result.stdout, r'CASE\tTwo repeats\t0\t\d+,\d+')
+            self.assertIn('CASE-ENV\tTwo repeats\trelease', result.stdout)
 
     # EN: Build and verify two Git revisions of a real SwiftPM package under a matching LLDB.
     # RU: Собирает и проверяет две Git-версии настоящего SwiftPM пакета в подходящем LLDB.

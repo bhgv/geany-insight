@@ -544,7 +544,8 @@ libgeany_la_SOURCES += \
 	insight-experiment-advanced.h insight-experiment-preview.c insight-experiment-patch.c insight-experiment-debug.c \
 	insight-experiment-environment.c insight-experiment-environment.h insight-ai-variants.c \
 	insight-ai-automatic.h insight-ai-automatic.c insight-ai-automatic-run.c insight-ai-automatic-report.c \
-	insight-ai-automatic-ui.inc insight-ai-project-recipe.inc insight-ai-automatic-compare.inc insight-ai-automatic-cases.inc insight-ai-automatic-compose.inc insight-ai-automatic-live.inc insight-ai-automatic-control.c \
+	insight-ai-automatic-recipe.c insight-ai-automatic-bisect.c insight-ai-automatic-history.c \
+	insight-ai-automatic-checkpoint-ui.inc insight-ai-automatic-console.inc insight-ai-automatic-record.inc insight-ai-automatic-ui.inc insight-ai-project-recipe.inc insight-ai-automatic-compare.inc insight-ai-automatic-cases.inc insight-ai-automatic-compose.inc insight-ai-automatic-live.inc insight-ai-automatic-control.c \
 	insight-ai-automatic-model.c insight-ai-automatic-model.h insight-ai-language-debug.c insight-ai-debug-sources.c insight-ai-browser-recipe.c insight-ai-language-launch.inc insight-ai-language-debug.h \
 	insight-ai-work-report-history.inc insight-ai-work-report-diff.inc insight-ai-work-report-files.inc insight-ai-work-report-journal.inc insight-ai-work-report-export.inc \
 	insight-ai-diagnostics.c insight-ai-profile-batch.inc \

@@ -142,6 +142,11 @@ InsightAiAnswer *insight_ai_automatic_ask_patch(const InsightAiAutomatic *job, c
 			" microseconds.\n", rejected->median);
 		insight_ai_automatic_excerpt(context, rejected->log->str, 4000);
 	}
+	if (job->rules)
+	{
+		g_string_append(context, "\nProject owner rules for this task:\n");
+		insight_ai_automatic_excerpt(context, job->rules, 8000);
+	}
 	gsize original = context->len;
 	GPtrArray *points = g_ptr_array_new_with_free_func(insight_ai_observation_free);
 	InsightAiRequest request = request_for(job, workspace, context->str);

@@ -870,7 +870,7 @@ test('Insight experiment rehearsal, patch exchange, variant comparison and check
  args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--replay'], timeout: 65, is_parallel: false)
 test('Insight automatic AI debugger, benchmark and cancellation GUI', editor_ai_test,
   args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--automatic'],
-  timeout: 60, is_parallel: false)
+  timeout: 105, is_parallel: false)
 test('Insight automatic AI language adapters and GDB timeout', find_program('python3'),
   args: [meson.project_source_root() / 'insight/tests/automatic_debug_test.py'], timeout: 55)
 test('Insight Swift and Node debugging adapters', find_program('python3'),

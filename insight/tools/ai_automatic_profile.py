@@ -163,9 +163,17 @@ def memory(root, command, folder):
         print('Memory profile unavailable: Massif failed.')
         return
     sites = {}
+    peak = 0
     for path in sorted(folder.glob('massif.*'))[:32]:
+        with path.open(encoding='utf-8', errors='replace') as profile:
+            for row in profile:
+                if row.startswith('mem_heap_B=') and row[11:].strip().isdigit():
+                    peak = max(peak, int(row[11:]))
+
         for size, name, site in peak_sites(path):
             sites[(name, site)] = max(sites.get((name, site), 0), size)
+    if peak:
+        print(f'PEAK-HEAP\t{peak}')
     if not sites:
         print('Memory profile has no allocation sites with source lines.')
     for (name, site), size in sorted(sites.items(), key=lambda pair: pair[1], reverse=True)[:20]:

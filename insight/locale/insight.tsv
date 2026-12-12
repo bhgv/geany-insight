@@ -4552,3 +4552,32 @@ Choose at least one fragment.	Выберите хотя бы один фрагм
 Scenario	Сценарий
 Browser	Браузер
 Verification	Проверка
+AI rules file (optional)	Файл правил ИИ (необязательно)
+Check the AI rules file and the required commands.	Проверьте файл правил ИИ и обязательные команды.
+Saved AI runs…	Сохранённые запуски ИИ…
+Resume saved checkpoint	Возобновить с контрольной точки
+Send the saved request to resume at the next unfinished check.	Отправьте сохранённый запрос, чтобы продолжить с ближайшей незавершённой проверки.
+This automatic checkpoint is no longer available.	Эта контрольная точка больше недоступна.
+Find the first bad commit…	Найти первый сбойный коммит…
+Regression search	Поиск регрессии
+No unique first-bad revision	Однозначный сбойный коммит не найден
+Fix in a new AI experiment…	Исправить в новом эксперименте ИИ…
+Checking saved revisions…	Проверяются сохранённые версии…
+Known good revision	Рабочая версия
+Known bad revision	Сбойная версия
+Check to reproduce	Проверка для воспроизведения
+Checks per revision	Повторов на версию
+Fix the reproduced regression and preserve the saved check.	Исправь воспроизведённую регрессию и сохрани проверку.
+Send the request to start a repair branch with the same checks.	Отправьте запрос, чтобы начать новую ветку с теми же проверками.
+Compare independent AI runs	Сравнение независимых запусков ИИ
+Compare runs	Сравнить запуски
+Open report	Открыть отчёт
+Run inputs	Параметры запуска
+Differ	Различаются
+Peak heap	Пик кучи
+Saved run	Сохранённый запуск
+Run to compare	Запуск для сравнения
+ · unfinished	 · не завершён
+Resumed the saved automatic checkpoint	Продолжен сохранённый запуск
+The recorded environment changed since the checkpoint	Окружение изменилось после контрольной точки
+Rejected a candidate by project rules	Кандидат отклонён по правилам проекта

@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/insight-project-language-debug.yml
       - src/insight-ai-automatic*
+      - src/insight-experiment-environment.*
       - src/insight-ai-language-debug*
       - src/insight-ai-debug-sources.c
       - src/insight-ai-project-recipe.inc
@@ -21,6 +22,7 @@ on:
       - insight/tools/ai_*observe*
       - insight/tools/ai_browser_*.cjs
       - insight/tools/ai_case_matrix.py
+      - insight/tools/ai_automatic_profile.py
       - insight/tools/ai_automatic_debug.py
       - insight/tools/ai_node_profile.py
       - insight/tools/ai_project_recipe.py

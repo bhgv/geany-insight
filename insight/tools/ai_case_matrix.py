@@ -2,11 +2,32 @@
 # EN: Run a frozen matrix of explicitly selected commands and report per-case outcomes and times.
 # RU: Выполняет закреплённый набор явно выбранных команд и выводит результаты и замеры.
 import json
+import os
+import re
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
+
+
+# EN: Check a nonempty literal argument array or report invalid input from a saved plan.
+# RU: Проверяет непустой массив буквальных аргументов argv из плана.
+def valid_argv(argv):
+    return (isinstance(argv, list) and 1 <= len(argv) <= 24 and
+            all(isinstance(value, str) and len(value) <= 2000 and '\0' not in value for value in argv) and bool(argv[0]))
+
+
+# EN: Copy environment overrides from case on top of the inherited process environment.
+# RU: Накладывает переменные case на унаследованное окружение процесса.
+def case_env(case):
+    env = os.environ.copy()
+    for name, value in case.get('env', {}).items():
+        if value is None:
+            env.pop(name, None)
+        else:
+            env[name] = value
+    return env
 
 
 # EN: Load the matrix at path and validate unique scenario names, literal argv and repeat counts.
@@ -23,24 +44,31 @@ def case_matrix(path):
         name, argv, repeat = case.get('name'), case.get('argv'), case.get('repeat', 1)
         if (not isinstance(name, str) or not name.strip() or len(name) > 100 or
                 any(ord(character) < 32 for character in name) or name in names or
-                not isinstance(argv, list) or not 1 <= len(argv) <= 24 or
-                not all(isinstance(value, str) and len(value) <= 2000 and '\0' not in value for value in argv) or
-                not argv[0] or type(repeat) is not int or not 1 <= repeat <= 5):
+                not valid_argv(argv) or type(repeat) is not int or not 1 <= repeat <= 5):
             raise ValueError('Each case needs a unique name, literal argv and one to five repeats.')
+        env = case.get('env', {})
+        if (not isinstance(env, dict) or len(env) > 24 or any(
+                not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', key) or
+                (value is not None and (not isinstance(value, str) or len(value) > 4096 or '\0' in value))
+                for key, value in env.items())):
+            raise ValueError('Invalid environment overrides in ' + name)
+        for option in ('prepare', 'version'):
+            if option in case and not valid_argv(case[option]):
+                raise ValueError('Invalid ' + option + ' argv in ' + name)
         names.add(name)
     return cases
 
 
-# EN: Execute argv before deadline, returning exit status, duration and a bounded tail of its output.
-# RU: Выполняет argv до deadline, возвращает код, длительность и ограниченный конец вывода.
-def command(argv, deadline):
+# EN: Execute argv with env before deadline, returning status, duration and a bounded output tail.
+# RU: Выполняет argv с env до deadline, возвращает код, длительность и ограниченный вывод.
+def command(argv, deadline, env):
     start = time.monotonic()
     status = 124
     with tempfile.TemporaryFile() as output:
         try:
             if deadline > start:
                 status = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=output,
-                                        stderr=subprocess.STDOUT, timeout=deadline - start).returncode
+                                        stderr=subprocess.STDOUT, timeout=deadline - start, env=env).returncode
         except subprocess.TimeoutExpired:
             pass
         except OSError as error:
@@ -63,15 +91,27 @@ def main(path, timeout):
     for case in cases:
         elapsed = []
         status = 0
-        for _ in range(case.get('repeat', 1)):
-            status, millis, evidence = command(case['argv'], deadline)
-            elapsed.append(millis)
+        env = case_env(case)
+        if 'version' in case:
+            status, _, version = command(case['version'], deadline, env)
+            label = version.strip().splitlines()[0][:300] if version.strip() else 'unavailable'
+            print(f'CASE-ENV\t{case["name"]}\t{label}', flush=True)
+        if status == 0 and 'prepare' in case:
+            status, _, evidence = command(case['prepare'], deadline, env)
             if evidence and remaining > 0:
                 evidence = evidence[-min(remaining, 3500):]
                 remaining -= len(evidence)
                 print(evidence, end='\n', flush=True)
-            if status:
-                break
+        if status == 0:
+            for _ in range(case.get('repeat', 1)):
+                status, millis, evidence = command(case['argv'], deadline, env)
+                elapsed.append(millis)
+                if evidence and remaining > 0:
+                    evidence = evidence[-min(remaining, 3500):]
+                    remaining -= len(evidence)
+                    print(evidence, end='\n', flush=True)
+                if status:
+                    break
         failed |= bool(status)
         rows.append(f'CASE\t{case["name"]}\t{status}\t{",".join(map(str, elapsed))}')
     print('\n'.join(rows), flush=True)

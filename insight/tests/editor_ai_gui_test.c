@@ -157,7 +157,7 @@ int main(int argc, char **argv)
 		project, path, NULL};
 	g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL);
 	g_timeout_add(100, scenario, NULL);
-	g_timeout_add_seconds(real_swift ? 170 : 50, timeout, NULL);
+	g_timeout_add_seconds(real_swift ? 170 : 95, timeout, NULL);
 	gint status = main_lib(7, args);
 	g_free(project);
 	return status;

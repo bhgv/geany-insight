@@ -111,7 +111,7 @@ class Handler(BaseHTTPRequestHandler):
                     changed = changed.replace('int value = 2;', 'int value = 3;')
                 answer = {'explanation': 'Updated the two independent functions.',
                           'files': [{'path': 'source.c', 'text': changed}]}
-        if data['model'] == 'automatic':
+        if data['model'] in ('automatic', 'automatic-policy'):
             messages = data['messages']
             context = json.loads(messages[1]['content'])['console']
             if 'Generate only a minimal regression test' in context:
@@ -120,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
                           'files': [{'path': path, 'text': 'import subprocess\n\ndef check():\n'
                                      '    assert subprocess.run(["./fixture"]).returncode == 0, "fixture regression"\n'}]}
             elif len(messages) == 3:
-                answer = {'read': ['source.c']}
+                answer = {'read': ['source.c', 'helper.c'] if data['model'] == 'automatic-policy' else ['source.c']}
             else:
                 source = json.loads(messages[-1]['content'])['requested_sources'][0]['text']
                 if 'return 0;' in source and 'Fixture frames' not in context:
@@ -148,6 +148,8 @@ class Handler(BaseHTTPRequestHandler):
                         updated = updated.replace('return 17;', 'return 19;')
                     answer = {'explanation': 'Fixture attempt ' + new,
                               'files': [{'path': 'source.c', 'text': updated}]}
+                    if data['model'] == 'automatic-policy' and new == 'return 1;':
+                        answer['files'].append({'path': 'helper.c', 'text': 'int proposed_protected_edit = 1;\n'})
         if data['model'] in ('webdebug-auto', 'webdebug-analysis', 'swiftdebug-auto', 'swiftdebug-analysis'):
             messages = data['messages']
             context = json.loads(messages[1]['content'])['console']

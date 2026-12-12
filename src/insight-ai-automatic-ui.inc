@@ -138,17 +138,18 @@ static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job, 
 	gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
 	gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
 	gtk_box_pack_start(GTK_BOX(box), grid, FALSE, FALSE, 0);
-	const gchar *keys[] = {"cwd", "build", "test", "executable", "arguments", "benchmark"};
+	const gchar *keys[] = {"cwd", "build", "test", "executable", "arguments", "benchmark", "rules-file"};
 	const gchar *labels[] = {"Working directory (relative)", "Build command (optional)",
-		"Test command", "Program to debug (relative path, optional)", "Program arguments", "Benchmark command (optional)"};
-	const gchar *defaults[] = {cwd, build, !g_strcmp0(test_dir, cwd) ? test : NULL, suggested, NULL, NULL};
-	gchar **values[] = {&job->cwd, &job->build, &job->test, &job->executable, &job->argument_text, &job->benchmark};
+		"Test command", "Program to debug (relative path, optional)", "Program arguments", "Benchmark command (optional)", "AI rules file (optional)"};
+	const gchar *defaults[] = {cwd, build, !g_strcmp0(test_dir, cwd) ? test : NULL, suggested, NULL, NULL, NULL};
+	gchar **values[] = {&job->cwd, &job->build, &job->test, &job->executable, &job->argument_text, &job->benchmark, &job->rules_file};
 	GtkWidget *fields[G_N_ELEMENTS(keys)];
 	for (guint n = 0; n < G_N_ELEMENTS(keys); n++)
 	{
 		gchar *value = prefs ? g_key_file_get_string(prefs, "recipe", keys[n], NULL) : NULL;
 		gchar *name = g_strdup_printf("insight-ai-automatic-%s", keys[n]);
-		fields[n] = automatic_field(GTK_GRID(grid), (gint)n, labels[n], name, value ? value : defaults[n]);
+		fields[n] = automatic_field(GTK_GRID(grid), n == 6 ? 11 : (gint)n,
+			labels[n], name, value ? value : defaults[n]);
 		g_free(name);
 		g_free(value);
 	}
@@ -275,7 +276,29 @@ static void start_automatic(Assistant *a, const gchar *question)
 	const gchar *filename = a->location ? a->location : DOC_VALID(doc) ? doc->file_name : NULL;
 	gchar *entry = filename && job->root && insight_ai_language_backend(filename) ?
 		insight_ai_workspace_relative(job->root, filename) : NULL;
-	gboolean configured = job->root && configure_automatic(assistant_parent(a), job, entry);
+	const gchar *checkpoint = g_object_get_data(G_OBJECT(window), "insight-automatic-checkpoint");
+	GError *recipe_error = NULL;
+	gboolean configured = FALSE;
+	if (job->root && checkpoint)
+	{
+		job->checkpoint = insight_experiment_load(job->directory, "automatic-runs", checkpoint);
+		configured = job->checkpoint && !g_key_file_get_boolean(job->checkpoint, "run", "complete", NULL) &&
+			insight_ai_automatic_restore_recipe(job, job->checkpoint, &recipe_error);
+		if (!configured)
+			status(a, recipe_error ? recipe_error->message : "This automatic checkpoint is no longer available.");
+		g_clear_error(&recipe_error);
+	}
+	else
+	{
+		GKeyFile *saved_recipe = g_object_get_data(G_OBJECT(window), "insight-automatic-saved-recipe");
+		configured = job->root && (saved_recipe ? insight_ai_automatic_restore_recipe(job, saved_recipe, &recipe_error) :
+			configure_automatic(assistant_parent(a), job, entry));
+		if (recipe_error)
+		{
+			status(a, recipe_error->message);
+			g_clear_error(&recipe_error);
+		}
+	}
 	g_free(entry);
 	gchar *current_root = app->project ? project_get_base_path() : NULL;
 	gboolean same = app->project && !g_strcmp0(app->project->file_name, job->project) && !g_strcmp0(current_root, job->root);
@@ -288,8 +311,16 @@ static void start_automatic(Assistant *a, const gchar *question)
 	}
 	insight_project_git_flush();
 	const gchar *resume = g_object_get_data(G_OBJECT(window), "insight-automatic-resume");
-	job->base = resume ? g_strdup(resume) : insight_experiment_tip(job->directory, a->workspace_experiment);
-	job->id = job->base ? insight_experiment_create_at(job->directory, insight_tr("Automatic AI · baseline"), job->base) : NULL;
+	if (checkpoint)
+	{
+		job->base = g_key_file_get_string(job->checkpoint, "run", "base", NULL);
+		job->id = insight_private_git_object_id(job->base) ? g_strdup(checkpoint) : NULL;
+	}
+	else
+	{
+		job->base = resume ? g_strdup(resume) : insight_experiment_tip(job->directory, a->workspace_experiment);
+		job->id = job->base ? insight_experiment_create_at(job->directory, insight_tr("Automatic AI · baseline"), job->base) : NULL;
+	}
 	if (!job->id)
 	{
 		status(a, "Could not create the experiment from local Git history.");
@@ -297,11 +328,7 @@ static void start_automatic(Assistant *a, const gchar *question)
 		g_object_unref(window);
 		return;
 	}
-	job->helper = g_build_filename(app->datadir, "insight", "tools", "ai_client.py", NULL);
-	job->debug_helper = g_build_filename(app->datadir, "insight", "tools", "ai_automatic_debug.py", NULL);
-	job->profile_helper = g_build_filename(app->datadir, "insight", "tools", "ai_automatic_profile.py", NULL);
-	job->regression_helper = g_build_filename(app->datadir, "insight", "tools", "ai_automatic_regression.py", NULL);
-	job->control = insight_ai_control_new();
+	insight_ai_automatic_local_recipe(job);
 	job->endpoint = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->endpoint)));
 	job->model = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->model)));
 	job->key = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->key)));
@@ -320,70 +347,14 @@ static void start_automatic(Assistant *a, const gchar *question)
 	g_task_set_task_data(task, job, insight_ai_automatic_free);
 	show_automatic_live(a, task);
 	g_task_run_in_thread(task, insight_ai_automatic_worker);
+	g_object_set_data(G_OBJECT(window), "insight-automatic-checkpoint", NULL);
+	g_object_set_data(G_OBJECT(window), "insight-automatic-saved-recipe", NULL);
 	g_object_unref(task);
 	g_object_unref(window);
 }
 
 
-/* EN: Open a manual language debugger from the project assistant on its saved revision. button is unused.
- * RU: Открывает ручной отладчик языка на сохранённой версии проекта помощника. button не используется. */
-static void console_language_debug(G_GNUC_UNUSED GtkButton *button, gpointer data)
-{
-	Assistant *a = data;
-	if (a->busy || a->search_only || !app->project || g_strcmp0(a->project_file, app->project->file_name))
-		return;
-	gchar *root = project_get_base_path();
-	gchar *directory = insight_project_db_history_path(app->configdir, a->project_file);
-	if (!root)
-	{
-		g_free(directory);
-		return;
-	}
-	insight_project_git_flush();
-	gchar *commit = insight_experiment_tip(directory, a->workspace_experiment);
-	if (commit)
-	{
-		GeanyDocument *doc = document_get_current();
-		const gchar *filename = a->location ? a->location : DOC_VALID(doc) ? doc->file_name : NULL;
-		gchar *entry = filename && insight_ai_language_backend(filename) ?
-			insight_ai_workspace_relative(root, filename) : NULL;
-		gchar *cwd = NULL;
-		gchar *build = custom_build_slot(0) ? insight_experiment_configured_command(0, root, &cwd) : NULL;
-		const gchar *backend = insight_ai_language_backend(entry);
-		if (!build && backend && g_strcmp0(backend, "swift"))
-		{
-			GKeyFile *recipe = npm_recipe(gtk_entry_get_text(GTK_ENTRY(a->python)), root, entry);
-			if (recipe)
-			{
-				build = g_key_file_get_string(recipe, "recipe", "build", NULL);
-				g_free(cwd);
-				cwd = g_key_file_get_string(recipe, "recipe", "cwd", NULL);
-				g_key_file_unref(recipe);
-			}
-		}
-		insight_ai_language_debug(GTK_WIDGET(assistant_parent(a)), directory, commit, entry, build, cwd, NULL);
-		g_free(cwd);
-		g_free(build);
-		g_free(entry);
-	}
-	else
-		status(a, "Save the project sources before opening the debugger.");
-	g_free(commit);
-	g_free(directory);
-	g_free(root);
-}
-
-/* EN: Add a separate saved-code debugger action to a's project assistant.
- * RU: Добавляет к помощнику проекта a запуск отладчика на сохранённой версии. */
-static void add_console_language_debug(Assistant *a)
-{
-	GtkWidget *button = gtk_button_new_with_label(insight_tr("Debug Swift / JS / TS / Web…"));
-	gtk_widget_set_name(button, "insight-ai-console-language-debug");
-	gtk_box_pack_start(GTK_BOX(gtk_widget_get_parent(a->send)), button, FALSE, FALSE, 0);
-	g_signal_connect(button, "clicked", G_CALLBACK(console_language_debug), a);
-	g_object_set_data(G_OBJECT(a->window), "insight-language-debug-button", button);
-	gtk_widget_show(button);
-}
+#include "insight-ai-automatic-console.inc"
 
 static GtkWidget *open_project_assistant(InsightAiSourceMode mode, const gchar *context,
 	const gchar *question, const gchar *origin);
@@ -411,6 +382,8 @@ void insight_ai_automatic_resume(GtkWidget *parent, const gchar *project, const 
 	status(a, "The next run will start from the selected saved revision.");
 }
 
+
+#include "insight-ai-automatic-checkpoint-ui.inc"
 
 /* EN: Open the semi-automatic assistant for the exact saved commit with debugger output.
  * parent owns the dialog, directory identifies the active project, entry provides a hint, and job stores launch settings.

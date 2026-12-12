@@ -268,3 +268,30 @@ Enter `@path-to-file.json` as the test command to compare named commands for any
 ```
 
 Open **Assemble trial fragments…** in the report. Preview and select text hunks from saved attempts. Overlaps are reported against the common baseline. **Build and check variant** creates a separate Git branch and reruns the saved build, tests and scenarios. After a successful check, **Review and transfer…** opens the normal review for an explicit transfer to the project.
+
+## Find which change broke a form and verify a repair in a separate branch
+
+Use the form and saved scenario from the previous exercise.
+
+1. Change `#wrong-name` to `#name` and save a working revision. Run the scenario and save a harmless follow-up, such as a CSS change.
+2. Restore the broken selector and save it, then save another unrelated edit. You now have a known good revision, the first failure and a later failing revision.
+3. Open an automatic report that uses the same scenario. Choose **Find the first bad commit…**, select the good and later failing revisions, choose **Debugger**, and keep three checks per revision. Geany validates the endpoints and runs `git bisect` in a separate worktree along the bad revision's first-parent history.
+4. Compare the repeated outcomes in the journal. Inconsistent or untestable revisions are skipped. The result remains unresolved when there is no unique reproducible first failure. For a unique match, open its source location and first-parent diff.
+5. Choose **Fix in a new AI experiment…** and send the request. The repair inherits the frozen scenario and starts on a branch at the identified commit. Review its output and diff before transferring changes.
+
+![Regression search and its repair branch](../media/automatic-regression-search.svg)
+
+### Run rules and environment matrices
+
+Set **AI rules file (optional)** to a local INI file. `allow` and `protect` take semicolon-separated glob lists. Protection takes precedence. Use `inputs` for exact paths to benchmark inputs. These files are protected and their snapshots are included in run comparisons. `require` accepts configured stages from `build`, `debug` and `test`. Set `minimum-gain` from 1 to 99 when a benchmark command is configured.
+
+```ini
+[rules]
+allow=form.js;src/*;
+protect=src/fixtures/*;
+require=debug;
+```
+
+A JSON `@file` command matrix can give each case an `env` object, a `prepare` argv array and a `version` argv array. For Node 22 and 24, specify the matching executable in each case's `argv` and `version`. Preparation and version probes run before timed repetitions. The matrix report records tool version output and omits the environment values themselves.
+
+**Saved AI runs…** compares independent runs by median time, recorded peak heap, frozen inputs and tool/environment records. It labels different conditions explicitly. After interruption, open the report and choose **Resume saved checkpoint**, then send the stored request. Finished trials remain in the report. An already committed candidate can repeat its unfinished check without asking the model for another patch.

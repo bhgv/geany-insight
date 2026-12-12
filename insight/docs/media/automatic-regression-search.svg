@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="174" viewBox="0 0 740 174" role="img" aria-labelledby="diagram-title">
+  <title id="diagram-title">Regression search from a good revision to the first failing revision and its repair branch</title>
+  <rect x="1" y="1" width="738" height="172" rx="14" fill="#f3f6fa" stroke="#cad4e0"/>
+  <g stroke="#45647e" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M92 68h557M450 68v45h121m-5-5 5 5-5 5"/>
+  </g>
+  <g font-family="sans-serif" font-size="16" text-anchor="middle" fill="#1e344f">
+    <text x="118" y="37">Работает / Good</text>
+    <text x="447" y="37">Первый сбой / First bad</text>
+    <text x="638" y="91">Сбой / Bad</text>
+    <text x="585" y="139">Ветка исправления / Repair branch</text>
+    <text x="241" y="108">Повтор проверки / Recheck</text>
+  </g>
+  <circle cx="92" cy="68" r="7" fill="#22745e"/>
+  <circle cx="249" cy="68" r="6" fill="#8ca5b9"/>
+  <circle cx="450" cy="68" r="8" fill="#b44645"/>
+  <circle cx="649" cy="68" r="7" fill="#b44645"/>
+</svg>

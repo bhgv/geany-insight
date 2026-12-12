@@ -10,7 +10,7 @@
 
 static const gchar *const environment_names[] = {"LANG", "LC_ALL", "CC", "CXX", "CFLAGS", "CXXFLAGS",
 	"PATH", "PYTHONPATH", "JAVA_HOME", "SDKROOT", "SWIFT_EXEC"};
-static const gchar *const tools_names[] = {"git", "cc", "c++", "make", "cmake", "ninja", "python3", "gdb"};
+static const gchar *const tools_names[] = {"git", "cc", "c++", "make", "cmake", "ninja", "python3", "gdb", "node", "npm", "swift", "lldb", "chromium"};
 static const gchar preferences[] = "beec034f-3b3b-4eea-8ec4-72175b08345b";
 
 typedef struct

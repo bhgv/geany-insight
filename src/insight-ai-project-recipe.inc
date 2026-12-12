@@ -63,6 +63,11 @@ static const gchar *validate_automatic(InsightAiAutomatic *job)
 		g_clear_error(&error);
 		return "Check the browser scenario path and options.";
 	}
+	if (!insight_ai_automatic_rule_file(job, job->rules_file, &error))
+	{
+		g_clear_error(&error);
+		return "Check the AI rules file and the required commands.";
+	}
 	if (!insight_ai_test_suite_freeze(job, &error))
 	{
 		g_clear_error(&error);
