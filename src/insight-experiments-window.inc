@@ -474,6 +474,8 @@ void insight_experiments_show(void)
 	experiment_button(workflow, "insight-experiment-ai-review", "AI experiment review", G_CALLBACK(show_experiment_ai), view);
 	experiment_button(workflow, "insight-experiment-graph-button", "Compare committed graphs…",
 		G_CALLBACK(compare_experiment_graphs), view);
+	experiment_button(workflow, "insight-experiment-export", "Export experiment patch…", G_CALLBACK(export_experiment), view);
+	experiment_button(workflow, "insight-experiment-import", "Import experiment patch…", G_CALLBACK(import_experiment), view);
 	view->status = gtk_label_new(insight_tr("Select an experiment and open its files. Save edited tabs before committing."));
 	gtk_label_set_line_wrap(GTK_LABEL(view->status), TRUE);
 	gtk_widget_set_name(view->status, "insight-experiment-status");

@@ -99,7 +99,14 @@ gboolean insight_ai_experiment_apply(const gchar *directory, const gchar *id, co
 	GPtrArray *files = status && !*status ? capture_changes(root, sources, error) : NULL;
 	if (!files && (!error || !*error))
 		g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "The AI experiment changed since the request began.");
-	GKeyFile *record = settings ? g_key_file_ref(settings) : g_key_file_new();
+	GKeyFile *record = g_key_file_new();
+	if (settings)
+	{
+		gsize length;
+		gchar *data = g_key_file_to_data(settings, &length, NULL);
+		g_key_file_load_from_data(record, data, length, G_KEY_FILE_NONE, NULL);
+		g_free(data);
+	}
 	g_key_file_set_string(record, "workflow", "request", request);
 	g_key_file_set_string(record, "workflow", "summary", summary ? summary : "");
 	g_key_file_set_string(record, "workflow", "base", base);

@@ -13,10 +13,13 @@ typedef struct
 	gboolean recorded;
 } InsightExperimentCheck;
 
+gchar *insight_experiment_process_log(const gchar *cwd, const gchar *command, GCancellable *cancel, gint *status);
+gchar *insight_experiment_build_directory(const gchar *files, const gchar *subdir);
 InsightExperimentCheck insight_experiment_execute(const gchar *directory, const gchar *id, const gchar *commit,
 	const gchar *command, const gchar *subdir, const gchar *previous, GCancellable *cancel);
 void insight_experiment_check_clear(InsightExperimentCheck *check);
 gchar *insight_experiment_configured_command(guint slot, const gchar *root, gchar **subdir);
+guint insight_experiment_new_diagnostics(const gchar *directory, const gchar *baseline, const gchar *candidate);
 void insight_experiment_regression_start(GtkWidget *parent, const gchar *directory, const gchar *bad_id);
 void insight_experiment_run_commit_start(GtkWidget *parent, const gchar *directory, const gchar *id, const gchar *commit,
 	const gchar *command, const gchar *working_directory, const gchar *previous);

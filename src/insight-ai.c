@@ -39,13 +39,14 @@
 typedef struct { GtkWidget *window,*provider,*endpoint,*model,*key,*python,*context,*question,*answer,*command,*status,*send,*stop,*attach,*review,*insert;GtkWidget *owner;InsightAiInsert insert_cb;gpointer insert_data;gchar *base,*location;guint document;GString *history;InsightAiAnswer *response;GCancellable *cancel;gboolean busy,closed;GtkWidget *container,*attachments,*received,*turn_list,*file_add,*file_clear,*file_save;GPtrArray *files,*turns;InsightAiProfiles *profiles;GtkWidget *prompt_tools,*prompt_list,*frequent[4],*options,*prompt_page;gboolean prompt_sync;GPtrArray *prompts;gchar *prompt_path,*scope;
  InsightAiSourceMode source_mode;
  gboolean search_only, ai_experiment, experiment_checks;
+ guint experiment_variants;
  GtkWidget *to_experiment;
  gchar *experiment_base;
  GKeyFile *experiment_settings;
  GtkWidget *search_results;
  gchar *project_file, *project_root, *workspace_experiment, *workspace_root, *workspace_directory;
 } Assistant;
-typedef struct { gchar *endpoint,*model,*key,*python,*helper,*question,*context,*base,*history,*location,*attachments,*workspace;InsightAiAnswer *answer;gboolean source_files; } Request;
+typedef struct { gchar *endpoint,*model,*key,*python,*helper,*question,*context,*base,*history,*location,*attachments,*workspace;InsightAiAnswer *answer;GPtrArray *variants;guint variant_count;gboolean source_files; } Request;
 typedef struct { GtkWidget *assistant;guint id;gchar *base,*location,*question; } Edit;
 static gboolean initialized;
 typedef InsightAiPrompt Prompt;
@@ -53,6 +54,7 @@ static GList *terminal_assistants;
 static gboolean prompt_record(Assistant *,const gchar *);
 static const gchar *active_question(Assistant *);
 static void commit_ai_experiment(Assistant *a);
+static gboolean commit_ai_variants(Assistant *a, Request *request);
 static void continue_in_experiment(GtkButton *button, gpointer data);
 static GtkWindow *assistant_parent(Assistant *a) { return a->container ? GTK_WINDOW(gtk_widget_get_toplevel(a->container)):GTK_WINDOW(a->window); }
 static gchar *text(GtkWidget *view) { GtkTextBuffer *b=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));GtkTextIter a,z;gtk_text_buffer_get_bounds(b,&a,&z);return gtk_text_buffer_get_text(b,&a,&z,TRUE); }
@@ -80,6 +82,7 @@ static void request_free(gpointer p)
  g_free(r->attachments);
  g_free(r->workspace);
  insight_ai_answer_free(r->answer);
+ g_clear_pointer(&r->variants,g_ptr_array_unref);
  g_free(r);
 }
 /* EN: Release the assistant from p after its window and requests finish.
@@ -111,20 +114,7 @@ static void assistant_free(gpointer p)
  g_free(a);
 }
 static void destroyed(GtkWidget *widget,gpointer p) { (void)widget;Assistant *a=p;a->closed=TRUE;terminal_assistants=g_list_remove(terminal_assistants,a);g_object_set_data(G_OBJECT(widget),"insight-ai-closed",GINT_TO_POINTER(1));if(a->cancel) g_cancellable_cancel(a->cancel); }
-/* EN: Send request p in task with cancel. object is unused.
- * RU: Отправляет запрос p из task с отменой cancel. object не используется. */
-static void worker(GTask *task,G_GNUC_UNUSED gpointer object,gpointer p,GCancellable *cancel)
-{
- Request *r=p;
- InsightAiRequest request={r->endpoint,r->model,r->key,r->question,r->context,r->base,
-  r->history,r->location ? r->location:"",r->attachments,r->source_files,r->workspace};
- GError *error=NULL;
- r->answer=insight_ai_request(r->python,r->helper,&request,cancel,&error);
- if(r->answer)
-  g_task_return_boolean(task,TRUE);
- else
-  g_task_return_error(task,error);
-}
+#include "insight-ai-request-worker.inc"
 typedef struct { gchar *question;InsightAiAnswer *answer; } AiTurn;
 static void turn_free(gpointer p) { AiTurn *t=p;g_free(t->question);insight_ai_answer_free(t->answer);g_free(t); }
 /* EN: Return an owned copy of source for assistant history, including file edit digests.
@@ -199,7 +189,7 @@ static void send_question(G_GNUC_UNUSED GtkWidget *widget,gpointer p)
   return;
  gchar *question=insight_ai_console_prompt(a->question);
  const gchar *model=gtk_entry_get_text(GTK_ENTRY(a->model));
- if(!*question || (!*model && !insight_ai_profiles_multiple(a->profiles)))
+ if(!*question || (!*model && (a->experiment_variants>1 || !insight_ai_profiles_multiple(a->profiles))))
  {
   status(a,"Enter a model ID and a question first.");
   g_free(question);
@@ -222,6 +212,7 @@ static void send_question(G_GNUC_UNUSED GtkWidget *widget,gpointer p)
  r->history=g_strdup(a->history->str);
  r->attachments=attachment_manifest(a);
  r->source_files=a->source_mode!=0;
+ r->variant_count=a->experiment_variants;
  if(a->source_mode==INSIGHT_AI_EDIT_PROJECT)
  {
   gchar *root=app->project ? project_get_base_path():NULL;
@@ -263,7 +254,7 @@ static void send_question(G_GNUC_UNUSED GtkWidget *widget,gpointer p)
  g_task_set_task_data(task,r,request_free);
  InsightAiRequest request={r->endpoint,r->model,r->key,r->question,r->context,r->base,
   r->history,r->location ? r->location:"",r->attachments,r->source_files,r->workspace};
- if(!insight_ai_profiles_dispatch(a->profiles,task,&request,&r->answer))
+ if(r->variant_count>1 || !insight_ai_profiles_dispatch(a->profiles,task,&request,&r->answer))
   g_task_run_in_thread(task,worker);
  g_object_unref(task);
 }

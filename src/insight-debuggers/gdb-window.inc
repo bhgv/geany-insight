@@ -2,7 +2,14 @@
 /* EN: GDB debugger window and executable selection.
  * RU: Окно отладчика GDB и выбор исполняемого файла. */
 
-static gboolean native_debug_show(const gchar *gdb, const gchar *target, NativeDebug *previous);
+typedef struct
+{
+    const gchar *cwd, *arguments, *source;
+    guint line;
+} NativeSavedLaunch;
+
+static GtkWidget *native_debug_show(const gchar *gdb, const gchar *target, NativeDebug *previous,
+    const NativeSavedLaunch *saved);
 
 /* EN: Copy previous's editable launch/SSH settings and persistent recipes into fresh session in memory.
  * Restore supported points, watches and manual address names; never copy runtime values, connect or run.
@@ -46,15 +53,21 @@ static void native_debug_reopen(GtkButton *button, gpointer data)
     NativeDebug *session = data;
     if (session->closed || !session->backend_failed)
         return;
-    if (native_debug_show(session->gdb_executable, session->target_executable, session))
-        gtk_widget_destroy(session->window);
+    GtkWidget *window = native_debug_show(session->gdb_executable, session->target_executable, session, NULL);
+    if (!window)
+        return;
+    GTask *checkout = g_object_get_data(G_OBJECT(session->window), INSIGHT_SAVED_CHECK_TASK);
+    if (checkout)
+        g_object_set_data_full(G_OBJECT(window), INSIGHT_SAVED_CHECK_TASK, g_object_ref(checkout), g_object_unref);
+    gtk_widget_destroy(session->window);
 }
 
-/* EN: Launch gdb for target and display a fresh debugger, optionally copying previous's settings in memory.
- * Return TRUE after opening, FALSE on spawn failure; previous remains owned by its existing window.
- * RU: Запускает gdb для target и открывает новое окно, при наличии previous копирует настройки в памяти.
- * Возвращает TRUE после открытия, FALSE при ошибке процесса; previous остаётся во владении прежнего окна. */
-static gboolean native_debug_show(const gchar *gdb, const gchar *target, NativeDebug *previous)
+/* EN: Open gdb for target. Optionally copy previous settings or start with the local saved launch.
+ * Return the debugger window or NULL if GDB could not start.
+ * RU: Запускает gdb для target, по выбору копирует previous или выполняет локальный запуск saved.
+ * Возвращает окно отладчика либо NULL при сбое GDB. */
+static GtkWidget *native_debug_show(const gchar *gdb, const gchar *target, NativeDebug *previous,
+    const NativeSavedLaunch *saved)
 {
     gchar *directory = g_path_get_dirname(target);
     GSubprocessLauncher *launcher = g_subprocess_launcher_new(
@@ -69,12 +82,14 @@ static gboolean native_debug_show(const gchar *gdb, const gchar *target, NativeD
     {
         ui_set_statusbar(TRUE, insight_tr("Cannot open GDB: %s"), error->message);
         g_clear_error(&error);
-        return FALSE;
+        return NULL;
     }
 
     GtkWidget *dialog = gtk_dialog_new_with_buttons(insight_tr("C/C++ Debugger"),
         GTK_WINDOW(main_widgets.window), GTK_DIALOG_DESTROY_WITH_PARENT,
         "_Close", GTK_RESPONSE_CLOSE, NULL);
+    if (saved)
+        gtk_widget_set_name(dialog, "insight-gdb-saved-check");
     gtk_window_set_default_size(GTK_WINDOW(dialog), 940, 520);
     GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
     insight_panel_help_attach(box, "native-debugger.md");
@@ -278,14 +293,59 @@ static gboolean native_debug_show(const gchar *gdb, const gchar *target, NativeD
     g_signal_connect(tabs, "switch-page", G_CALLBACK(native_all_stacks_page), dialog);
     if (previous)
         native_debug_recover_settings(session, previous);
-    else
+    else if (!saved)
         native_profile_load(session, TRUE);
+    else
+    {
+        gtk_entry_set_text(GTK_ENTRY(session->launch_directory), saved->cwd);
+        gtk_entry_set_text(GTK_ENTRY(session->launch_args), saved->arguments ? saved->arguments : "");
+        if (saved->source && saved->line)
+        {
+            gchar *location = g_strdup_printf("%s:%u", saved->source, saved->line);
+            gtk_entry_set_text(GTK_ENTRY(session->location), location);
+            g_free(location);
+        }
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(session->launch_main), !saved->source);
+        GQueue startup = session->launch_commands;
+        g_queue_init(&session->launch_commands);
+        if (native_launch_prepare(dialog) && saved->source && saved->line)
+        {
+            gchar *run = g_queue_pop_tail(&session->launch_commands);
+            gchar *location = g_strescape(gtk_entry_get_text(GTK_ENTRY(session->location)), NULL);
+            g_queue_push_tail(&session->launch_commands, g_strdup_printf("-break-insert -f -- \"%s\"", location));
+            g_queue_push_tail(&session->launch_commands, run);
+            g_free(location);
+        }
+        while (!g_queue_is_empty(&startup))
+            g_queue_push_head(&session->launch_commands, g_queue_pop_tail(&startup));
+    }
     gtk_widget_show_all(dialog);
 
     g_data_input_stream_read_line_async(session->output, G_PRIORITY_DEFAULT,
         session->cancel, native_debug_read, g_object_ref(dialog));
     native_debug_send(dialog, "-gdb-set mi-async on");
-    return TRUE;
+    return dialog;
+}
+
+/* EN: Start local GDB for target in cwd with args, breaking at source:line if supplied.
+ * Return the window so the caller can keep its source checkout for the session.
+ * RU: Запускает локальный GDB для target в cwd с args и точкой source:line при наличии.
+ * Возвращает окно, чтобы вызывающий сохранил рабочую копию на время сеанса. */
+GtkWidget *insight_debug_saved_executable(const gchar *target, const gchar *cwd, const gchar *args,
+    const gchar *source, guint line)
+{
+    gchar *client = g_find_program_in_path("gdb");
+    if (!client)
+        client = g_find_program_in_path("gdb-multiarch");
+    if (!client)
+    {
+        ui_set_statusbar(TRUE, "%s", insight_tr("GDB is required to debug a saved check."));
+        return NULL;
+    }
+    NativeSavedLaunch recipe = {cwd, args, source, line};
+    GtkWidget *dialog = native_debug_show(client, target, NULL, &recipe);
+    g_free(client);
+    return dialog;
 }
 
 /* EN: Pick local symbols and a GDB client from item; data is unused. Prefer multiarch GDB on Windows; report a missing client without spawning.
@@ -331,7 +391,7 @@ static void debug_native_executable(GtkMenuItem *item, gpointer data)
     gchar *client = target ? g_find_program_in_path(gtk_entry_get_text(GTK_ENTRY(gdb_entry))) : NULL;
     gtk_widget_destroy(chooser);
     if (target && client)
-        native_debug_show(client, target, NULL);
+        native_debug_show(client, target, NULL, NULL);
     else if (target)
         ui_set_statusbar(TRUE, "%s", insight_tr("GDB was not found. Choose an installed GDB executable."));
     g_free(client);

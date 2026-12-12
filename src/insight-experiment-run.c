@@ -7,6 +7,7 @@
 #include "insight-ai-workspace.h"
 #include "insight-ai-change-git.h"
 #include "insight-experiment-git.h"
+#include "insight-experiment-environment.h"
 #include "insight-experiment-run.h"
 #include "insight-i18n.h"
 #include <string.h>
@@ -52,7 +53,7 @@ static void build_process_group(G_GNUC_UNUSED gpointer data)
  * cancel terminates the child. Return owned UTF-8 output.
  * RU: Запускает command из cwd, собирает ограниченный объединённый вывод и задаёт status.
  * cancel останавливает процесс. Возвращает выделенный вывод UTF-8. */
-static gchar *process_log(const gchar *cwd, const gchar *command, GCancellable *cancel, gint *status)
+gchar *insight_experiment_process_log(const gchar *cwd, const gchar *command, GCancellable *cancel, gint *status)
 {
 #ifdef G_OS_WIN32
 	const gchar *argv[] = {"cmd.exe", "/D", "/S", "/C", command, NULL};
@@ -116,7 +117,7 @@ static gchar *process_log(const gchar *cwd, const gchar *command, GCancellable *
 
 /* EN: Resolve subdir below files without following symlinks or leaving the detached checkout.
  * RU: Разрешает subdir под files без перехода по ссылкам или выхода из рабочей копии. */
-static gchar *build_directory(const gchar *files, const gchar *subdir)
+gchar *insight_experiment_build_directory(const gchar *files, const gchar *subdir)
 {
 	if (!subdir || !*subdir)
 		return g_file_test(files, G_FILE_TEST_IS_DIR) ? g_strdup(files) : NULL;
@@ -145,12 +146,13 @@ static void execute_run(ExperimentRun *run, GCancellable *cancel)
 	gchar *tree = insight_experiment_worktree(run->directory, run->id, TRUE);
 	gchar *files = g_build_filename(tree, "files", NULL);
 	gchar *cwd = NULL;
+	GKeyFile *record = insight_check_environment_capture(run->directory, cancel);
 	run->status = -1;
 	if (!g_cancellable_is_cancelled(cancel) && insight_experiment_checkout(run->directory, run->id, run->tip))
 	{
-		cwd = build_directory(files, run->subdir);
+		cwd = insight_experiment_build_directory(files, run->subdir);
 		if (cwd)
-			run->log = process_log(cwd, run->command, cancel, &run->status);
+			run->log = insight_experiment_process_log(cwd, run->command, cancel, &run->status);
 		else
 			run->log = g_strdup("The configured build directory is absent from the experiment.");
 		insight_experiment_remove_checkout(run->directory, run->id);
@@ -159,7 +161,6 @@ static void execute_run(ExperimentRun *run, GCancellable *cancel)
 		run->log = g_strdup("The selected revision could not be checked out for the build.");
 	if (g_cancellable_is_cancelled(cancel))
 		run->status = -1;
-	GKeyFile *record = g_key_file_new();
 	gint64 timestamp = g_get_real_time();
 	g_key_file_set_int64(record, "run", "time", timestamp / G_USEC_PER_SEC);
 	g_key_file_set_int64(record, "run", "time-us", timestamp);

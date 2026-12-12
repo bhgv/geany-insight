@@ -76,6 +76,41 @@ static GPtrArray *check_diagnostics(const gchar *directory, const gchar *id, GKe
 	return items;
 }
 
+/* EN: Count candidate diagnostics missing from baseline, using the saved records in directory.
+ * RU: Считает диагностики candidate, которых нет в baseline, по записям из directory. */
+guint insight_experiment_new_diagnostics(const gchar *directory, const gchar *baseline, const gchar *candidate)
+{
+	GKeyFile *before = insight_experiment_load(directory, "checks", baseline);
+	GKeyFile *after = insight_experiment_load(directory, "checks", candidate);
+	guint count = 0;
+	if (before && after)
+	{
+		GPtrArray *old = check_diagnostics(directory, baseline, before);
+		GPtrArray *current = check_diagnostics(directory, candidate, after);
+		for (guint n = 0; n < current->len; n++)
+		{
+			CheckDiagnostic *item = current->pdata[n];
+			gboolean matched = FALSE;
+			for (guint k = 0; k < old->len; k++)
+			{
+				CheckDiagnostic *peer = old->pdata[k];
+				if (!peer->matched && !g_strcmp0(item->path, peer->path) && !g_strcmp0(item->message, peer->message))
+				{
+					peer->matched = TRUE;
+					matched = TRUE;
+					break;
+				}
+			}
+			count += !matched;
+		}
+		g_ptr_array_unref(old);
+		g_ptr_array_unref(current);
+	}
+	g_clear_pointer(&before, g_key_file_unref);
+	g_clear_pointer(&after, g_key_file_unref);
+	return count;
+}
+
 /* EN: Add a comparison row to model with label and one or both diagnostics old and current.
  * RU: Добавляет в model строку с label и одной или обеими диагностиками old и current. */
 static void add_check_difference(GtkListStore *model, const gchar *label,

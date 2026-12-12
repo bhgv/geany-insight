@@ -374,6 +374,7 @@ enum { FP_OPEN,FP_NAME,FP_PATH,FP_FILTER,FP_CLEAR,FP_RESET,FP_COLUMNS,FP_HELP,FP
 #include "insight-debuggers/gdb-profile-debug-ui.inc"
 #include "insight-debuggers/gdb-profile-ui.inc"
 #include "insight-debuggers/gdb-remote-ui.inc"
+#include "insight-experiment-advanced.h"
 #include "insight-debuggers/gdb-window.inc"
 
 static GtkWidget *tool_submenu(const gchar *label)

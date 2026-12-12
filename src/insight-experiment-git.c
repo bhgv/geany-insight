@@ -24,7 +24,7 @@ gchar *insight_experiment_worktree(const gchar *directory, const gchar *id, gboo
 
 /* EN: Read UTF-8 output of args in tree using directory's private Git.
  * RU: Читает вывод UTF-8 args в tree через закрытый Git из directory. */
-static gchar *worktree_run(const gchar *directory, const gchar *tree, const gchar *const *args)
+gchar *insight_experiment_worktree_run(const gchar *directory, const gchar *tree, const gchar *const *args)
 {
 	GSubprocess *child = insight_private_git_worktree(directory, tree, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
@@ -127,13 +127,15 @@ GPtrArray *insight_experiment_records(const gchar *directory, const gchar *categ
 	return ids;
 }
 
-/* EN: Create directory's experiment from the last recorded project tree, with name as a display label.
+/* EN: Create an experiment named name in directory at commit, or project-state when NULL. origin overrides its merge base.
  * Return its owned ID or NULL if Git or metadata creation failed.
- * RU: Создаёт эксперимент name из последнего сохранённого дерева проекта в directory.
+ * RU: Создаёт эксперимент name в directory из commit либо из project-state при NULL. origin переопределяет основу слияния.
  * Возвращает ID либо NULL при сбое Git или записи сведений. */
-gchar *insight_experiment_create(const gchar *directory, const gchar *name)
+gchar *insight_experiment_create_from(const gchar *directory, const gchar *name, const gchar *commit, const gchar *origin)
 {
-	gchar *tip = insight_experiment_tip(directory, NULL);
+	if ((commit && !insight_private_git_object_id(commit)) || (origin && !insight_private_git_object_id(origin)))
+		return NULL;
+	gchar *tip = commit ? g_strdup(commit) : insight_experiment_tip(directory, NULL);
 	if (!tip)
 		return NULL;
 	gchar *id = g_uuid_string_random();
@@ -142,7 +144,7 @@ gchar *insight_experiment_create(const gchar *directory, const gchar *name)
 	gchar *branch = g_strconcat("experiments/", id, NULL);
 	GKeyFile *record = g_key_file_new();
 	g_key_file_set_string(record, "experiment", "name", name);
-	g_key_file_set_string(record, "experiment", "base", tip);
+	g_key_file_set_string(record, "experiment", "base", origin ? origin : tip);
 	const gchar *args[] = {"worktree", "add", "--quiet", "-b", branch, tree, tip, NULL};
 	gchar *output = g_mkdir_with_parents(parent, 0700) == 0 ? insight_private_git_run(directory, args, NULL) : NULL;
 	if (!output || !insight_experiment_store(directory, "experiment-records", id, record))
@@ -169,6 +171,20 @@ gchar *insight_experiment_create(const gchar *directory, const gchar *name)
 	g_free(tree);
 	g_free(tip);
 	return id;
+}
+
+/* EN: Create name from commit in directory, using that commit as its recorded base.
+ * RU: Создаёт name из commit в directory с этим же коммитом как базой. */
+gchar *insight_experiment_create_at(const gchar *directory, const gchar *name, const gchar *commit)
+{
+	return insight_experiment_create_from(directory, name, commit, NULL);
+}
+
+/* EN: Create name from directory's saved project snapshot and return the owned experiment ID.
+ * RU: Создаёт name из сохранённого снимка проекта directory и возвращает ID эксперимента. */
+gchar *insight_experiment_create(const gchar *directory, const gchar *name)
+{
+	return insight_experiment_create_at(directory, name, NULL);
 }
 
 /* EN: Materialize commit in directory's detached build worktree with id.
@@ -208,7 +224,7 @@ gboolean insight_experiment_remove_checkout(const gchar *directory, const gchar 
 static gboolean staged_regular(const gchar *directory, const gchar *tree)
 {
 	const gchar *args[] = {"diff", "--cached", "--raw", "--no-renames", "--diff-filter=AMT", "--", "files", NULL};
-	gchar *output = worktree_run(directory, tree, args);
+	gchar *output = insight_experiment_worktree_run(directory, tree, args);
 	gchar **rows = output ? g_strsplit(output, "\n", -1) : NULL;
 	gboolean valid = rows != NULL;
 	for (guint n = 0; valid && rows[n] && *rows[n]; n++)
@@ -227,23 +243,23 @@ gboolean insight_experiment_commit(const gchar *directory, const gchar *id)
 	if (!tree)
 		return FALSE;
 	const gchar *check[] = {"symbolic-ref", "--quiet", "HEAD", NULL};
-	gchar *head = worktree_run(directory, tree, check);
+	gchar *head = insight_experiment_worktree_run(directory, tree, check);
 	gchar *expected = g_strconcat("refs/heads/experiments/", id, NULL);
 	gboolean ok = head && !strcmp(g_strstrip(head), expected);
 	const gchar *stage[] = {"add", "-A", "--", "files", NULL};
-	gchar *output = ok ? worktree_run(directory, tree, stage) : NULL;
+	gchar *output = ok ? insight_experiment_worktree_run(directory, tree, stage) : NULL;
 	gboolean staged = output != NULL;
 	g_free(output);
 	const gchar *commit[] = {"-c", "user.name=Geany Insight", "-c", "user.email=experiments@localhost",
 		"-c", "commit.gpgSign=false", "commit", "-m", "Save project experiment", NULL};
 	const gchar *dirty[] = {"diff", "--cached", "--name-only", NULL};
-	output = staged && staged_regular(directory, tree) ? worktree_run(directory, tree, dirty) : NULL;
+	output = staged && staged_regular(directory, tree) ? insight_experiment_worktree_run(directory, tree, dirty) : NULL;
 	gboolean changed = output && *output;
 	ok = output != NULL;
 	g_free(output);
 	if (changed)
 	{
-		output = worktree_run(directory, tree, commit);
+		output = insight_experiment_worktree_run(directory, tree, commit);
 		ok = output != NULL;
 		g_free(output);
 	}

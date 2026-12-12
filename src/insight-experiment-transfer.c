@@ -6,6 +6,7 @@
 #include "insight-ai-change-git.h"
 #include "insight-ai-changes.h"
 #include "insight-experiment-git.h"
+#include "insight-experiment-advanced.h"
 #include "insight-experiment-graph.h"
 #include "insight-experiment-transfer.h"
 #include "insight-experiment-transfer-data.h"
@@ -298,7 +299,10 @@ gboolean insight_transfer_review(GtkWidget *parent, const gchar *project, const 
 		insight_tr("Transfer to disk"), GTK_RESPONSE_ACCEPT, NULL);
 	gtk_widget_set_name(dialog, "insight-experiment-merge-dialog");
 	if (experiment)
+	{
 		gtk_dialog_add_button(GTK_DIALOG(dialog), insight_tr("Review impact…"), GTK_RESPONSE_HELP);
+		gtk_dialog_add_button(GTK_DIALOG(dialog), insight_tr("Check rehearsed merge…"), GTK_RESPONSE_APPLY);
+	}
 	gtk_window_set_default_size(GTK_WINDOW(dialog), 800, 480);
 	GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
 	gtk_box_pack_start(GTK_BOX(box), gtk_label_new(summary), FALSE, FALSE, 6);
@@ -316,6 +320,16 @@ gboolean insight_transfer_review(GtkWidget *parent, const gchar *project, const 
 		if (response == GTK_RESPONSE_HELP && experiment)
 		{
 			insight_experiment_graph_show(dialog, directory, base, tip, experiment, root, TRUE);
+			continue;
+		}
+		if (response == GTK_RESPONSE_APPLY && experiment)
+		{
+			GPtrArray *selected = transfer_selection(plan);
+			if (selected->len)
+				insight_experiment_preview_check(dialog, directory, experiment, root, selected);
+			else
+				gtk_label_set_text(GTK_LABEL(notice), insight_tr("Select mergeable files before running the check."));
+			g_ptr_array_unref(selected);
 			continue;
 		}
 		if (response != GTK_RESPONSE_ACCEPT)

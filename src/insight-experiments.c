@@ -11,6 +11,7 @@
 #include "insight-ai-workspace.h"
 #include "insight-diff.h"
 #include "insight-experiment-git.h"
+#include "insight-experiment-advanced.h"
 #include "insight-experiment-graph.h"
 #include "insight-project-git.h"
 #include "insight-experiment-run.h"
@@ -267,6 +268,44 @@ static void compare_experiment_graphs(G_GNUC_UNUSED GtkButton *button, gpointer 
 	insight_experiment_graph_show(view->window, view->directory, left, right, id, view->root, FALSE);
 	g_free(left);
 	g_free(right);
+}
+
+/* EN: Export the selected branch from view via button. Returns silently when no branch is selected.
+ * RU: Экспортирует выбранную ветку view через button. При отсутствии ветки ничего не делает. */
+static void export_experiment(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	ExperimentView *view = data;
+	gchar *id = g_strdup(gtk_combo_box_get_active_id(GTK_COMBO_BOX(view->branches)));
+	if (id)
+	{
+		g_object_ref(view->window);
+		insight_experiment_export_patch(view->window, view->directory, id);
+		g_object_unref(view->window);
+	}
+	g_free(id);
+}
+
+/* EN: Import a text patch for data and select the new experiment. button is unused.
+ * RU: Импортирует текстовый патч для data и выбирает новую ветку. button не используется. */
+static void import_experiment(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	ExperimentView *view = data;
+	if (!current_project(view->project, view->root))
+		return;
+	g_object_ref(view->window);
+	gchar *id = insight_experiment_import_patch(view->window, view->directory);
+	if (id && !gtk_widget_in_destruction(view->window) && gtk_widget_get_visible(view->window))
+	{
+		GKeyFile *record = insight_experiment_load(view->directory, "experiment-records", id);
+		gchar *name = record ? g_key_file_get_string(record, "experiment", "name", NULL) : NULL;
+		gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(view->branches), id, name ? name : id);
+		gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(view->against), id, name ? name : id);
+		gtk_combo_box_set_active_id(GTK_COMBO_BOX(view->branches), id);
+		g_free(name);
+		g_clear_pointer(&record, g_key_file_unref);
+	}
+	g_free(id);
+	g_object_unref(view->window);
 }
 
 #include "insight-experiments-window.inc"

@@ -7,6 +7,9 @@
 
 gchar *insight_experiment_worktree(const gchar *directory, const gchar *id, gboolean run);
 gchar *insight_experiment_tip(const gchar *directory, const gchar *id);
+gchar *insight_experiment_create_from(const gchar *directory, const gchar *name, const gchar *commit, const gchar *origin);
+gchar *insight_experiment_create_at(const gchar *directory, const gchar *name, const gchar *commit);
+gchar *insight_experiment_worktree_run(const gchar *directory, const gchar *tree, const gchar *const *args);
 gchar *insight_experiment_create(const gchar *directory, const gchar *name);
 gboolean insight_experiment_checkout(const gchar *directory, const gchar *id, const gchar *commit);
 gboolean insight_experiment_commit(const gchar *directory, const gchar *id);

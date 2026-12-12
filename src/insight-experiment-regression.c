@@ -4,6 +4,7 @@
 #include "geany.h"
 #include "insight-ai-change-git.h"
 #include "insight-experiment-git.h"
+#include "insight-experiment-advanced.h"
 #include "insight-experiment-run.h"
 #include "insight-i18n.h"
 #include "ui_utils.h"
@@ -13,7 +14,7 @@ enum { REGRESSION_LIMIT = 128 };
 typedef struct
 {
 	gchar *directory, *experiment, *command, *subdir, *good, *bad, *good_id;
-	gchar *found, *stopped, *reason, *output;
+	gchar *found, *found_id, *stopped, *reason, *output;
 	GString *timeline;
 } Regression;
 
@@ -30,6 +31,7 @@ static void free_regression(gpointer data)
 	g_free(scan->bad);
 	g_free(scan->good_id);
 	g_free(scan->found);
+	g_free(scan->found_id);
 	g_free(scan->stopped);
 	g_free(scan->reason);
 	g_free(scan->output);
@@ -105,7 +107,10 @@ static void regression_worker(GTask *task, G_GNUC_UNUSED gpointer object, gpoint
 			g_free(previous);
 			previous = g_strdup(check.id);
 			if (failed_check(check.status) && check.recorded)
+			{
 				scan->found = g_strdup(revision);
+				scan->found_id = g_strdup(check.id);
+			}
 			else if (check.status != 0 || !check.recorded)
 				scan->stopped = g_strdup(revision);
 			if (scan->found || scan->stopped)
@@ -118,6 +123,14 @@ static void regression_worker(GTask *task, G_GNUC_UNUSED gpointer object, gpoint
 		g_strfreev(revisions);
 	}
 	g_task_return_boolean(task, TRUE);
+}
+
+/* EN: Debug the discovered run associated with button and directory in data.
+ * RU: Запускает отладку найденной проверки из button с каталогом data. */
+static void debug_first_failure(GtkButton *button, gpointer data)
+{
+	const gchar *id = g_object_get_data(G_OBJECT(button), "regression-check-id");
+	insight_experiment_debug_check(gtk_widget_get_toplevel(GTK_WIDGET(button)), data, id);
 }
 
 /* EN: Publish the timeline and final check log from result to object. data is unused.
@@ -140,6 +153,17 @@ static void regression_ready(GObject *object, GAsyncResult *result, G_GNUC_UNUSE
 	if (scan->output)
 		g_string_append_printf(scan->timeline, "\n%s", scan->output);
 	gtk_text_buffer_set_text(buffer, scan->timeline->str, -1);
+	if (scan->found_id)
+	{
+		GtkWidget *button = gtk_button_new_with_label(insight_tr("Debug saved check…"));
+		gtk_widget_set_name(button, "insight-regression-debug");
+		g_object_set_data_full(G_OBJECT(button), "regression-check-id", g_strdup(scan->found_id), g_free);
+		g_object_set_data_full(G_OBJECT(button), "regression-directory", g_strdup(scan->directory), g_free);
+		g_signal_connect(button, "clicked", G_CALLBACK(debug_first_failure),
+			g_object_get_data(G_OBJECT(button), "regression-directory"));
+		gtk_box_pack_start(GTK_BOX(gtk_bin_get_child(GTK_BIN(object))), button, FALSE, FALSE, 6);
+		gtk_widget_show(button);
+	}
 }
 
 /* EN: Mark window closed and stop the revision replay using cancel.

@@ -31,6 +31,8 @@ static void done(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gpointer d
 		return;
 	}
 
+	if (request->variants && commit_ai_variants(a, request))
+		return;
 	insight_ai_answer_free(a->response);
 	a->response = g_steal_pointer(&request->answer);
 	AiTurn *turn = g_new0(AiTurn, 1);

@@ -9,6 +9,8 @@
 #include "insight-diff.h"
 #include "insight-editor-ai.h"
 #include "insight-experiment-git.h"
+#include "insight-experiment-advanced.h"
+#include "insight-experiment-environment.h"
 #include "insight-experiment-run.h"
 #include "insight-i18n.h"
 #include "sciwrappers.h"
@@ -290,9 +292,9 @@ static void select_diagnostic(GtkTreeSelection *selection, gpointer data)
 	gtk_widget_set_sensitive(view->fix, gtk_tree_selection_count_selected_rows(selection) > 0);
 }
 
-/* EN: Reuse the selected run command in data on the branch's new committed state. button is unused.
- * RU: Повторяет выбранную команду data на новом коммите ветки. button не используется. */
-static void rerun_check(G_GNUC_UNUSED GtkButton *button, gpointer data)
+/* EN: Reuse the selected run command in data from the current branch tip, or at the original commit for the exact-repeat button.
+ * RU: Повторяет выбранную команду data на вершине ветки либо на исходном коммите по кнопке точного повтора. */
+static void rerun_check(GtkButton *button, gpointer data)
 {
 	AuditView *view = data;
 	gchar *id = selected_check(view);
@@ -302,9 +304,15 @@ static void rerun_check(G_GNUC_UNUSED GtkButton *button, gpointer data)
 		gchar *experiment = g_key_file_get_string(record, "run", "experiment", NULL);
 		gchar *command = g_key_file_get_string(record, "run", "command", NULL);
 		gchar *subdir = g_key_file_get_string(record, "run", "subdir", NULL);
-		if (insight_experiment_id_valid(experiment))
+		gboolean exact = g_object_get_data(G_OBJECT(button), "check-repeat-exact") != NULL;
+		gchar *commit = exact ? g_key_file_get_string(record, "run", "commit", NULL) : NULL;
+		if (commit)
+			insight_experiment_run_commit_start(gtk_widget_get_toplevel(view->page), view->directory, experiment,
+				commit, command, subdir, id);
+		else if (!exact && insight_experiment_id_valid(experiment))
 			insight_experiment_run_start(gtk_widget_get_toplevel(view->page), view->directory, experiment,
 				command, subdir, id);
+		g_free(commit);
 		g_free(subdir);
 		g_free(command);
 		g_free(experiment);
@@ -383,6 +391,34 @@ static void locate_regression(G_GNUC_UNUSED GtkButton *button, gpointer data)
 	insight_experiment_regression_start(gtk_widget_get_toplevel(view->page), view->directory, id);
 	g_free(id);
 	g_object_unref(view->page);
+}
+
+/* EN: Show the environment captured for the selected run in data. button is unused.
+ * RU: Показывает окружение выбранной проверки data. button не используется. */
+static void check_environment(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	AuditView *view = data;
+	gchar *id = selected_check(view);
+	insight_check_environment_show(gtk_widget_get_toplevel(view->page), view->directory, id);
+	g_free(id);
+}
+
+/* EN: Choose which environment values to record for future checks in data. button is unused.
+ * RU: Выбирает значения окружения для будущих проверок data. button не используется. */
+static void configure_environment(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	AuditView *view = data;
+	insight_check_environment_configure(gtk_widget_get_toplevel(view->page), view->directory);
+}
+
+/* EN: Open the selected saved check in GDB from data. button is unused.
+ * RU: Открывает выбранную проверку data в GDB. button не используется. */
+static void debug_saved_check(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	AuditView *view = data;
+	gchar *id = selected_check(view);
+	insight_experiment_debug_check(gtk_widget_get_toplevel(view->page), view->directory, id);
+	g_free(id);
 }
 
 #include "insight-experiment-audit-page.inc"

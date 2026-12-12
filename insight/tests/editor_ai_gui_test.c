@@ -73,6 +73,7 @@ static gboolean timeout(gpointer p) { (void)p;g_error("Editor AI timeout phase %
 #include "ai_context_history_gui.inc"
 #include "ai_actions_gui.inc"
 #include "ai_experiment_roadmap_gui.inc"
+#include "ai_experiment_replay_gui.inc"
 
 /* EN: Start the GUI with local fixtures. argc and argv select the existing review or toolbar workflow.
  * RU: Запускает интерфейс с локальными данными. argc и argv выбирают проверку правок или сценарий тулбара. */
@@ -110,7 +111,12 @@ int main(int argc, char **argv)
 	GSourceFunc scenario = step;
 	if (argc == 3)
 	{
-		if (!strcmp(argv[2], "--roadmap"))
+		if (!strcmp(argv[2], "--replay"))
+		{
+			replay_prepare(project);
+			scenario = replay_step;
+		}
+		else if (!strcmp(argv[2], "--roadmap"))
 		{
 			ai_roadmap_prepare(project);
 			scenario = ai_roadmap_step;

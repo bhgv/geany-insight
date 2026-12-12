@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="210" viewBox="0 0 760 210" role="img">
+  <title>Merge rehearsal before transfer / Пробное слияние перед переносом</title>
+  <rect width="760" height="210" rx="14" fill="#eef3f8"/>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <path d="M1 1L6 3.5L1 6" fill="none" stroke="#286484" stroke-width="1.2"/>
+    </marker>
+  </defs>
+  <g fill="#fff" stroke="#a9c1d2" stroke-width="1.5">
+    <rect x="18" y="24" width="219" height="67" rx="9"/>
+    <rect x="18" y="119" width="219" height="67" rx="9"/>
+    <rect x="291" y="71" width="205" height="67" rx="9"/>
+    <rect x="550" y="71" width="192" height="67" rx="9"/>
+  </g>
+  <g fill="none" stroke="#286484" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M238 57h22v47h23"/>
+    <path d="M238 153h22v-49h23"/>
+    <path d="M497 104h45"/>
+  </g>
+  <g font-family="sans-serif" font-size="15" fill="#15354b" text-anchor="middle">
+    <text x="127" y="52">Saved project files</text><text x="127" y="75">Сохранённые файлы</text>
+    <text x="127" y="147">Selected changes</text><text x="127" y="170">Выбранные правки</text>
+    <text x="393" y="99">Detached merge commit</text><text x="393" y="122">Отдельный коммит</text>
+    <text x="646" y="99">Check and diff</text><text x="646" y="122">Проверка и дифф</text>
+  </g>
+</svg>

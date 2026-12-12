@@ -95,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
         if data['model'] == 'project-native-flow':
             answer = {'explanation': 'Opening the native control-flow graph.',
                       'action': {'kind': 'control-flow', 'at': {'path': 'source.c', 'line': 5}}}
-        if data['model'] in ('roadmap-repair', 'roadmap-working'):
+        if data['model'] in ('roadmap-repair', 'roadmap-working', 'roadmap-options'):
             messages = data['messages']
             initial = json.loads(messages[1]['content'])
             if data['model'] == 'roadmap-repair':
@@ -107,6 +107,8 @@ class Handler(BaseHTTPRequestHandler):
                 assert 'return helper_function();' in source
                 changed = source.replace('old.h', 'new.h').replace('    return helper_function();',
                                           '    int value = 2;\n    return value;').replace('    return 7;', '    return 42;')
+                if data['model'] == 'roadmap-options' and 'option 2 of' in initial['question']:
+                    changed = changed.replace('int value = 2;', 'int value = 3;')
                 answer = {'explanation': 'Updated the two independent functions.',
                           'files': [{'path': 'source.c', 'text': changed}]}
         if data['model'] == 'experiment-fix':

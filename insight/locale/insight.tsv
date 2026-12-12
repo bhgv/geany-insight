@@ -4347,3 +4347,55 @@ Lexical calls, literal dependencies and assignment sites.	Лексические
  Some sources or locations exceed the analysis limits.	 Часть исходников или строк превышает лимит анализа.
 Save both revisions before comparing their graphs.	Сохраните обе версии перед сравнением графов.
 Reading committed sources for comparison…	Чтение исходников из коммитов…
+Check rehearsed merge…	Проверить пробное слияние…
+Select mergeable files before running the check.	Выберите файлы для переноса перед запуском проверки.
+Run check	Запустить проверку
+The check uses saved project files and the selected changes.	Проверка использует сохранённые файлы проекта и выбранные правки.
+Merge rehearsal	Пробное слияние
+Preparing and checking the merged snapshot…	Подготовка и проверка снимка слияния…
+Could not capture the reviewed merge. Reopen its preview.	Не удалось создать снимок слияния. Откройте просмотр снова.
+The rehearsed merge passed the check.	Пробное слияние прошло проверку.
+The rehearsed merge failed or stopped.	Проверка пробного слияния завершилась ошибкой или была прервана.
+Rehearsed merge against saved project files	Пробное слияние с сохранёнными файлами проекта
+Compare rehearsed file	Сравнить файл пробного слияния
+Debug saved check…	Отладить сохранённую проверку…
+Start GDB	Запустить GDB
+Executable path relative to the project	Путь к программе относительно проекта
+Preparation command (optional)	Команда подготовки (необязательно)
+Prepare saved revision for GDB	Подготовить сохранённый коммит для GDB
+Preparing the executable in a separate checkout…	Подготовка программы в отдельной рабочей копии…
+The executable was not produced in the saved checkout.	В сохранённой рабочей копии не найден исполняемый файл.
+GDB is required to debug a saved check.	Для отладки сохранённой проверки нужен GDB.
+GDB could not be opened.	Не удалось открыть GDB.
+Repeat saved revision	Повторить на сохранённом коммите
+Check environment settings…	Настройки окружения проверок…
+Record these values in local check history.	Записывать эти значения в локальную историю проверок.
+Could not save the check environment settings.	Не удалось сохранить настройки окружения проверок.
+Saved check environment	Окружение сохранённой проверки
+This older check has no saved environment profile.	В этой ранней записи нет снимка окружения.
+Tool versions	Версии инструментов
+Recorded environment	Записанное окружение
+Unrecorded	Не записано
+Number of AI variants from the same snapshot	Число вариантов ИИ от одного снимка
+Variant comparison uses the test command, or the build command if no test is set.	Сравнение вариантов использует команду тестов, а при её отсутствии — команду сборки.
+Run configured checks after saving the AI changes	Запускать настроенные проверки после сохранения правок ИИ
+AI variant %u	Вариант ИИ %u
+No usable source plan was returned.	Нет подходящего плана правок.
+Could not save an AI variant.	Не удалось сохранить вариант ИИ.
+Compare AI variants	Сравнение вариантов ИИ
+Preparing the variant comparison…	Подготовка сравнения вариантов…
+Double-click a row to review its changes or check output.	Дважды нажмите на строку, чтобы открыть изменения или вывод проверки.
+Baseline check output	Вывод проверки исходной версии
+Passed	Пройдено
+Failed	Ошибка
+Variant	Вариант
+Check outcome	Результат проверки
+New diagnostics	Новые диагностики
+Files · Added / Removed	Файлы · Добавлено / удалено
+Not run	Без запуска
+Export experiment patch…	Экспортировать патч эксперимента…
+Import experiment patch…	Импортировать патч эксперимента…
+Export from the selected commit through the branch tip.	Экспортировать от выбранного коммита до вершины ветки.
+Experiment patch exported.	Патч эксперимента экспортирован.
+The selected commits cannot be exported as a text patch.	Выбранные коммиты нельзя экспортировать в текстовый патч.
+The text patch does not apply to the saved project snapshot.	Текстовый патч не удалось применить к сохранённому снимку проекта.

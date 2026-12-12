@@ -44,6 +44,23 @@ static void commit_ai_experiment(Assistant *a)
 	}
 }
 
+/* EN: Save request's alternative source plans in branches of a and show their common comparison.
+ * RU: Сохраняет варианты исходников request в ветках a и показывает общую таблицу сравнения. */
+static gboolean commit_ai_variants(Assistant *a, Request *request)
+{
+	if (!assistant_project_matches(a))
+	{
+		status(a, "Reopen the original project to continue the AI experiment.");
+		controls(a);
+		return TRUE;
+	}
+	insight_ai_variants_show(a->project_file, a->project_root, a->workspace_directory,
+		a->workspace_experiment, a->experiment_base, request->question, request->variants,
+		a->experiment_settings, a->experiment_checks);
+	gtk_widget_destroy(a->window);
+	return TRUE;
+}
+
 /* EN: Confirm a new experiment for context, question and origin under parent, capturing the project identity.
  * RU: Подтверждает новый эксперимент с context, question и origin в parent, запоминая текущий проект. */
 static void start_ai_experiment(GtkWidget *parent, const gchar *context, const gchar *question, const gchar *origin)
@@ -73,7 +90,13 @@ static void start_ai_experiment(GtkWidget *parent, const gchar *context, const g
 	gtk_entry_set_max_length(GTK_ENTRY(name), 96);
 	gtk_entry_set_activates_default(GTK_ENTRY(name), TRUE);
 	gtk_box_pack_start(GTK_BOX(box), name, FALSE, FALSE, 4);
-	GtkWidget *run = gtk_check_button_new_with_label(insight_tr("Run the commands below after saving the AI changes"));
+	gtk_box_pack_start(GTK_BOX(box), gtk_label_new(insight_tr("Number of AI variants from the same snapshot")),
+		FALSE, FALSE, 4);
+	GtkWidget *variants = gtk_spin_button_new_with_range(1, 4, 1);
+	gtk_widget_set_name(variants, "insight-ai-experiment-variants");
+	gtk_widget_set_tooltip_text(variants, insight_tr("Variant comparison uses the test command, or the build command if no test is set."));
+	gtk_box_pack_start(GTK_BOX(box), variants, FALSE, FALSE, 4);
+	GtkWidget *run = gtk_check_button_new_with_label(insight_tr("Run configured checks after saving the AI changes"));
 	gboolean commands = FALSE;
 	GKeyFile *settings = g_key_file_new();
 	for (guint n = 0; n < 2; n++)
@@ -106,6 +129,7 @@ static void start_ai_experiment(GtkWidget *parent, const gchar *context, const g
 	gint response = gtk_dialog_run(GTK_DIALOG(dialog));
 	gchar *branch_name = g_strdup(gtk_entry_get_text(GTK_ENTRY(name)));
 	gboolean check = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(run));
+	guint count = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(variants));
 	gtk_widget_destroy(dialog);
 	g_object_unref(run);
 	gchar *active_root = app->project ? project_get_base_path() : NULL;
@@ -123,6 +147,7 @@ static void start_ai_experiment(GtkWidget *parent, const gchar *context, const g
 			Assistant *a = g_object_get_data(G_OBJECT(window), STATE);
 			a->ai_experiment = TRUE;
 			a->experiment_checks = check;
+			a->experiment_variants = count;
 			a->experiment_settings = g_key_file_ref(settings);
 			a->workspace_directory = g_strdup(directory);
 			a->workspace_experiment = g_strdup(id);
