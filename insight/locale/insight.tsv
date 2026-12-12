@@ -4161,3 +4161,5 @@ Open selected variant	Открыть выбранный вариант
 Variant saved in project Git.	Вариант сохранён во внутреннем Git проекта.
 Could not save the variant in project Git.	Не удалось сохранить вариант во внутреннем Git проекта.
 Could not open the saved variant.	Не удалось открыть сохранённый вариант.
+Show branch revisions	Показать версии ветки
+Fork from revision	Создать ветку из версии

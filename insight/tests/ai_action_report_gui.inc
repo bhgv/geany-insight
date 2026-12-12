@@ -258,6 +258,48 @@ static gboolean open_variant_comparison(gpointer data)
 	return G_SOURCE_REMOVE;
 }
 
+/* EN: Verify that expanding data's branch selects two committed revisions, then fork the earlier one.
+ * RU: Проверяет выбор двух сохранённых версий ветки data и создаёт ветку из более старой. */
+static gboolean fork_saved_revision(gpointer data)
+{
+	const gchar *branch = data;
+	GtkWidget *dialog = top("insight-variant-chooser");
+	g_assert_nonnull(dialog);
+	GtkComboBoxText *left = GTK_COMBO_BOX_TEXT(named(dialog, "insight-variant-left"));
+	GtkComboBoxText *right = GTK_COMBO_BOX_TEXT(named(dialog, "insight-variant-right"));
+	gint earlier = gtk_combo_box_get_active(GTK_COMBO_BOX(left));
+	gint latest = gtk_combo_box_get_active(GTK_COMBO_BOX(right));
+	g_assert_cmpint(earlier, ==, latest + 1);
+	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_combo_box_get_model(GTK_COMBO_BOX(right)), NULL),
+		==, latest + 2);
+	gchar *a = gtk_combo_box_text_get_active_text(left);
+	gchar *b = gtk_combo_box_text_get_active_text(right);
+	g_assert_true(g_str_has_prefix(a, branch));
+	g_assert_true(g_str_has_prefix(b, branch));
+	g_assert_cmpstr(a, !=, b);
+	g_free(a);
+	g_free(b);
+	gtk_combo_box_set_active(GTK_COMBO_BOX(right), earlier);
+	g_assert_true(gtk_widget_get_sensitive(gtk_dialog_get_widget_for_response(GTK_DIALOG(dialog), 3)));
+	gtk_dialog_response(GTK_DIALOG(dialog), 3);
+	return G_SOURCE_REMOVE;
+}
+
+/* EN: Compare the newest immutable revision of branch in data against the already selected right-hand alternative.
+ * RU: Сравнивает новый сохранённый коммит ветки из data с выбранным вариантом справа. */
+static gboolean compare_saved_revision(gpointer data)
+{
+	const ReportVariantSelection *selection = data;
+	GtkWidget *dialog = top("insight-variant-chooser");
+	g_assert_nonnull(dialog);
+	GtkComboBox *right = GTK_COMBO_BOX(named(dialog, "insight-variant-right"));
+	GtkComboBox *left = GTK_COMBO_BOX(named(dialog, "insight-variant-left"));
+	gtk_combo_box_set_active(left, gtk_combo_box_get_active(right));
+	pick_variant(GTK_COMBO_BOX_TEXT(right), selection->right);
+	gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+	return G_SOURCE_REMOVE;
+}
+
 /* EN: Click button in diff, verify the historical text in a separate tab and edit it to changed.
  * RU: Нажимает button в diff, проверяет snapshot в отдельной вкладке и заменяет его на changed. */
 static GeanyDocument *edit_variant(GtkWidget *diff, const gchar *button, const gchar *snapshot, const gchar *changed)
@@ -354,8 +396,20 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 		g_free(saved);
 		g_assert_true(document_close(reopened));
 
+		ReportVariantSelection expand = {NULL, first_variant_name, 2};
+		g_timeout_add(50, open_variant_comparison, &expand);
+		g_timeout_add(200, fork_saved_revision, first_variant_name);
+		gtk_button_clicked(choose);
+		GeanyDocument *forked = document_get_current();
+		g_assert_cmpstr(forked->file_name, !=, first_variant_name);
+		saved = sci_get_contents(forked->editor->sci, -1);
+		g_assert_cmpstr(saved, ==, base);
+		g_free(saved);
+		g_assert_true(document_close(forked));
+
 		ReportVariantSelection compare = {first_variant_name, second_variant->file_name, GTK_RESPONSE_ACCEPT};
-		g_timeout_add(50, open_variant_comparison, &compare);
+		g_timeout_add(50, open_variant_comparison, &expand);
+		g_timeout_add(200, compare_saved_revision, &compare);
 		gtk_button_clicked(choose);
 	}
 	g_free(before);

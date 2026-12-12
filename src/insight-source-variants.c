@@ -16,7 +16,7 @@
 
 enum { VARIANT_TEXT_LIMIT = 1024 * 1024 };
 static const gchar variant_source_key[] = "insight-variant-source";
-enum { VARIANT_OPEN = 1 };
+enum { VARIANT_OPEN = 1, VARIANT_REVISIONS, VARIANT_FORK };
 
 typedef struct
 {
@@ -31,8 +31,8 @@ typedef struct
 typedef struct
 {
 	guint document_id;
-	const gchar *snapshot, *ref, *commit;
-	gchar *label;
+	const gchar *snapshot, *ref;
+	gchar *commit, *label;
 } VariantChoice;
 
 typedef struct
@@ -40,6 +40,7 @@ typedef struct
 	GtkWidget *dialog;
 	GtkComboBox *inputs[2];
 	GArray *choices;
+	GHashTable *expanded;
 } VariantCompare;
 
 /* EN: Release the history in data, including its source path and both snapshots.
@@ -113,18 +114,13 @@ static void open_variant(const VariantHistory *history, const gchar *ref, const 
 	g_free(name);
 }
 
-/* EN: Create a private Git branch from the snapshot selected by button in data's history.
- * Open an editable tab once Git has saved the snapshot.
- * RU: Создаёт внутреннюю ветку Git из снимка по кнопке button в истории data.
- * После сохранения снимка открывает редактируемую вкладку. */
-static void fork_snapshot(GtkButton *button, gpointer data)
+/* EN: Create an independent Git branch from parent and text in history, then open its tab.
+ * RU: Создаёт отдельную ветку в history из parent и text, затем открывает её вкладку. */
+static void create_variant(const VariantHistory *history, const gchar *parent, const gchar *text)
 {
-	const VariantHistory *history = data;
-	guint side = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(button), "insight-variant-side"));
-	const gchar *text = history->text[side];
 	gchar *id = g_uuid_string_random();
 	gchar *ref = g_strconcat(history->prefix, id, NULL);
-	gchar *commit = insight_variant_git_commit(history->directory, ref, history->parents[side], NULL, text);
+	gchar *commit = insight_variant_git_commit(history->directory, ref, parent, NULL, text);
 	if (commit)
 		open_variant(history, ref, commit, text);
 	else
@@ -132,6 +128,15 @@ static void fork_snapshot(GtkButton *button, gpointer data)
 	g_free(commit);
 	g_free(ref);
 	g_free(id);
+}
+
+/* EN: Fork the snapshot selected by button in data's history into a new private branch.
+ * RU: Создаёт отдельную ветку из снимка по кнопке button в истории data. */
+static void fork_snapshot(GtkButton *button, gpointer data)
+{
+	const VariantHistory *history = data;
+	guint side = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(button), "insight-variant-side"));
+	create_variant(history, history->parents[side], history->text[side]);
 }
 
 /* EN: Copy doc's UTF-8 editor text. Return NULL if it contains NUL or exceeds the comparison limit.
@@ -183,7 +188,7 @@ gboolean insight_source_variant_save(GeanyDocument *doc, gboolean force, gboolea
 static void add_choice(VariantCompare *compare, guint document_id, const gchar *snapshot,
 	const gchar *ref, const gchar *commit, const gchar *label)
 {
-	VariantChoice choice = {document_id, snapshot, ref, commit, g_strdup(label)};
+	VariantChoice choice = {document_id, snapshot, ref, g_strdup(commit), g_strdup(label)};
 	g_array_append_val(compare->choices, choice);
 	for (guint n = 0; n < G_N_ELEMENTS(compare->inputs); n++)
 		gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(compare->inputs[n]), label);
@@ -198,8 +203,12 @@ static void choice_changed(G_GNUC_UNUSED GtkComboBox *combo, gpointer data)
 	gint right = gtk_combo_box_get_active(compare->inputs[1]);
 	gtk_dialog_set_response_sensitive(GTK_DIALOG(compare->dialog), GTK_RESPONSE_ACCEPT,
 		left >= 0 && right >= 0 && left != right);
-	gtk_dialog_set_response_sensitive(GTK_DIALOG(compare->dialog), VARIANT_OPEN,
-		right >= 0 && g_array_index(compare->choices, VariantChoice, right).ref != NULL);
+	const VariantChoice *choice = right >= 0 ? &g_array_index(compare->choices, VariantChoice, right) : NULL;
+	gtk_dialog_set_response_sensitive(GTK_DIALOG(compare->dialog), VARIANT_OPEN, choice && choice->ref);
+	gtk_dialog_set_response_sensitive(GTK_DIALOG(compare->dialog), VARIANT_REVISIONS,
+		choice && choice->ref && !g_hash_table_contains(compare->expanded, choice->ref));
+	gtk_dialog_set_response_sensitive(GTK_DIALOG(compare->dialog), VARIANT_FORK,
+		choice && !choice->ref && choice->commit);
 }
 
 /* EN: Return choice's live text, snapshot or Git object from history, or NULL if unavailable.
@@ -212,7 +221,7 @@ static gchar *choice_text(const VariantHistory *history, const VariantChoice *ch
 		if (doc)
 			return variant_buffer_text(doc);
 	}
-	return choice->ref ? insight_ai_change_git_show(history->directory, choice->commit, "source") :
+	return choice->commit ? insight_ai_change_git_show(history->directory, choice->commit, "source") :
 		g_strdup(choice->snapshot);
 }
 
@@ -230,6 +239,34 @@ static guint branch_tab(const VariantHistory *history, const gchar *ref)
 	return 0;
 }
 
+/* EN: Append saved checkpoints of compare's selected branch in history to both selectors.
+ * RU: Добавляет сохранённые версии выбранной ветки compare из history в оба списка. */
+static void append_revisions(const VariantHistory *history, VariantCompare *compare)
+{
+	gint selected = gtk_combo_box_get_active(compare->inputs[1]);
+	const VariantChoice *choice = &g_array_index(compare->choices, VariantChoice, selected);
+	GPtrArray *revisions = insight_variant_git_revisions(history->directory, choice->commit);
+	if (!revisions->len)
+		ui_set_statusbar(TRUE, "%s", insight_tr("Could not open the saved variant."));
+	g_hash_table_add(compare->expanded, (gpointer)choice->ref);
+	gchar *name = g_strdup(choice->label);
+	guint first = compare->choices->len;
+	for (guint n = 0; n < revisions->len; n++)
+	{
+		const gchar *commit = revisions->pdata[n];
+		gchar *label = g_strdup_printf("%s [%.*s]", name, 12, commit);
+		add_choice(compare, 0, NULL, NULL, commit, label);
+		g_free(label);
+	}
+	if (revisions->len)
+		gtk_combo_box_set_active(compare->inputs[1], first);
+	if (revisions->len > 1)
+		gtk_combo_box_set_active(compare->inputs[0], first + 1);
+	choice_changed(NULL, compare);
+	g_free(name);
+	g_ptr_array_unref(revisions);
+}
+
 /* EN: Show selectors for data's source and open a read-only comparison. button belongs to the history window.
  * RU: Показывает варианты исходника data и открывает сравнение для чтения. button находится в окне истории. */
 static void compare_variants(GtkButton *button, gpointer data)
@@ -239,9 +276,12 @@ static void compare_variants(GtkButton *button, gpointer data)
 	g_object_ref(parent);
 	VariantCompare compare = {0};
 	compare.choices = g_array_new(FALSE, FALSE, sizeof(VariantChoice));
+	compare.expanded = g_hash_table_new(g_str_hash, g_str_equal);
 	compare.dialog = gtk_dialog_new_with_buttons(insight_tr("Compare source variants"), GTK_WINDOW(parent),
 		GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Cancel"), GTK_RESPONSE_CANCEL,
-		insight_tr("Open selected variant"), VARIANT_OPEN, insight_tr("Compare"), GTK_RESPONSE_ACCEPT, NULL);
+		insight_tr("Open selected variant"), VARIANT_OPEN,
+		insight_tr("Show branch revisions"), VARIANT_REVISIONS, insight_tr("Fork from revision"), VARIANT_FORK,
+		insight_tr("Compare"), GTK_RESPONSE_ACCEPT, NULL);
 	g_object_ref(compare.dialog);
 	gtk_widget_set_name(compare.dialog, "insight-variant-chooser");
 	GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(compare.dialog));
@@ -289,7 +329,9 @@ static void compare_variants(GtkButton *button, gpointer data)
 	gtk_combo_box_set_active(compare.inputs[1], count >= 2 ? (gint)(count - 1) : -1);
 	choice_changed(NULL, &compare);
 	gtk_widget_show_all(compare.dialog);
-	gint response = gtk_dialog_run(GTK_DIALOG(compare.dialog));
+	gint response;
+	while ((response = gtk_dialog_run(GTK_DIALOG(compare.dialog))) == VARIANT_REVISIONS)
+		append_revisions(history, &compare);
 	if (response == GTK_RESPONSE_ACCEPT)
 	{
 		const VariantChoice *a = &g_array_index(compare.choices, VariantChoice,
@@ -305,7 +347,7 @@ static void compare_variants(GtkButton *button, gpointer data)
 		g_free(left_text);
 		g_free(right_text);
 	}
-	if (response == VARIANT_OPEN)
+	if (response == VARIANT_OPEN || response == VARIANT_FORK)
 	{
 		const VariantChoice *choice = &g_array_index(compare.choices, VariantChoice,
 			gtk_combo_box_get_active(compare.inputs[1]));
@@ -320,7 +362,12 @@ static void compare_variants(GtkButton *button, gpointer data)
 		{
 			gchar *text = choice_text(history, choice);
 			if (text && strlen(text) <= VARIANT_TEXT_LIMIT && g_utf8_validate(text, -1, NULL))
-				open_variant(history, choice->ref, choice->commit, text);
+			{
+				if (response == VARIANT_FORK)
+					create_variant(history, choice->commit, text);
+				else
+					open_variant(history, choice->ref, choice->commit, text);
+			}
 			else
 				ui_set_statusbar(TRUE, "%s", insight_tr("Could not open the saved variant."));
 			g_free(text);
@@ -329,8 +376,13 @@ static void compare_variants(GtkButton *button, gpointer data)
 	gtk_widget_destroy(compare.dialog);
 	g_object_unref(compare.dialog);
 	for (guint n = 0; n < compare.choices->len; n++)
-		g_free(g_array_index(compare.choices, VariantChoice, n).label);
+	{
+		VariantChoice *choice = &g_array_index(compare.choices, VariantChoice, n);
+		g_free(choice->commit);
+		g_free(choice->label);
+	}
 	g_array_unref(compare.choices);
+	g_hash_table_unref(compare.expanded);
 	g_hash_table_unref(branches);
 	g_object_unref(parent);
 }

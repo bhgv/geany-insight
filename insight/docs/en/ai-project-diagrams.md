@@ -39,6 +39,8 @@ In **Activity journal**, the newest entries appear first. Use the filter above t
 2. Edit the new tab independently. Each fork starts from the selected snapshot. **Save** commits the editor contents to that branch in the project's hidden Git. The original source remains in place. **Save As** exports the variant to a separate file.
 3. In a history comparison for the same source, click **Compare variants…**. Select a saved branch on the right and click **Open selected variant** to continue editing it after closing the tab or restarting. To compare, choose the left and right versions and click **Compare**. The list includes available snapshots, saved branches and the current source buffer when open. For an open branch, comparison uses the latest editor text, including unsaved edits.
 
+4. Select a saved branch on the right and click **Show branch revisions** to add its latest 100 commits to both selectors. Each revision has a short commit ID and uses the committed text. Select any listed revision on the right and click **Fork from revision** to continue in a new branch.
+
 ## Format source and add comments
 
 1. Open a file and pick **Format source with AI…** or **Add source comments with AI…** from the toolbar's AI menu. The draft includes the current file when it belongs to the project.

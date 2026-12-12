@@ -45,6 +45,36 @@ GHashTable *insight_variant_git_list(const gchar *directory, const gchar *prefix
 	return refs;
 }
 
+/* EN: Return up to 100 owned revision IDs from tip of a variant in directory, newest first.
+ * Stop at the fork commit so revisions of an ancestor branch are excluded.
+ * RU: Возвращает до 100 ID коммитов варианта от tip из directory, начиная с новых.
+ * Останавливается на создании ветки, чтобы исключить коммиты ветки-предка. */
+GPtrArray *insight_variant_git_revisions(const gchar *directory, const gchar *tip)
+{
+	GPtrArray *revisions = g_ptr_array_new_with_free_func(g_free);
+	if (!valid_object(tip))
+		return revisions;
+	const gchar *args[] = {"log", "--first-parent", "--max-count=100", "--format=%H%x09%s", tip, "--", NULL};
+	gchar *output = insight_private_git_run(directory, args, NULL);
+	gchar **lines = output ? g_strsplit(output, "\n", -1) : NULL;
+	for (guint n = 0; lines && lines[n] && *lines[n]; n++)
+	{
+		gchar *subject = strchr(lines[n], '\t');
+		if (!subject)
+			break;
+		*subject++ = '\0';
+		gboolean fork = !strcmp(subject, "Fork source variant");
+		if (!valid_object(lines[n]) || (!fork && strcmp(subject, "Save source variant")))
+			break;
+		g_ptr_array_add(revisions, g_strdup(lines[n]));
+		if (fork)
+			break;
+	}
+	g_strfreev(lines);
+	g_free(output);
+	return revisions;
+}
+
 /* EN: Save text on ref in directory, using parent as the previous commit if supplied.
  * Compare against expected (NULL requires a new ref). Return the owned new tip or NULL on failure.
  * RU: Сохраняет text в ветку ref в directory с предком parent, если он задан.

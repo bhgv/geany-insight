@@ -8,6 +8,7 @@
 
 gchar *insight_variant_git_prefix(const gchar *source);
 GHashTable *insight_variant_git_list(const gchar *directory, const gchar *prefix);
+GPtrArray *insight_variant_git_revisions(const gchar *directory, const gchar *tip);
 gchar *insight_variant_git_commit(const gchar *directory, const gchar *ref, const gchar *parent,
 	const gchar *expected, const gchar *text);
 
