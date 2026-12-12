@@ -14,13 +14,71 @@ static void add_choice(VariantCompare *compare, guint document_id, const gchar *
 		gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(compare->inputs[n]), label);
 }
 
+/* EN: Match the normalized completion key anywhere in iter's label in completion. data is unused.
+ * RU: Ищет нормализованный key в любой части подписи iter из completion. data не используется. */
+static gboolean variant_completion_match(GtkEntryCompletion *completion, const gchar *key,
+	GtkTreeIter *iter, G_GNUC_UNUSED gpointer data)
+{
+	gchar *label;
+	gtk_tree_model_get(gtk_entry_completion_get_model(completion), iter, 0, &label, -1);
+	gchar *normalized = g_utf8_normalize(label, -1, G_NORMALIZE_ALL);
+	gchar *folded = normalized ? g_utf8_casefold(normalized, -1) : NULL;
+	gboolean matched = folded && strstr(folded, key);
+	g_free(folded);
+	g_free(normalized);
+	g_free(label);
+	return matched;
+}
+
+/* EN: Select iter in combo when model is its completion model. completion is unused.
+ * RU: Выбирает iter в combo, если model является её моделью подсказок. completion не используется. */
+static gboolean variant_completion_selected(G_GNUC_UNUSED GtkEntryCompletion *completion,
+	GtkTreeModel *model, GtkTreeIter *iter, GtkComboBox *combo)
+{
+	if (model != gtk_combo_box_get_model(combo))
+		return FALSE;
+	gtk_combo_box_set_active_iter(combo, iter);
+	return TRUE;
+}
+
+/* EN: Add search suggestions and AI search to the editable input selector.
+ * RU: Добавляет подсказки и поиск с ИИ в редактируемый список input. */
+static void enable_variant_search(GtkComboBox *input)
+{
+	GtkEntry *entry = GTK_ENTRY(gtk_bin_get_child(GTK_BIN(input)));
+	gtk_entry_set_placeholder_text(entry, insight_tr("Find a variant, date or commit…"));
+	insight_ai_search_register(GTK_WIDGET(entry), "Compare source variants", INSIGHT_AI_SEARCH_CHOICES);
+	GtkEntryCompletion *completion = gtk_entry_completion_new();
+	gtk_entry_completion_set_text_column(completion, 0);
+	gtk_entry_completion_set_model(completion, gtk_combo_box_get_model(input));
+	gtk_entry_completion_set_match_func(completion, variant_completion_match, NULL, NULL);
+	g_signal_connect_object(completion, "match-selected", G_CALLBACK(variant_completion_selected), input, 0);
+	gtk_entry_set_completion(entry, completion);
+	g_object_unref(completion);
+}
+
+/* EN: Return the selected row for combo if its label matches the entry. Typed queries are not selections.
+ * RU: Возвращает выбранную строку combo, если её подпись совпадает с полем. Набранный запрос не является выбором. */
+static gint variant_active(GtkComboBox *combo)
+{
+	GtkTreeIter row;
+	if (!gtk_combo_box_get_active_iter(combo, &row))
+		return -1;
+	GtkEntry *entry = GTK_ENTRY(gtk_bin_get_child(GTK_BIN(combo)));
+	gchar *label;
+	gtk_tree_model_get(gtk_combo_box_get_model(combo), &row, 0, &label, -1);
+	gboolean matches = !g_strcmp0(label, gtk_entry_get_text(entry));
+	g_free(label);
+	return matches ? gtk_combo_box_get_active(combo) : -1;
+}
+
 /* EN: Enable Compare in data when both selectors have different values. combo is unused.
  * RU: Включает сравнение в data, когда выбраны разные варианты. combo не используется. */
-static void choice_changed(G_GNUC_UNUSED GtkComboBox *combo, gpointer data)
+static void choice_changed(G_GNUC_UNUSED GtkWidget *combo, gpointer data)
 {
 	VariantCompare *compare = data;
-	gint left = gtk_combo_box_get_active(compare->inputs[0]);
-	gint right = gtk_combo_box_get_active(compare->inputs[1]);
+	gint left = variant_active(compare->inputs[0]);
+	gint right = variant_active(compare->inputs[1]);
 	gtk_dialog_set_response_sensitive(GTK_DIALOG(compare->dialog), GTK_RESPONSE_ACCEPT,
 		left >= 0 && right >= 0 && left != right);
 	const VariantChoice *choice = right >= 0 ? &g_array_index(compare->choices, VariantChoice, right) : NULL;
@@ -244,13 +302,15 @@ static void show_variants(GtkWidget *parent, const VariantHistory *history)
 	for (guint n = 0; n < G_N_ELEMENTS(compare.inputs); n++)
 	{
 		GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-		GtkWidget *input = gtk_combo_box_text_new();
+		GtkWidget *input = gtk_combo_box_text_new_with_entry();
+		enable_variant_search(GTK_COMBO_BOX(input));
 		gtk_widget_set_name(input, names[n]);
 		gtk_box_pack_start(GTK_BOX(row), gtk_label_new(insight_tr(labels[n])), FALSE, FALSE, 0);
 		gtk_box_pack_start(GTK_BOX(row), input, TRUE, TRUE, 0);
 		gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 4);
 		compare.inputs[n] = GTK_COMBO_BOX(input);
 		g_signal_connect(input, "changed", G_CALLBACK(choice_changed), &compare);
+		g_signal_connect(gtk_bin_get_child(GTK_BIN(input)), "changed", G_CALLBACK(choice_changed), &compare);
 	}
 
 	GeanyDocument *original = document_find_by_filename(history->path);

@@ -234,6 +234,14 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 	GtkTreeView *files = GTK_TREE_VIEW(named(report, "insight-ai-work-report-files"));
 	if (stage == 0)
 	{
+		GtkEntry *project_query = GTK_ENTRY(named(window, "insight-project-query"));
+		gchar *previous = g_strdup(gtk_entry_get_text(project_query));
+		assert_ai_search_draft(project_query, "Show calls to helper_function", "Search project:");
+		gtk_entry_set_text(project_query, previous);
+		g_free(previous);
+		assert_ai_search_draft(GTK_ENTRY(named(report, "insight-ai-work-report-journal-search")),
+			"source.c", "Find a project file path");
+		gtk_entry_set_text(GTK_ENTRY(named(report, "insight-ai-work-report-journal-search")), "");
 		assert_report_files(report, table);
 		GtkTreePath *path = report_file_path(files, "source.c", 1, 1, 0);
 		gtk_tree_view_set_cursor(files, path, NULL, FALSE);
@@ -356,8 +364,7 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 		g_timeout_add(175, verify_variant_name, named_branch);
 		gtk_button_clicked(choose);
 
-		ReportVariantSelection open_named = {NULL, named_branch, 1};
-		g_timeout_add(50, open_variant_comparison, &open_named);
+		g_timeout_add(50, open_named_variant_with_search, named_branch);
 		gtk_button_clicked(choose);
 		GeanyDocument *named_tab = document_get_current();
 		g_assert_cmpstr(named_tab->file_name, ==, first_variant_name);

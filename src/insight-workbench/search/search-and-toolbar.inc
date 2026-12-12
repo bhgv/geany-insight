@@ -12,6 +12,7 @@ static void create_search_toolbars(void) {
  for(guint i=0;i<2;i++) {
   GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,3),*field=i ? NULL : gtk_search_entry_new(),*sensitive=gtk_check_button_new_with_label("Match case"),*word=gtk_check_button_new_with_label("Whole word"),*regex=gtk_check_button_new_with_label("Regex");
   if(i) { wb.editor_history_combo=gtk_combo_box_text_new_with_entry();gtk_widget_set_name(wb.editor_history_combo,"insight-file-search-history");field=gtk_bin_get_child(GTK_BIN(wb.editor_history_combo));ui_entry_add_clear_icon(GTK_ENTRY(field)); }
+  insight_ai_search_register(field,i ? "File Search:" : "Search project:",i ? INSIGHT_AI_SEARCH_DOCUMENT : INSIGHT_AI_SEARCH_PROJECT);
   gtk_widget_set_tooltip_text(field,"Use ~term for fuzzy search when Regex is off; characters match in order within a line"); gtk_entry_set_max_length(GTK_ENTRY(field),1024); gtk_widget_set_hexpand(field,TRUE); gtk_widget_set_size_request(field,180,-1);
   gtk_box_pack_start(GTK_BOX(row),gtk_label_new(i ? "File Search:" : "Search project:"),FALSE,FALSE,3); gtk_box_pack_start(GTK_BOX(row),i ? wb.editor_history_combo : field,TRUE,TRUE,0);
   if(i) {

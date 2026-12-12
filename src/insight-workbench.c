@@ -26,6 +26,7 @@
 #include <gdk/gdkkeysyms.h>
 #include "insight-workbench.h"
 #include "insight-ai-drafts.h"
+#include "insight-ai-search.h"
 #include "insight-project-git.h"
 #include "insight-python-debug.h"
 #include "insight-playground.h"

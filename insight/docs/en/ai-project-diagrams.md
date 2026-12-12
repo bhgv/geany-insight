@@ -46,6 +46,8 @@ In **Activity journal**, the newest entries appear first. Use the filter above t
 
 6. Select a branch on the right and click **Name variant…** to give it a recognizable label. Geany stores the label in the project's hidden Git. Clear the name to show only the generated identifier again.
 
+7. Type part of a name, date or commit ID in either selector and choose a suggestion. The entry context menu also offers **Search with AI…**. The assistant drafts a request using the available choices. The same command is available in GTK search fields across the editor, including Find, Find in Files and the project search. Project source search can use the project index. Review the query and context before sending it.
+
 ## Format source and add comments
 
 1. Open a file and pick **Format source with AI…** or **Add source comments with AI…** from the toolbar's AI menu. The draft includes the current file when it belongs to the project.

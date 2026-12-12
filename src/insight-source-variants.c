@@ -7,6 +7,7 @@
 #include "insight-diff.h"
 #include "insight-i18n.h"
 #include "insight-source-variants.h"
+#include "insight-ai-search.h"
 #include "insight-source-variant-git.h"
 #include "insight-ai-change-git.h"
 #include "sciwrappers.h"

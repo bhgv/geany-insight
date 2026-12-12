@@ -3,6 +3,7 @@
  * RU: Консольные и встроенные помощники ИИ. */
 #include "geany.h"
 #include "insight-ai.h"
+#include "insight-ai-search.h"
 #include "insight-ai-workspace.h"
 #include "insight-ai-changes.h"
 #include "insight-ai-actions.h"
@@ -31,6 +32,7 @@
 #define STATE "insight-ai-state"
 typedef struct { GtkWidget *window,*provider,*endpoint,*model,*key,*python,*context,*question,*answer,*command,*status,*send,*stop,*attach,*review,*insert;GtkWidget *owner;InsightAiInsert insert_cb;gpointer insert_data;gchar *base,*location;guint document;GString *history;InsightAiAnswer *response;GCancellable *cancel;gboolean busy,closed;GtkWidget *container,*attachments,*received,*turn_list,*file_add,*file_clear,*file_save;GPtrArray *files,*turns;InsightAiProfiles *profiles;GtkWidget *prompt_tools,*prompt_list,*frequent[4],*options,*prompt_page;gboolean prompt_sync;GPtrArray *prompts;gchar *prompt_path,*scope;
  InsightAiSourceMode source_mode;
+ gboolean search_only;
  gchar *project_file, *project_root;
 } Assistant;
 typedef struct { gchar *endpoint,*model,*key,*python,*helper,*question,*context,*base,*history,*location,*attachments,*workspace;InsightAiAnswer *answer;gboolean source_files; } Request;
@@ -45,7 +47,7 @@ static gchar *text(GtkWidget *view) { GtkTextBuffer *b=gtk_text_view_get_buffer(
 static void set_text(GtkWidget *view,const gchar *s) { gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)),s ? s:"",-1); }
 static gchar *settings_path(void) { return g_build_filename(app->configdir,"insight-ai.conf",NULL); }
 static void status(Assistant *a,const gchar *s) { gtk_label_set_text(GTK_LABEL(a->status),insight_tr(s)); }
-static void controls(Assistant *a) { if(a->answer) gtk_text_view_set_editable(GTK_TEXT_VIEW(a->answer),!a->busy); if(a->prompt_tools) gtk_widget_set_sensitive(a->prompt_tools,!a->busy); if(a->file_add) { gtk_widget_set_sensitive(a->file_add,!a->busy);gtk_widget_set_sensitive(a->file_clear,!a->busy);gtk_widget_set_sensitive(a->file_save,!a->busy && a->response && a->response->files && a->response->files->len);gtk_widget_set_sensitive(a->turn_list,!a->busy); } gtk_widget_set_sensitive(a->send,!a->busy);gtk_widget_set_sensitive(a->stop,a->busy);gtk_widget_set_sensitive(a->attach,!a->busy);gtk_widget_set_sensitive(a->review,!a->busy && a->base && a->response && a->response->has_replacement);gtk_widget_set_sensitive(a->insert,!a->busy && a->response && insight_ai_command_valid(a->response->command) && a->owner && a->insert_cb);g_object_set_data(G_OBJECT(a->window),"insight-ai-busy",GINT_TO_POINTER(a->busy));if(a->container) g_object_set_data(G_OBJECT(a->container),"insight-ai-busy",GINT_TO_POINTER(a->busy)); }
+static void controls(Assistant *a) { if(a->answer) gtk_text_view_set_editable(GTK_TEXT_VIEW(a->answer),!a->busy); if(a->prompt_tools) gtk_widget_set_sensitive(a->prompt_tools,!a->busy); if(a->file_add) { gtk_widget_set_sensitive(a->file_add,!a->busy);gtk_widget_set_sensitive(a->file_clear,!a->busy);gtk_widget_set_sensitive(a->file_save,!a->search_only && !a->busy && a->response && a->response->files && a->response->files->len);gtk_widget_set_sensitive(a->turn_list,!a->busy); } gtk_widget_set_sensitive(a->send,!a->busy);gtk_widget_set_sensitive(a->stop,a->busy);gtk_widget_set_sensitive(a->attach,!a->busy);gtk_widget_set_sensitive(a->review,!a->busy && a->base && a->response && a->response->has_replacement);gtk_widget_set_sensitive(a->insert,!a->busy && a->response && insight_ai_command_valid(a->response->command) && a->owner && a->insert_cb);g_object_set_data(G_OBJECT(a->window),"insight-ai-busy",GINT_TO_POINTER(a->busy));if(a->container) g_object_set_data(G_OBJECT(a->container),"insight-ai-busy",GINT_TO_POINTER(a->busy)); }
 /* EN: Release request p, including the credential and project manifest.
  * RU: Освобождает запрос p, включая ключ подключения и список проекта. */
 static void request_free(gpointer p)
@@ -170,7 +172,7 @@ static void move_widget(GtkWidget *widget,GtkWidget *box) { g_object_ref(widget)
  * RU: Показывает ответ result для object. data не используется. */
 static void done(GObject *object,GAsyncResult *result,gpointer data) { (void)data;Assistant *a=g_object_get_data(object,STATE);Request *r=g_task_get_task_data(G_TASK(result));GError *e=NULL;gboolean ok=g_task_propagate_boolean(G_TASK(result),&e);if(a->closed) { g_clear_error(&e);return; }a->busy=FALSE;g_clear_object(&a->cancel);if(!ok) { gchar *draft=insight_ai_console_prompt(a->question);if(!*draft) insight_ai_console_set_prompt(a->question,r->question);g_free(draft);status(a,e->message);g_clear_error(&e);controls(a);return; }insight_ai_answer_free(a->response);a->response=r->answer;r->answer=NULL;AiTurn *turn=g_new0(AiTurn,1);turn->question=g_strdup(r->question);turn->answer=answer_copy(a->response);if(a->turns->len>=32) { gtk_combo_box_text_remove(GTK_COMBO_BOX_TEXT(a->turn_list),0);g_ptr_array_remove_index(a->turns,0); }g_ptr_array_add(a->turns,turn);gchar *short_question=g_utf8_substring(r->question,0,MIN((glong)80,g_utf8_strlen(r->question,-1)));gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(a->turn_list),short_question);g_free(short_question);gtk_combo_box_set_active(GTK_COMBO_BOX(a->turn_list),a->turns->len-1);display_answer(a);if(!g_strcmp0(a->scope,"program-help")) insight_help_answer(r->question,a->response->explanation);g_string_append_printf(a->history,"\nUSER: %s\nASSISTANT: %s\n",r->question,a->response->explanation);if(a->history->len>65536) g_string_truncate(a->history,0);status(a,a->source_mode ? (a->response->files && a->response->files->len ?
   "Source files ready for review." : a->response->operation ? "Project analysis ready." : "The assistant returned an explanation without generated files.") :
-  "Answer ready. Review commands and code changes before using them.");controls(a);if(a->response->operation && *a->response->operation) insight_ai_project_action(a->project_file,a->project_root,a->response->operation); }
+  "Answer ready. Review commands and code changes before using them.");controls(a);if(!a->search_only && a->response->operation && *a->response->operation) insight_ai_project_action(a->project_file,a->project_root,a->response->operation); }
 static void save_settings(Assistant *a) { insight_ai_profiles_save_current(a->profiles); GKeyFile *k=g_key_file_new();g_key_file_set_integer(k,"assistant","provider",gtk_combo_box_get_active(GTK_COMBO_BOX(a->provider)));g_key_file_set_string(k,"assistant","endpoint",gtk_entry_get_text(GTK_ENTRY(a->endpoint)));g_key_file_set_string(k,"assistant","model",gtk_entry_get_text(GTK_ENTRY(a->model)));g_key_file_set_string(k,"assistant","python",gtk_entry_get_text(GTK_ENTRY(a->python)));gsize n;gchar *data=g_key_file_to_data(k,&n,NULL),*path=settings_path();GFile *file=g_file_new_for_path(path);g_file_replace_contents(file,data,n,NULL,FALSE,G_FILE_CREATE_PRIVATE,NULL,NULL,NULL);g_object_unref(file);g_free(data);g_free(path);g_key_file_unref(k); }
 /* EN: Send the assistant from p's visible prompt and selected context. widget is unused.
  * RU: Отправляет запрос видимый в помощнике из p и выбранный контекст. widget не используется. */
@@ -305,7 +307,7 @@ static const gchar *active_question(Assistant *a)
 static void review_generated_sources(G_GNUC_UNUSED GtkWidget *widget,gpointer data)
 {
  Assistant *a=data;
- if(a->closed || a->busy || !a->response || !a->response->files || !a->response->files->len)
+ if(a->search_only || a->closed || a->busy || !a->response || !a->response->files || !a->response->files->len)
   return;
  GtkWidget *window=g_object_ref(a->window);
  GPtrArray *files=g_ptr_array_ref(a->response->files);
@@ -329,16 +331,16 @@ static void review_generated_sources(G_GNUC_UNUSED GtkWidget *widget,gpointer da
  g_object_unref(window);
 }
 
-/* EN: Start mode with optional origin, context and question in the shared AI interface.
- * RU: Запускает mode с необязательными origin, context и question в общем интерфейсе ИИ. */
-static void open_project_assistant(InsightAiSourceMode mode,const gchar *context,const gchar *question,const gchar *origin)
+/* EN: Start mode with optional origin, context and question. Return the assistant window or NULL.
+ * RU: Запускает mode с необязательными origin, context и question. Возвращает окно помощника или NULL. */
+static GtkWidget *open_project_assistant(InsightAiSourceMode mode,const gchar *context,const gchar *question,const gchar *origin)
 {
  gboolean new_project=mode==INSIGHT_AI_NEW_PROJECT;
  gboolean standalone=mode==INSIGHT_AI_EDITOR_FILES;
  if(!new_project && !standalone && !app->project)
  {
   ui_set_statusbar(TRUE,"%s",insight_tr("Open a Geany project to generate files for it."));
-  return;
+  return NULL;
  }
  const gchar *label=standalone ? "Generate files outside the project with AI…" :
   new_project ? "Create project with AI…" : mode==INSIGHT_AI_EDIT_PROJECT ?
@@ -368,6 +370,7 @@ static void open_project_assistant(InsightAiSourceMode mode,const gchar *context
   insight_ai_console_set_prompt(a->question,question);
  gtk_widget_grab_focus(a->question);
  controls(a);
+ return window;
 }
 
 /* EN: Launch the project assistant in mode with editable prompt and default context.
@@ -382,6 +385,30 @@ void insight_ai_open_source_generator(InsightAiSourceMode mode)
 void insight_ai_open_project_selection(const gchar *origin,const gchar *context,const gchar *question)
 {
  open_project_assistant(INSIGHT_AI_EDIT_PROJECT,context,question,origin);
+}
+
+/* EN: Draft a search with context and question under parent. project enables indexed source lookup with origin.
+ * RU: Открывает черновик поиска с context и question в parent. project включает поиск по индексу с путём origin. */
+void insight_ai_open_search(GtkWidget *parent, gboolean project, const gchar *origin,
+ const gchar *context, const gchar *question)
+{
+ GtkWidget *window = project ? open_project_assistant(INSIGHT_AI_EDIT_PROJECT, context, question, origin) :
+  insight_ai_terminal_open("search", insight_tr("Search with AI…"), context, NULL, NULL, NULL);
+ if(!window)
+  return;
+ Assistant *a = g_object_get_data(G_OBJECT(window), STATE);
+ a->search_only = TRUE;
+ gtk_widget_set_name(window, "insight-ai-search-window");
+ insight_ai_console_set_prompt(a->question, question);
+ gtk_widget_hide(a->review);
+ gtk_widget_hide(a->file_save);
+ controls(a);
+ if(GTK_IS_WINDOW(parent) && parent != main_widgets.window)
+ {
+  gtk_window_set_transient_for(GTK_WINDOW(window), GTK_WINDOW(parent));
+  gtk_window_set_modal(GTK_WINDOW(window), gtk_window_get_modal(GTK_WINDOW(parent)));
+ }
+ gtk_window_present(GTK_WINDOW(window));
 }
 
 /* EN: Open the project edit assistant with diagnostic context and question already filled.
@@ -464,6 +491,7 @@ void insight_ai_init(void)
         return;
     initialized = TRUE;
     insight_ai_editor_popup_init();
+    insight_ai_search_init();
     GtkWidget *tools = insight_ai_tools_menu();
     GtkWidget *assistant = insight_ai_menu_item("Console AI Assistant…");
     gtk_widget_set_name(assistant, "insight-ai-menu");

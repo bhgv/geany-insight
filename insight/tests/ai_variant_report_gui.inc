@@ -106,6 +106,67 @@ static GeanyDocument *edit_variant(GtkWidget *diff, const gchar *button, const g
 	return variant;
 }
 
+/* EN: Verify that entry offers AI search and drafts query with expected_scope before sending.
+ * RU: Проверяет команду поиска ИИ в entry и черновик query с expected_scope до отправки. */
+static void assert_ai_search_draft(GtkEntry *entry, const gchar *query, const gchar *expected_scope)
+{
+	gtk_entry_set_text(entry, query);
+	GtkWidget *menu = gtk_menu_new();
+	g_object_ref_sink(menu);
+	g_signal_emit_by_name(entry, "populate-popup", menu);
+	GtkWidget *item = named(menu, "insight-ai-search-popup");
+	g_assert_nonnull(item);
+	gtk_menu_item_activate(GTK_MENU_ITEM(item));
+	GtkWidget *assistant = top("insight-ai-search-window");
+	g_assert_nonnull(assistant);
+	gchar *prompt = report_diff_text(assistant, "insight-ai-answer");
+	gchar *context = report_diff_text(assistant, "insight-ai-context");
+	g_assert_nonnull(strstr(prompt, query));
+	if (!strstr(context, expected_scope))
+		g_error("AI search context lacks %s: %s", expected_scope, context);
+	g_assert_false(GPOINTER_TO_INT(g_object_get_data(G_OBJECT(assistant), "insight-ai-busy")));
+	g_free(context);
+	g_free(prompt);
+	gtk_widget_destroy(assistant);
+	gtk_widget_destroy(menu);
+	g_object_unref(menu);
+}
+
+/* EN: Search for data's variant, verify the draft, and open it through the completion selection.
+ * RU: Ищет вариант data, проверяет черновик ИИ и открывает вариант через выбор подсказки. */
+static gboolean open_named_variant_with_search(gpointer data)
+{
+	const gchar *label = data;
+	GtkWidget *dialog = top("insight-variant-chooser");
+	GtkComboBox *right = GTK_COMBO_BOX(named(dialog, "insight-variant-right"));
+	GtkEntry *entry = GTK_ENTRY(gtk_bin_get_child(GTK_BIN(right)));
+	assert_ai_search_draft(entry, "ОБХОДА", label);
+	GtkWidget *open = gtk_dialog_get_widget_for_response(GTK_DIALOG(dialog), 1);
+	g_assert_false(gtk_widget_get_sensitive(open));
+	GtkEntryCompletion *completion = gtk_entry_get_completion(entry);
+	g_assert_nonnull(completion);
+	GtkTreeModel *model = gtk_entry_completion_get_model(completion);
+	GtkTreeIter row;
+	for (gboolean have = gtk_tree_model_get_iter_first(model, &row); have;
+		have = gtk_tree_model_iter_next(model, &row))
+	{
+		gchar *candidate;
+		gtk_tree_model_get(model, &row, 0, &candidate, -1);
+		gboolean found = !g_strcmp0(label, candidate);
+		g_free(candidate);
+		if (found)
+		{
+			gboolean handled = FALSE;
+			g_signal_emit_by_name(completion, "match-selected", model, &row, &handled);
+			g_assert_true(handled);
+			g_assert_true(gtk_widget_get_sensitive(open));
+			gtk_dialog_response(GTK_DIALOG(dialog), 1);
+			return G_SOURCE_REMOVE;
+		}
+	}
+	g_error("Named branch missing from completion model");
+}
+
 /* EN: Enter the proposed name from data in the naming dialog, then save it.
  * RU: Вводит имя из data в диалоге и сохраняет его. */
 static gboolean save_variant_name(gpointer data)

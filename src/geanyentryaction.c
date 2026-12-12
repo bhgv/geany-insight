@@ -27,6 +27,7 @@
 #endif
 
 #include "geanyentryaction.h"
+#include "insight-ai-search.h"
 
 #include "ui_utils.h"
 
@@ -88,6 +89,8 @@ static GtkWidget *geany_entry_action_create_tool_item(GtkAction *action)
 	GeanyEntryActionPrivate *priv = GEANY_ENTRY_ACTION_GET_PRIVATE(action);
 
 	entry = gtk_entry_new();
+	if (g_strcmp0(gtk_action_get_name(action), "SearchEntry") == 0)
+		insight_ai_search_register(entry, "Find in current document", INSIGHT_AI_SEARCH_DOCUMENT);
 	if (priv->numeric)
 		gtk_entry_set_width_chars(GTK_ENTRY(entry), 9);
 

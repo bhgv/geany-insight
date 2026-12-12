@@ -30,6 +30,7 @@
 
 #include "search.h"
 #include "insight-selection-search.h"
+#include "insight-ai-search.h"
 
 #include "app.h"
 #include "dialogs.h"
@@ -497,6 +498,7 @@ static void create_find_dialog(void)
 	gtk_label_set_mnemonic_widget(GTK_LABEL(label), entry);
 	gtk_entry_set_width_chars(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(entry))), 50);
 	find_dlg.entry = gtk_bin_get_child(GTK_BIN(entry));
+	insight_ai_search_register(find_dlg.entry, "Find in current document", INSIGHT_AI_SEARCH_DOCUMENT);
 
 	g_signal_connect(gtk_bin_get_child(GTK_BIN(entry)), "activate",
 			G_CALLBACK(on_find_entry_activate), entry);
@@ -674,6 +676,7 @@ static void create_replace_dialog(void)
 
 	replace_dlg.find_combobox = gtk_combo_box_text_new_with_entry();
 	replace_dlg.find_entry = gtk_bin_get_child(GTK_BIN(replace_dlg.find_combobox));
+	insight_ai_search_register(replace_dlg.find_entry, "Find in current document", INSIGHT_AI_SEARCH_DOCUMENT);
 	ui_entry_add_clear_icon(GTK_ENTRY(replace_dlg.find_entry));
 	gtk_label_set_mnemonic_widget(GTK_LABEL(label_find), replace_dlg.find_combobox);
 	gtk_entry_set_width_chars(GTK_ENTRY(replace_dlg.find_entry), 50);
@@ -922,6 +925,7 @@ static void create_fif_dialog(void)
 	gtk_entry_set_width_chars(GTK_ENTRY(entry), 50);
 	gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
 	fif_dlg.search_combo = combo;
+	insight_ai_search_register(entry, "Find in Files", INSIGHT_AI_SEARCH_PROJECT);
 
 	sbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
 	gtk_box_pack_start(GTK_BOX(sbox), label, FALSE, FALSE, 0);
