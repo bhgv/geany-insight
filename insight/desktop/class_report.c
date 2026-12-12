@@ -15,6 +15,7 @@ static void class_row_free(gpointer data)
     g_free(row->state);
     g_free(row->detail);
     g_free(row->path);
+    g_free(row->definition_usr);
     g_free(row);
 }
 
@@ -99,7 +100,9 @@ gboolean insight_class_report_locate(InsightClassReport *report, InsightClassRow
         report->partial = TRUE;
         return FALSE;
     }
-    row->path = g_strdup(path);
+    gchar *location = g_strdup(path);
+    g_free(row->path);
+    row->path = location;
     row->begin = begin;
     row->end = end;
     row->line = line;

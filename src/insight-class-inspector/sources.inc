@@ -97,6 +97,18 @@ static gboolean class_capture(ClassView *view, ClassJob *job, GError **error)
     gchar *base = app->project ? project_get_base_path() : NULL;
     job->root = base ? utils_get_utf8_from_locale(base) : g_path_get_dirname(job->origin);
     g_free(base);
+    if (app->project)
+    {
+        GError *pending = NULL;
+        job->scope = insight_workbench_source_snapshot(&pending);
+        if (!job->scope && view->show_data && g_get_monotonic_time() < view->retry_until &&
+            g_error_matches(pending, G_IO_ERROR, G_IO_ERROR_BUSY))
+        {
+            g_propagate_error(error, pending);
+            return FALSE;
+        }
+        g_clear_error(&pending);
+    }
     for (guint n = 0; n < documents_array->len; n++)
     {
         GeanyDocument *doc = g_ptr_array_index(documents_array, n);

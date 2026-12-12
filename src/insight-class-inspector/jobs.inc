@@ -14,6 +14,7 @@ static void class_job_free(gpointer data)
     g_free(job->resources);
     g_hash_table_unref(job->inputs);
     g_ptr_array_unref(job->paths);
+    g_clear_pointer(&job->scope, insight_report_snapshot_unref);
     g_free(job);
 }
 
@@ -53,7 +54,11 @@ static void class_worker(GTask *task, gpointer object, gpointer data, GCancellab
         const gchar *text = g_hash_table_lookup(job->inputs, job->origin);
         job->report = insight_clang_class_report(job->origin, text, job->root, job->resources, job->inputs,
             job->query, job->caret, cancel, &error);
+        if (job->report && job->scope)
+            class_find_project_definitions(job, cancel);
     }
+    if (job->report && cancel && g_cancellable_set_error_if_cancelled(cancel, &error))
+        goto failed;
     if (job->report)
         g_task_return_boolean(task, TRUE);
     else

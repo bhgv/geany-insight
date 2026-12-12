@@ -14,6 +14,8 @@ static const gchar *flow_source =
 #ifdef HAVE_CLANG_CPP
 static const gchar *class_path = "class_origin.cpp";
 static const gchar *class_base_path = "class_base.hpp";
+static const gchar *definition_path = "class_impl.cpp";
+static const gchar *definition_text = "#include \"class_base.hpp\"\nint Core::counter = 7;\n";
 static const gchar *class_origin_text =
 	"#include \"class_base.hpp\"\n"
 	"struct Engine : Core {};\n";
@@ -23,6 +25,7 @@ static const gchar *class_base_text =
 	"    int reset() { return 1; }\n"
 	"    int timeout;\n"
 	"    int retries;\n"
+	"    static int counter;\n"
 	"    friend class Monitor;\n"
 	"};\n";
 static const gchar *method_owner = "Core";
@@ -52,6 +55,15 @@ static void ai_actions_prepare_sources(void)
 	g_assert_true(g_file_set_contents(base_path, class_base_text, -1, NULL));
 	g_free(origin_path);
 	g_free(base_path);
+#ifdef HAVE_CLANG_CPP
+	gchar *implementation = g_build_filename(root, definition_path, NULL);
+	gchar *unrelated = g_build_filename(root, "unrelated.cpp", NULL);
+	g_assert_true(g_file_set_contents(implementation, definition_text, -1, NULL));
+	g_assert_true(g_file_set_contents(unrelated,
+		"struct Other { static int counter; };\nint Other::counter = 1;\n", -1, NULL));
+	g_free(implementation);
+	g_free(unrelated);
+#endif
 }
 
 /* EN: Check the inspected class, member owner and exact source jump in inspector for this fixture.
@@ -72,7 +84,7 @@ static void assert_ai_class_result(GtkWidget *inspector)
 	g_assert_true(gtk_tree_model_get_iter_first(field_model, &field));
 	gchar *field_name, *field_owner, *lookup;
 	gtk_tree_model_get(field_model, &field, 0, &field_name, 1, &field_owner, 3, &lookup, -1);
-	g_assert_cmpstr(field_name, ==, "timeout");
+	g_assert_cmpstr(field_name, ==, "counter");
 	g_assert_cmpstr(field_owner, ==, "Core");
 	g_assert_cmpstr(lookup, ==, "Inherited lookup candidate");
 	g_free(field_name);
@@ -82,9 +94,10 @@ static void assert_ai_class_result(GtkWidget *inspector)
 	gtk_tree_view_row_activated(fields, field_target, gtk_tree_view_get_column(fields, 0));
 	gtk_tree_path_free(field_target);
 	GeanyDocument *field_document = document_get_current();
-	g_assert_true(g_str_has_suffix(field_document->file_name, class_base_path));
+	g_assert_true(g_str_has_suffix(field_document->file_name, definition_path));
+	g_assert_cmpint(sci_get_current_line(field_document->editor->sci), ==, 1);
 	gchar *field_selection = sci_get_selection_contents(field_document->editor->sci);
-	g_assert_cmpstr(field_selection, ==, "timeout");
+	g_assert_cmpstr(field_selection, ==, "counter");
 	g_free(field_selection);
 	gtk_entry_set_text(GTK_ENTRY(named(inspector, "insight-class-inspector-filter")), "");
 #endif
@@ -123,7 +136,40 @@ static void assert_ai_class_result(GtkWidget *inspector)
 	gchar *selected = sci_get_selection_contents(destination->editor->sci);
 	g_assert_cmpstr(selected, ==, "reset");
 	g_free(selected);
+#ifdef HAVE_CLANG_CPP
+	sci_set_text(field_document->editor->sci, "// Replaced definition in an unsaved buffer.\n");
+	gtk_notebook_set_current_page(tabs, data_page);
+	gtk_entry_set_text(GTK_ENTRY(named(inspector, "insight-class-inspector-filter")), "counter");
+	g_assert_true(gtk_tree_model_get_iter_first(field_model, &field));
+	GtkTreePath *stale_target = gtk_tree_model_get_path(field_model, &field);
+	gtk_tree_view_row_activated(fields, stale_target, gtk_tree_view_get_column(fields, 0));
+	gtk_tree_path_free(stale_target);
+	g_assert_true(document_get_current() == destination);
+	const gchar *status = gtk_label_get_text(GTK_LABEL(named(inspector, "insight-class-inspector-status")));
+	g_assert_true(g_str_has_prefix(status, "Class inspection sources changed."));
+	sci_set_text(field_document->editor->sci, definition_text);
+	document_set_text_changed(field_document, FALSE);
+#endif
 }
+
+#ifdef HAVE_CLANG_CPP
+/* EN: Confirm inspector preserves the declaration when live project sources contain competing definitions.
+ * RU: Проверяет сохранение перехода к объявлению в inspector при конкурирующих определениях в проекте. */
+static void assert_ai_duplicate_definition(GtkWidget *inspector)
+{
+	GtkTreeView *fields = GTK_TREE_VIEW(named(inspector, "insight-class-inspector-data"));
+	GtkTreeModel *model = gtk_tree_view_get_model(fields);
+	GtkTreeIter row;
+	g_assert_true(gtk_tree_model_get_iter_first(model, &row));
+	GtkTreePath *target = gtk_tree_model_get_path(model, &row);
+	gtk_tree_view_set_cursor(fields, target, NULL, FALSE);
+	const gchar *label = gtk_label_get_text(GTK_LABEL(named(inspector, "insight-class-inspector-preview-location")));
+	g_assert_nonnull(strstr(label, "Multiple project definitions"));
+	gtk_tree_view_row_activated(fields, target, gtk_tree_view_get_column(fields, 0));
+	gtk_tree_path_free(target);
+	g_assert_true(g_str_has_suffix(document_get_current()->file_name, class_base_path));
+}
+#endif
 
 /* EN: Drive typed assistant actions in the running fixture. data is unused.
  * RU: Проверяет типизированные действия ИИ в запущенном редакторе. data не используется. */
@@ -220,7 +266,7 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 				g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 0);
 				g_assert_true(g_str_has_prefix(gtk_label_get_text(GTK_LABEL(status)), "No local project activity"));
 				gtk_widget_destroy(report);
-				project_send("project-class", "Inspect Engine and show where timeout or reset is declared.");
+				project_send("project-class", "Inspect Engine and show where the static counter or reset is defined.");
 				break;
 			}
 			GtkTreeIter row;
@@ -243,9 +289,38 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 				return G_SOURCE_CONTINUE;
 			assert_ai_class_result(inspector);
 			gtk_widget_destroy(inspector);
+#ifdef HAVE_CLANG_CPP
+			gchar *duplicate = g_build_filename(root, "class_duplicate.cpp", NULL);
+			g_assert_true(g_file_set_contents(duplicate, definition_text, -1, NULL));
+			g_free(duplicate);
+			break;
+#else
+			gtk_widget_destroy(review);
+			return finish_context_history();
+#endif
+		}
+#ifdef HAVE_CLANG_CPP
+		case 8:
+		{
+			gchar *added = private_git_object("refs/heads/project-state:files/class_duplicate.cpp");
+			if (!added)
+				return G_SOURCE_CONTINUE;
+			g_free(added);
+			project_send("project-class", "Inspect competing definitions of Engine's inherited static counter.");
+			break;
+		}
+		case 9:
+		{
+			GtkWidget *inspector = top("insight-class-inspector-window");
+			g_assert_nonnull(inspector);
+			if (g_object_get_data(G_OBJECT(inspector), "insight-class-inspector-busy"))
+				return G_SOURCE_CONTINUE;
+			assert_ai_duplicate_definition(inspector);
+			gtk_widget_destroy(inspector);
 			gtk_widget_destroy(review);
 			return finish_context_history();
 		}
+#endif
 	}
 	phase++;
 	return G_SOURCE_CONTINUE;

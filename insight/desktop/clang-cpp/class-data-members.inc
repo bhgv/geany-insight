@@ -69,6 +69,13 @@
                 std::string type = std::string(access(data->getAccess())) + " " + data->getType().getAsString();
                 auto *row = insight_class_row_new(key.c_str(), name(owner).c_str(), type.c_str(), state);
                 const auto *definition = variable ? variable->getDefinition() : nullptr;
+                if (variable && variable->isExternallyVisible())
+                {
+                    llvm::SmallString<160> identity;
+                    if (!clang::index::generateUSRForDecl(variable->getCanonicalDecl(), identity))
+                        row->definition_usr = g_strndup(identity.data(), identity.size());
+                }
+                row->static_definition = definition != nullptr;
                 row->detail = g_strdup(variable ? (definition ? "Static definition" : "Static declaration only") :
                     "Instance field");
                 locate(row, definition ? definition->getLocation() : data->getLocation());

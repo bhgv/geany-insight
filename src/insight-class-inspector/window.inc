@@ -132,6 +132,7 @@ void insight_class_inspector_query(GeanyDocument *doc, const gchar *query, gbool
     gtk_paned_pack1(GTK_PANED(panes), notebook, TRUE, FALSE);
     GtkWidget *preview_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
     view->preview_label = gtk_label_new("");
+    gtk_widget_set_name(view->preview_label, "insight-class-inspector-preview-location");
     gtk_label_set_ellipsize(GTK_LABEL(view->preview_label), PANGO_ELLIPSIZE_MIDDLE);
     gtk_box_pack_start(GTK_BOX(preview_box), view->preview_label, FALSE, FALSE, 0);
     view->preview = SCINTILLA(scintilla_new());

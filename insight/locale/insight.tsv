@@ -4112,3 +4112,6 @@ Instance field	Поле экземпляра
 Filter names, classes, types and source locations	Фильтр по именам, классам, типам и местам в исходнике
 Declaring class	Класс-владелец
 Type / access	Тип и доступ
+Static definition in project	Статическое определение в проекте
+Multiple project definitions	Несколько определений в проекте
+The definition is outside the current project scope. Refresh the inspector.	Определение вне текущей области проекта. Обновите инспектор.

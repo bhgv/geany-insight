@@ -48,6 +48,7 @@ typedef struct {
     guint caret;
     gboolean python;
     InsightClassReport *report;
+    InsightReportSnapshot *scope;
 } ClassJob;
 static void class_inspect(GtkWidget *, gpointer);
 
@@ -143,6 +144,7 @@ static void class_stop(GtkWidget *widget, gpointer data)
 
 #include "insight-class-inspector/sources.inc"
 #include "insight-class-inspector/review.inc"
+#include "insight-class-inspector/static-definitions.inc"
 #include "insight-class-inspector/jobs.inc"
 #include "insight-class-inspector/window.inc"
 

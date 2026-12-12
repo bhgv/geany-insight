@@ -188,6 +188,11 @@ static void class_open_source(GtkWidget *widget, gpointer data)
     ClassView *view = data;
     if (!view->selected || !view->selected->path || view->dirty || view->busy)
         return;
+    if (view->selected->project_definition && !insight_workbench_path_in_project(view->selected->path))
+    {
+        class_status(view, "The definition is outside the current project scope. Refresh the inspector.");
+        return;
+    }
     GError *error = NULL;
     if (!class_scope_fresh(view, &error) || !insight_class_report_fresh(view->report, &error) || !class_sources_fresh(view->inputs, &error) ||
         !class_sources_fresh(view->report->sources, &error))

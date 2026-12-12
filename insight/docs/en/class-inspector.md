@@ -11,7 +11,7 @@ The inspector provides coordinated views:
 - **Override / lookup chains**: C++ compiler-confirmed override edges; Python per-name definitions/bindings in C3 order. For Python, later entries show where name lookup continues after an owner in cooperative `super()` traversal.
 - **Friend grants**: C++ friend classes/functions/templates and the exact granting class. Friendship is neither inherited nor transitive. Python has no corresponding language construct.
 - **Python MRO**: the complete computed C3 sequence, including the implicit built-in `object` tail. If parents/order cannot be established, this page stays empty and the status explains the unresolved or inconsistent ancestry.
-- **Data members / origins** (C++): name, declaring class, type, access and source for each field or static data member. Separate rows show hiding and ambiguity. Static rows open the definition when it is available in the current translation unit, or the declaration otherwise.
+- **Data members / origins** (C++): name, declaring class, type, access and source for each field or static data member. Separate rows show hiding and ambiguity. Static rows open the definition in the current translation unit or a uniquely verified definition in another project file. The declaration remains available as a fallback.
 
 Select any source row for a syntax-colored, numbered, read-only preview. **Open declaration / definition**, or double click, opens its captured token in the source editor. **Inspect selected class** follows a base or known friend class inside the current request scope. The filter searches names, owners, signatures, states and locations without running another analysis. Inspecting and previewing preserve source text, Undo and clipboard.
 
@@ -23,7 +23,7 @@ The inspector shows concrete classes and instantiated template bases available i
 
 A lookup candidate identifies where the member name comes from. Declaration access (`public/protected/private`) and inheritance access are shown separately. Actual call selection also depends on arguments, access at the call site and receiver state; the report does not execute virtual dispatch. Overloads retain separate signatures. Nonvirtual diamond object paths are marked ambiguous where needed; virtual-base paths remain distinguishable in ancestry.
 
-To trace `timeout` in `Worker`, open **Data members / origins** and filter for `timeout`. If a member hides a base declaration, both rows remain visible. Double-click the row you want to open. For a static definition in another translation unit, open that source and inspect the class from there.
+To trace `timeout` in `Worker`, open **Data members / origins** and filter for `timeout`. If a member hides a base declaration, both rows remain visible. Double-click the row you want to open. For a static member in another `.cpp`, the inspector takes candidates from the ready project index and rechecks their identity with Clang. Same-name members of other classes are excluded. If multiple definitions are confirmed, the row shows that state and continues to open the declaration.
 
 ## Python scope and interpretation
 
@@ -37,6 +37,6 @@ This is a static declaration view. Dynamic base expressions, explicit metaclasse
 
 Reports are immutable snapshots. Name edits, **Stop** and closing the window cancel/discard pending requests. Before publishing or opening a location, captured source bytes and dependency stamps are rechecked; changing project/source membership also blocks old Python navigation. Refresh after edits. Partial/ambiguous/unresolved states remain visible instead of silently asserting a complete hierarchy.
 
-Limits: 256 captured inputs, 1 MiB UTF-8 per source, 16 MiB total snapshots, 2,000 ancestry rows, depth 32, 4,096 rows each for methods, data members, lookup chains and friends, 511 captured Python class declarations and 16 million C3 comparisons. Large or unavailable source previews remain non-navigable and mark the report partial. Other translation units and uncaptured libraries are outside the request scope.
+Limits: 256 captured inputs, 1 MiB UTF-8 per source, 16 MiB total snapshots, 2,000 ancestry rows, depth 32, 4,096 rows each for methods, data members, lookup chains and friends, 511 captured Python class declarations and 16 million C3 comparisons. Large or unavailable source previews remain non-navigable and mark the report partial. Project search verifies up to eight indexed hits per static member and up to 16 file/class pairs per report. Other C++ relationships cover the current translation unit. Uncaptured libraries are outside the request scope.
 
 References: [Python C3/MRO](https://docs.python.org/3/howto/mro.html), [C++ friend declarations](https://eel.is/c++draft/class.friend).
