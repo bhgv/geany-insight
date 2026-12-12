@@ -12,6 +12,7 @@ GFile *insight_ai_changes_stage(const gchar *project, const gchar *request, GKey
 void insight_ai_changes_finish(GFile *pending, gboolean applied);
 gboolean insight_ai_changes_record(const gchar *path, const gchar *request,
 	const gchar *before, const gchar *after, GError **error);
+GKeyFile *insight_ai_changes_git_metadata(const gchar *directory, const gchar *commit);
 void insight_ai_changes_show(void);
 void insight_ai_changes_show_commit(GtkWidget *parent, const gchar *directory, const gchar *commit, gint64 timestamp);
 

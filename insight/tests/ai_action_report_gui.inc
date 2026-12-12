@@ -124,9 +124,14 @@ static void assert_report_journal(GtkWidget *report)
 	gtk_tree_model_get(model, &row, 1, &filtered, -1);
 	g_assert_cmpstr(filtered, ==, "AI change");
 	g_free(filtered);
-	gtk_combo_box_set_active(filter, 3);
 	GtkWidget *search = named(report, "insight-ai-work-report-journal-search");
+	gtk_entry_set_text(GTK_ENTRY(search), "SOURCE.C");
+	g_signal_emit_by_name(search, "search-changed");
+	g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 1);
 	gtk_entry_set_text(GTK_ENTRY(search), "ВРЕМЕННЫЙ");
+	g_signal_emit_by_name(search, "search-changed");
+	g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 0);
+	gtk_combo_box_set_active(filter, 3);
 	g_signal_emit_by_name(search, "search-changed");
 	g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 1);
 	gtk_entry_set_text(GTK_ENTRY(search), "");

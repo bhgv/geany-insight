@@ -257,16 +257,22 @@ static GPtrArray *collect_records(const gchar *directory)
 	return records;
 }
 
+/* EN: Return owned metadata for commit in directory, or NULL if the record is unavailable.
+ * RU: Возвращает метаданные коммита commit из directory во владение вызывающего либо NULL. */
+GKeyFile *insight_ai_changes_git_metadata(const gchar *directory, const gchar *commit)
+{
+	gchar *text = insight_ai_change_git_show(directory, commit, "record");
+	GKeyFile *metadata = text ? decode_record(text, strlen(text)) : NULL;
+	g_free(text);
+	return metadata;
+}
+
 /* EN: Load record metadata from either internal Git or the fallback file in browser.
  * RU: Загружает сведения о record из внутреннего Git или резервного файла в browser. */
 static GKeyFile *record_metadata(const ChangeBrowser *browser, const ChangeRecord *record)
 {
-	if (!record->git)
-		return load_record(record->identifier);
-	gchar *text = insight_ai_change_git_show(browser->directory, record->identifier, "record");
-	GKeyFile *metadata = text ? decode_record(text, strlen(text)) : NULL;
-	g_free(text);
-	return metadata;
+	return record->git ? insight_ai_changes_git_metadata(browser->directory, record->identifier) :
+		load_record(record->identifier);
 }
 
 /* EN: Read group’s before or after snapshot from the selected entry in browser.

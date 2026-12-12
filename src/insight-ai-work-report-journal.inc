@@ -136,10 +136,8 @@ static void show_report_journal(WorkReport *view)
 {
 	gtk_list_store_clear(view->journal_table);
 	gint filter = gtk_combo_box_get_active(GTK_COMBO_BOX(view->journal_filter));
-	gboolean search = filter != AI_BATCHES + 1;
-	gchar *needle = g_utf8_casefold(search ? gtk_entry_get_text(GTK_ENTRY(view->journal_search)) : "", -1);
+	gchar *needle = g_utf8_casefold(gtk_entry_get_text(GTK_ENTRY(view->journal_search)), -1);
 	g_strstrip(needle);
-	gtk_widget_set_sensitive(view->journal_search, search);
 	for (guint n = 0; n < view->events->len; n++)
 	{
 		const ReportEvent *event = view->events->pdata[n];
@@ -196,7 +194,6 @@ static GtkWidget *report_journal_page(WorkReport *view)
 	view->journal_search = gtk_search_entry_new();
 	gtk_widget_set_name(view->journal_search, "insight-ai-work-report-journal-search");
 	gtk_entry_set_placeholder_text(GTK_ENTRY(view->journal_search), insight_tr("Find a project file path"));
-	gtk_widget_set_tooltip_text(view->journal_search, insight_tr("Path search applies to project file operations."));
 	g_signal_connect(view->journal_search, "search-changed", G_CALLBACK(journal_filter_changed), view);
 	gtk_box_pack_start(GTK_BOX(controls), view->journal_search, TRUE, TRUE, 0);
 	gtk_box_pack_start(GTK_BOX(box), controls, FALSE, FALSE, 0);

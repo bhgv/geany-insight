@@ -167,6 +167,33 @@ static ReportEvent *decode_commit(WorkReport *view, const gchar *token, gboolean
 	return event;
 }
 
+/* EN: Index the affected paths in event from its immutable AI metadata in view's Git store.
+ * Missing metadata leaves the batch visible in the unfiltered journal.
+ * RU: Индексирует пути из сохранённых метаданных события event в Git отчёта view.
+ * Пакет с недоступными метаданными остаётся виден в журнале без поиска по пути. */
+static void index_ai_event(WorkReport *view, ReportEvent *event)
+{
+	GKeyFile *metadata = insight_ai_changes_git_metadata(view->directory, event->commit);
+	if (!metadata)
+		return;
+	gint count = MIN(g_key_file_get_integer(metadata, "change", "files", NULL), 16);
+	for (gint n = 0; n < count; n++)
+	{
+		gchar *group = g_strdup_printf("file-%d", n);
+		gchar *path = g_key_file_get_string(metadata, group, "path", NULL);
+		g_free(group);
+		if (path && *path && strlen(path) <= 8192 && g_utf8_validate(path, -1, NULL))
+		{
+			if (!event->files)
+				event->files = g_array_new(FALSE, FALSE, sizeof(ReportEventFile));
+			ReportEventFile file = {g_string_chunk_insert_const(view->revisions, path), AI_BATCHES};
+			g_array_append_val(event->files, file);
+		}
+		g_free(path);
+	}
+	g_key_file_unref(metadata);
+}
+
 /* EN: Read one NUL-terminated Git field from input. Report missing terminators through error and honor cancel.
  * RU: Читает поле Git до NUL из input. Отсутствие разделителя сообщает через error, учитывает cancel. */
 static gchar *next_field(GDataInputStream *input, GCancellable *cancel, GError **error)
@@ -211,6 +238,8 @@ static gboolean read_commits(WorkReport *view, const gchar *rev, gboolean ai, GC
 				break;
 			}
 			event = decode_commit(view, token, ai);
+			if (ai && event && event->day && !g_cancellable_is_cancelled(cancel))
+				index_ai_event(view, event);
 			if (!event)
 				g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA, "Invalid project history commit");
 		}
