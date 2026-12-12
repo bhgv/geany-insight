@@ -145,23 +145,26 @@ class Handler(BaseHTTPRequestHandler):
                         old, new = 'return 3;', 'return 1;'
                     answer = {'explanation': 'Fixture attempt ' + new,
                               'files': [{'path': 'source.c', 'text': source.replace(old, new)}]}
-        if data['model'] in ('webdebug-auto', 'webdebug-analysis'):
+        if data['model'] in ('webdebug-auto', 'webdebug-analysis', 'swiftdebug-auto', 'swiftdebug-analysis'):
             messages = data['messages']
             context = json.loads(messages[1]['content'])['console']
+            swift = data['model'].startswith('swift')
+            target = 'Sources/Demo/Score.swift' if swift else 'source.ts'
+            old, new = ('Int = 1', 'Int = 2') if swift else ('number = 1', 'number = 2')
             if len(messages) == 3:
-                answer = {'read': ['source.ts']}
+                answer = {'read': [target]}
             else:
                 source = json.loads(messages[-1]['content'])['requested_sources'][0]['text']
-                if data['model'] == 'webdebug-analysis':
-                    assert 'score = 2' in context and 'number = 2' in source
-                    answer = {'explanation': 'Observed the repaired TypeScript at its exact commit.', 'files': []}
+                if data['model'].endswith('-analysis'):
+                    assert 'score = 2' in context and new in source
+                    answer = {'explanation': 'Observed repaired code at its exact commit.', 'files': []}
                 elif 'score = 1' not in context:
                     assert 'fixture before repair' in context
-                    answer = {'explanation': 'Inspect the TypeScript value before the branch.', 'files': [],
-                              'action': {'kind': 'debugger-probe', 'at': {'path': 'source.ts', 'line': 3}}}
+                    answer = {'explanation': 'Inspect the value before the branch.', 'files': [],
+                              'action': {'kind': 'debugger-probe', 'at': {'path': target, 'line': 3}}}
                 else:
-                    answer = {'explanation': 'Repaired the TypeScript value.',
-                              'files': [{'path': 'source.ts', 'text': source.replace('number = 1', 'number = 2')}]}
+                    answer = {'explanation': 'Repaired the initial value.',
+                              'files': [{'path': target, 'text': source.replace(old, new)}]}
         if data['model'] == 'experiment-fix':
             content = json.loads(data['messages'][1]['content'])
             assert 'fixture failure' in content['console']

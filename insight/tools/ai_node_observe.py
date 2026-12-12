@@ -29,6 +29,34 @@ def node_command(backend, argv):
     return [node, *flags]
 
 
+# EN: Open argv's local HTML in Chromium and replay observations within timeout.
+# RU: Открывает локальный HTML из argv в Chromium и повторяет observations за timeout.
+def observe_browser(root, argv, observations, timeout):
+    entry = Path(argv[0]).resolve(strict=True)
+    if not entry.is_relative_to(Path(root).resolve()) or entry.suffix.lower() not in ('.html', '.htm'):
+        raise ValueError('Select an HTML entry in the saved project for Chromium.')
+    if len(argv) > 2:
+        raise ValueError('The browser takes at most one argument: milliseconds to wait after page load.')
+    settle = int(argv[1]) if len(argv) == 2 else 750
+    if not 100 <= settle <= 15000:
+        raise ValueError('Choose a browser wait between 100 and 15000 milliseconds.')
+    node = shutil.which(os.environ.get('GEANY_INSIGHT_NODE', 'node'))
+    candidates = ('chromium', 'chromium-browser', 'google-chrome', 'chrome', 'msedge',
+                  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+    configured = os.environ.get('GEANY_INSIGHT_CHROMIUM')
+    browser = next((found for name in ((configured,) if configured else candidates)
+                    if (found := shutil.which(name))), None)
+    if not node or not browser:
+        raise FileNotFoundError('Install Node.js and Chromium, or set GEANY_INSIGHT_CHROMIUM.')
+    helper = Path(__file__).with_name('ai_browser_observe.cjs').resolve()
+    with tempfile.TemporaryDirectory(prefix='geany-browser-debug-') as name:
+        config = Path(name) / 'observations.json'
+        config.write_text(json.dumps({'entry': str(entry), 'root': root, 'browser': browser, 'settle': settle,
+                                      'observations': observations, 'timeout': timeout}), encoding='utf-8')
+        return subprocess.call([node, str(helper), str(config)], stdin=subprocess.DEVNULL,
+                               timeout=timeout + 4)
+
+
 # EN: Run argv in Node. When observing, supervise a loopback-only inspector for this child.
 # RU: Выполняет argv в Node. Для наблюдений открывает инспектор этого процесса только на loopback.
 def observe_node(backend, root, argv, observations, timeout):

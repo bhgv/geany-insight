@@ -84,7 +84,13 @@ int main(int argc, char **argv)
 	if (!g_getenv("GEANY_RUN_GUI_TESTS") || !g_getenv("DISPLAY"))
 		return 77;
 	g_assert_true(argc == 2 || argc == 3);
-	if (argc == 3 && !strcmp(argv[2], "--language-debug") && !available_node())
+	gboolean real_swift = argc == 3 && !strcmp(argv[2], "--swiftpm-debug");
+	gboolean real_browser = argc == 3 && !strcmp(argv[2], "--browser-debug");
+	if (real_browser && !g_getenv("GEANY_INSIGHT_CHROMIUM"))
+		return 77;
+	if ((real_browser || (argc == 3 && !strcmp(argv[2], "--language-debug"))) && !available_node())
+		return 77;
+	if (real_swift && !g_getenv("GEANY_RUN_REAL_SWIFT_DEBUG"))
 		return 77;
 	GError *error = NULL;
 	server = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE, &error, "python3", "-I", argv[1], NULL);
@@ -115,9 +121,9 @@ int main(int argc, char **argv)
 	GSourceFunc scenario = step;
 	if (argc == 3)
 	{
-		if (!strcmp(argv[2], "--language-debug"))
+		if (real_swift || real_browser || !strcmp(argv[2], "--language-debug"))
 		{
-			language_prepare();
+			language_prepare(real_swift, real_browser);
 			scenario = language_debug_step;
 		}
 		else if (!strcmp(argv[2], "--automatic"))
@@ -151,7 +157,7 @@ int main(int argc, char **argv)
 		project, path, NULL};
 	g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL);
 	g_timeout_add(100, scenario, NULL);
-	g_timeout_add_seconds(50, timeout, NULL);
+	g_timeout_add_seconds(real_swift ? 170 : 50, timeout, NULL);
 	gint status = main_lib(7, args);
 	g_free(project);
 	return status;

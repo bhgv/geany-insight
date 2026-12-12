@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # EN: Capture CPU samples and peak allocation sites from approved local workloads.
 # RU: Снимает выборки CPU и места выделения памяти для заданной локальной нагрузки.
+import runpy
 import os
 from pathlib import Path
 import re
@@ -171,14 +172,20 @@ def memory(root, command, folder):
         hotspot(root, 'Memory', str(size) + ' B', name, site)
 
 
-# EN: Profile a configured command from the current checkout using installed profilers.
-# RU: Профилирует настроенную команду из текущей копии установленными инструментами.
-def main(root, command):
+# EN: Profile a configured command from the current checkout, using the Node profiler for a matching backend.
+# RU: Профилирует настроенную команду из текущей копии, используя профилировщик Node для соответствующего backend.
+def main(root, command, backend=""):
     shell = ['cmd.exe', '/D', '/S', '/C'] if os.name == 'nt' else ['/bin/sh', '-c']
     with tempfile.TemporaryDirectory(prefix='geany-ai-profile-') as name:
         checkout, argv, folder = Path(root).resolve(), [*shell, command], Path(name)
         try:
-            if not cpu(checkout, argv, folder):
+            captured = False
+            if backend in ('javascript', 'typescript'):
+                profiler = runpy.run_path(str(Path(__file__).with_name('ai_node_profile.py')))
+                captured = profiler['profile'](checkout, argv, folder)
+                if captured:
+                    print('Node CPU weights are shares of project JavaScript samples.')
+            if not captured and not cpu(checkout, argv, folder):
                 instructions(checkout, argv, folder)
         except (OSError, subprocess.SubprocessError) as error:
             print(error, file=sys.stderr)

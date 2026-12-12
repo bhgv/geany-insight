@@ -187,8 +187,10 @@ def main(arguments):
     if backend == 'swift':
         swift = runpy.run_path(str(Path(__file__).with_name('ai_swift_observe.py')))
         return swift['observe_swift'](root, argv, observations, timeout)
-    if backend in ('javascript', 'typescript'):
+    if backend in ('javascript', 'typescript', 'chromium'):
         node = runpy.run_path(str(Path(__file__).with_name('ai_node_observe.py')))
+        if backend == 'chromium':
+            return node['observe_browser'](root, argv, observations, timeout)
         return node['observe_node'](backend, root, argv, observations, timeout)
     adapters = runpy.run_path(str(Path(__file__).with_name('ai_automatic_scripts.py')))
     return adapters['observe'](backend, root, argv, observations, timeout)

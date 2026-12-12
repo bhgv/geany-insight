@@ -319,7 +319,7 @@ void insight_ai_experiment_show(GtkWidget *parent, const gchar *project, const g
 	GtkWidget *impact = gtk_button_new_with_label(insight_tr("Review impact…"));
 	g_signal_connect(impact, "clicked", G_CALLBACK(review_impact), view);
 	gtk_box_pack_start(GTK_BOX(bar), impact, FALSE, FALSE, 0);
-	GtkWidget *debug = gtk_button_new_with_label(insight_tr("Debug Swift / JS / TS…"));
+	GtkWidget *debug = gtk_button_new_with_label(insight_tr("Debug Swift / JS / TS / Web…"));
 	gtk_widget_set_name(debug, "insight-ai-experiment-language-debug");
 	g_signal_connect(debug, "clicked", G_CALLBACK(review_language_debug), view);
 	gtk_box_pack_start(GTK_BOX(bar), debug, FALSE, FALSE, 0);

@@ -14,7 +14,7 @@
 
 typedef struct
 {
-	gchar *id, *tip, *files;
+	gchar *id, *tip, *files, *reference;
 	InsightAiTrial trial;
 	gboolean review;
 } Revision;
@@ -62,6 +62,7 @@ static void free_revision(gpointer data)
 {
 	Revision *revision = data;
 	g_free(revision->id);
+	g_free(revision->reference);
 	g_free(revision->tip);
 	g_free(revision->files);
 	g_free(revision->trial.profile);
@@ -103,6 +104,25 @@ static gboolean improves(const InsightAiAutomatic *job, const Revision *candidat
 	return reference > 0 && candidate->trial.median <= reference - margin;
 }
 
+/* EN: Save only the source markers produced by this trial, omitting prior model evidence.
+ * RU: Сохраняет только метки исходников этого прогона без наблюдений из прежних попыток. */
+static void record_locations(GKeyFile *report, const gchar *group, const gchar *output)
+{
+	GString *locations = g_string_new(NULL);
+	gchar **rows = g_strsplit(output, "\n", -1);
+	for (guint n = 0, count = 0; rows[n] && count < 60; n++)
+	{
+		if (g_str_has_prefix(rows[n], "SOURCE\t") && strlen(rows[n]) <= 1100)
+		{
+			g_string_append_printf(locations, "%s\n", rows[n]);
+			count++;
+		}
+	}
+	g_key_file_set_string(report, group, "locations", locations->str);
+	g_strfreev(rows);
+	g_string_free(locations, TRUE);
+}
+
 /* EN: Save revision as row n in report. The chosen row is recorded separately.
  * RU: Сохраняет revision в строку n отчёта report. Выбранная строка записывается отдельно. */
 static void record_trial(GKeyFile *report, const Revision *revision, guint n, const gchar *evidence,
@@ -119,6 +139,8 @@ static void record_trial(GKeyFile *report, const Revision *revision, guint n, co
 	g_key_file_set_integer(report, group, "benchmark", revision->trial.benchmark);
 	g_key_file_set_integer(report, group, "regression", revision->trial.regression);
 	g_key_file_set_int64(report, group, "reference-median", revision->trial.reference_median);
+	if (revision->reference && revision->trial.reference_median > 0)
+		g_key_file_set_string(report, group, "reference-commit", revision->reference);
 	if (revision->trial.profile)
 		g_key_file_set_string(report, group, "profile", revision->trial.profile);
 	g_key_file_set_int64(report, group, "median", revision->trial.median);
@@ -140,6 +162,7 @@ static void record_trial(GKeyFile *report, const Revision *revision, guint n, co
 	insight_ai_automatic_excerpt(log, evidence, 18000);
 	g_string_append(log, revision->trial.log->str);
 	g_key_file_set_string(report, group, "log", log->str);
+	record_locations(report, group, revision->trial.log->str);
 	g_string_free(log, TRUE);
 	g_free(group);
 }
@@ -344,7 +367,10 @@ void insight_ai_automatic_worker(GTask *task, G_GNUC_UNUSED gpointer object, gpo
 				insight_ai_automatic_evaluate(job, candidate->tip, &candidate->trial,
 					regression_text ? &regression : NULL, cancel);
 				if (insight_ai_control_checkpoint(job->control, candidate->tip, cancel))
+				{
+					candidate->reference = best ? g_strdup(best->tip) : NULL;
 					insight_ai_automatic_measure(job, &candidate->trial, best ? &best->trial : NULL, cancel);
+				}
 				record_trial(report, candidate, n, evidence->str, answer->explanation);
 				last = candidate;
 				if (!g_cancellable_is_cancelled(cancel) && improves(job, candidate, best))

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* EN: Replay user-selected observations of a saved Swift or Node revision in GTK.
- * RU: Выполняет выбранные пользователем наблюдения сохранённых Swift и Node версий в GTK. */
+/* EN: Replay user-selected observations of a saved Swift, Node or browser revision in GTK.
+ * RU: Выполняет выбранные пользователем наблюдения сохранённых версий Swift, Node и браузера в GTK. */
 #include "geany.h"
 #include "app.h"
 #include "insight-ai-language-debug.h"
@@ -15,7 +15,7 @@ enum { MANUAL_LIMIT = 12 };
 
 typedef struct
 {
-	GtkWidget *dialog, *config, *inspection, *status, *transcript, *reply, *stop, *run;
+	GtkWidget *dialog, *config, *inspection, *status, *transcript, *reply, *stop, *run, *sources;
 	GtkWidget *language, *entry, *build, *cwd, *arguments, *source, *line, *frame, *thread, *action;
 	gchar *directory, *commit, *python, *last_source;
 	InsightAiAutomatic *job;
@@ -39,6 +39,8 @@ const gchar *insight_ai_language_backend(const gchar *path)
 	if (!g_ascii_strcasecmp(suffix, ".js") || !g_ascii_strcasecmp(suffix, ".mjs") ||
 		!g_ascii_strcasecmp(suffix, ".cjs"))
 		return "javascript";
+	if (!g_ascii_strcasecmp(suffix, ".html") || !g_ascii_strcasecmp(suffix, ".htm"))
+		return "chromium";
 	return NULL;
 }
 
@@ -47,7 +49,7 @@ const gchar *insight_ai_language_backend(const gchar *path)
 GKeyFile *insight_ai_language_settings(const InsightAiAutomatic *job)
 {
 	if (g_strcmp0(job->language, "swift") && g_strcmp0(job->language, "javascript") &&
-		g_strcmp0(job->language, "typescript"))
+		g_strcmp0(job->language, "typescript") && g_strcmp0(job->language, "chromium"))
 		return NULL;
 	GKeyFile *settings = g_key_file_new();
 	g_key_file_set_string(settings, "language-debug", "backend", job->language);
@@ -229,7 +231,10 @@ static void manual_ready(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gp
 	{
 		g_clear_object(&view->cancel);
 		if (log)
+		{
 			gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view->transcript)), log, -1);
+			insight_ai_debug_sources_update(view->sources, view->commit, log);
+		}
 		gtk_label_set_text(GTK_LABEL(view->status), insight_tr(log ? "Debugger output is ready." : "Debugger replay stopped."));
 		manual_controls(view);
 	}
@@ -346,7 +351,7 @@ void insight_ai_language_debug(GtkWidget *parent, const gchar *directory, const 
 	view->python = running && running->python ? g_strdup(running->python) : g_find_program_in_path("python3");
 	if (!view->python)
 		view->python = g_strdup("python");
-	GtkWidget *dialog = view->dialog = gtk_dialog_new_with_buttons(insight_tr("Swift and Node debugger"),
+	GtkWidget *dialog = view->dialog = gtk_dialog_new_with_buttons(insight_tr("Swift, Node and Chromium debugger"),
 		GTK_WINDOW(parent), GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Close"), GTK_RESPONSE_CLOSE, NULL);
 	gtk_window_set_default_size(GTK_WINDOW(dialog), 900, 600);
 	gtk_widget_set_name(dialog, "insight-ai-language-debug");
@@ -370,8 +375,9 @@ void insight_ai_language_debug(GtkWidget *parent, const gchar *directory, const 
 	gtk_box_pack_start(GTK_BOX(box), config, FALSE, FALSE, 0);
 	view->language = gtk_combo_box_text_new();
 	gtk_widget_set_name(view->language, "insight-ai-language-backend");
-	const gchar *ids[] = {"swift", "javascript", "typescript"};
-	const gchar *labels[] = {"Swift (LLDB)", "JavaScript (Node.js)", "TypeScript (Node.js)"};
+	const gchar *ids[] = {"swift", "javascript", "typescript", "chromium"};
+	const gchar *labels[] = {"Swift (LLDB)", "JavaScript (Node.js)", "TypeScript (Node.js)",
+		insight_tr("JavaScript / TypeScript (Chromium)")};
 	for (guint n = 0; n < G_N_ELEMENTS(ids); n++)
 		gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(view->language), ids[n], labels[n]);
 	gtk_combo_box_set_active_id(GTK_COMBO_BOX(view->language), backend ? backend : "swift");
@@ -411,6 +417,8 @@ void insight_ai_language_debug(GtkWidget *parent, const gchar *directory, const 
 	g_object_set_data(G_OBJECT(observe), "observe", GINT_TO_POINTER(1));
 	GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
 	view->transcript = gtk_text_view_new();
+	view->sources = insight_ai_debug_sources(GTK_WINDOW(dialog), view->directory);
+	gtk_box_pack_start(GTK_BOX(box), view->sources, FALSE, TRUE, 0);
 	gtk_widget_set_name(view->transcript, "insight-ai-language-output");
 	gtk_text_view_set_monospace(GTK_TEXT_VIEW(view->transcript), TRUE);
 	gtk_text_view_set_editable(GTK_TEXT_VIEW(view->transcript), FALSE);

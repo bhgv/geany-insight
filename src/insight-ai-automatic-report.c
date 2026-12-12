@@ -4,7 +4,9 @@
 #include "geany.h"
 #include "insight-ai-automatic.h"
 #include "insight-ai-experiment.h"
+#include "insight-ai-language-debug.h"
 #include "insight-ai-change-git.h"
+#include "insight-diff.h"
 #include "../insight/desktop/ai_source_plan.h"
 #include "insight-experiment-git.h"
 #include "insight-i18n.h"
@@ -18,7 +20,7 @@ typedef struct
 {
 	gchar *project, *root, *directory;
 	GKeyFile *record;
-	GtkWidget *window, *details, *review, *profile_info;
+	GtkWidget *window, *details, *review, *profile_info, *sources;
 	GtkListStore *profile;
 	gchar *commit;
 } Report;
@@ -226,6 +228,9 @@ static void select_trial(GtkTreeSelection *selection, gpointer data)
 			reference / 1000.0, median / 1000.0, (median - reference) * 100.0 / reference);
 	fill_profile(report, group);
 	gchar *log = g_key_file_get_string(report->record, group, "log", NULL);
+	gchar *locations = g_key_file_get_string(report->record, group, "locations", NULL);
+	insight_ai_debug_sources_update(report->sources, report->commit, locations);
+	g_free(locations);
 	if (log && *log)
 		g_string_append_printf(text, "\n%s", log);
 	gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(report->details)), text->str, -1);
@@ -302,6 +307,8 @@ static void fill_trials(GtkListStore *table, GKeyFile *record, guint count, gint
 	}
 }
 
+#include "insight-ai-automatic-compare.inc"
+
 /* EN: Display the saved automation run for id from directory under parent. project/root identify the review target.
  * RU: Показывает сохранённый автоматический сеанс id из directory в окне parent. project/root задают проект. */
 void insight_ai_automatic_report(GtkWidget *parent, const gchar *project, const gchar *root,
@@ -365,6 +372,8 @@ void insight_ai_automatic_report(GtkWidget *parent, const gchar *project, const 
 	GtkWidget *tabs = gtk_notebook_new();
 	gtk_box_pack_start(GTK_BOX(box), tabs, TRUE, TRUE, 0);
 	report->details = report_tab(GTK_NOTEBOOK(tabs), "Trial output", NULL);
+	report->sources = insight_ai_debug_sources(GTK_WINDOW(window), directory);
+	gtk_box_pack_start(GTK_BOX(box), report->sources, FALSE, TRUE, 0);
 	gtk_widget_set_name(report->details, "insight-ai-automatic-output");
 	gchar *journal = g_key_file_get_string(record, "run", "journal", NULL);
 	report_tab(GTK_NOTEBOOK(tabs), "Run journal", journal);
@@ -400,6 +409,14 @@ void insight_ai_automatic_report(GtkWidget *parent, const gchar *project, const 
 	gtk_widget_set_name(resume, "insight-ai-automatic-resume");
 	g_signal_connect(resume, "clicked", G_CALLBACK(resume_trial), report);
 	gtk_box_pack_start(GTK_BOX(actions), resume, FALSE, FALSE, 0);
+	if (count > 1)
+	{
+		GtkWidget *compare = gtk_button_new_with_label(insight_tr("Compare automatic trials"));
+		gtk_widget_set_name(compare, "insight-ai-automatic-compare");
+		g_object_set_data(G_OBJECT(compare), "trial-selection", selection);
+		g_signal_connect(compare, "clicked", G_CALLBACK(compare_trials), report);
+		gtk_box_pack_start(GTK_BOX(actions), compare, FALSE, FALSE, 0);
+	}
 	g_object_set_data(G_OBJECT(report->review), "trial-selection", selection);
 	g_signal_connect(report->review, "clicked", G_CALLBACK(review_trial), report);
 	g_signal_connect(selection, "changed", G_CALLBACK(select_trial), report);

@@ -4,6 +4,7 @@
 #include "geany.h"
 #include "insight-ai-automatic.h"
 #include "insight-ai-language-debug.h"
+#include "insight-ai-workspace.h"
 #include "insight-experiment-git.h"
 #include "insight-experiment-run.h"
 #include <string.h>
@@ -189,6 +190,32 @@ void insight_ai_automatic_append_log(GString *log, const gchar *phase, gint stat
 	g_string_append_c(log, '\n');
 }
 
+/* EN: Record local V8 stack paths from output below root in log for source navigation.
+ * RU: Сохраняет в log локальные пути V8 из output внутри root для перехода к исходнику. */
+static void record_node_stack(GString *log, const gchar *root, const gchar *output)
+{
+	GRegex *regex = g_regex_new("^\\h*at\\h+(?:[^\\r\\n]*?\\()?([^\\r\\n()]+?):([1-9][0-9]*):[0-9]+\\)?\\h*$",
+		G_REGEX_MULTILINE | G_REGEX_OPTIMIZE, 0, NULL);
+	GMatchInfo *match = NULL;
+	g_regex_match(regex, output, 0, &match);
+	for (guint n = 0; g_match_info_matches(match) && n < 60 && log->len < LOG_LIMIT; n++)
+	{
+		gchar *name = g_match_info_fetch(match, 1);
+		gchar *native = g_str_has_prefix(name, "file:") ? g_filename_from_uri(name, NULL, NULL) : g_strdup(name);
+		gchar *relative = native && g_path_is_absolute(native) ? insight_ai_workspace_relative(root, native) : NULL;
+		gchar *line = g_match_info_fetch(match, 2);
+		if (relative && insight_ai_language_backend(relative) && !strpbrk(relative, "\t\r\n"))
+			g_string_append_printf(log, "SOURCE\t%s\t%s\n", relative, line);
+		g_free(name);
+		g_free(native);
+		g_free(relative);
+		g_free(line);
+		g_match_info_next(match, NULL);
+	}
+	g_match_info_free(match);
+	g_regex_unref(regex);
+}
+
 /* EN: Run command in copy for job with optional elapsed time and record phase in log.
  * RU: Выполняет command в copy для job, по выбору измеряет elapsed и записывает phase в log. */
 static gint check_command(const InsightAiAutomatic *job, const InsightAiCheckout *copy, const gchar *phase,
@@ -197,6 +224,9 @@ static gint check_command(const InsightAiAutomatic *job, const InsightAiCheckout
 	gint status;
 	gchar *output = insight_ai_automatic_process(copy->cwd, command, NULL, job->timeout, cancel, &status, elapsed);
 	insight_ai_automatic_append_log(log, phase, status, output);
+	if (status && !strcmp(phase, "Test") && (!g_strcmp0(job->language, "javascript") ||
+		!g_strcmp0(job->language, "typescript") || !g_strcmp0(job->language, "chromium")))
+		record_node_stack(log, copy->root, output);
 	g_free(output);
 	return status;
 }
@@ -300,7 +330,7 @@ static void profile_trial(const InsightAiAutomatic *job, InsightAiTrial *trial, 
 	if (!job->profile || !*workload)
 		return;
 	insight_ai_control_event(job->control, "Collecting CPU and memory profiles", NULL);
-	const gchar *argv[] = {job->python, "-I", job->profile_helper, trial->copy.root, workload, NULL};
+	const gchar *argv[] = {job->python, "-I", job->profile_helper, trial->copy.root, workload, job->language, NULL};
 	gint status;
 	trial->profile = insight_ai_automatic_process(trial->copy.cwd, NULL, argv, job->timeout, cancel, &status, NULL);
 }

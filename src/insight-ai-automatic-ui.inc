@@ -5,6 +5,7 @@
 #include "build.h"
 #include "insight-ai-language-debug.h"
 #include "insight-ai-automatic-live.inc"
+#include "insight-ai-project-recipe.inc"
 
 static const gchar automatic_preferences[] = "f9eed1e4-e91d-4695-a2dc-7a864ad8f455";
 
@@ -116,6 +117,49 @@ static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job, 
 		insight_experiment_configured_command(0, job->root, &build_dir) : NULL;
 	gchar *test = !source_entry || custom_build_slot(1) ?
 		insight_experiment_configured_command(1, job->root, &test_dir) : NULL;
+	const gchar *backend = last_language ? last_language : detected;
+	if (source_entry && g_strcmp0(backend, "swift") && (!build || !test))
+	{
+		GKeyFile *recipe = npm_recipe(job->python, job->root, suggested);
+		if (recipe)
+		{
+			if (!build)
+			{
+				build = g_key_file_get_string(recipe, "recipe", "build", NULL);
+				g_free(build_dir);
+				build_dir = g_key_file_get_string(recipe, "recipe", "cwd", NULL);
+			}
+			if (!test)
+			{
+				test = g_key_file_get_string(recipe, "recipe", "test", NULL);
+				g_free(test_dir);
+				test_dir = g_key_file_get_string(recipe, "recipe", "cwd", NULL);
+			}
+			g_key_file_unref(recipe);
+		}
+	}
+	if (!g_strcmp0(backend, "swift"))
+	{
+		gchar *manifest = g_build_filename(job->root, "Package.swift", NULL);
+		gchar *tests = g_build_filename(job->root, "Tests", NULL);
+		if (g_file_test(manifest, G_FILE_TEST_IS_REGULAR))
+		{
+			if (!build)
+			{
+				build = g_strdup("swift build");
+				g_free(build_dir);
+				build_dir = g_strdup("");
+			}
+			if (!test && g_file_test(tests, G_FILE_TEST_IS_DIR))
+			{
+				test = g_strdup("swift test");
+				g_free(test_dir);
+				test_dir = g_strdup("");
+			}
+		}
+		g_free(manifest);
+		g_free(tests);
+	}
 	const gchar *cwd = build && *build ? build_dir : test_dir;
 	GtkWidget *dialog = gtk_dialog_new_with_buttons(insight_tr("Automatic AI experiment"), parent,
 		GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Cancel"), GTK_RESPONSE_CANCEL,
@@ -151,9 +195,10 @@ static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job, 
 	g_free(test);
 	GtkWidget *language = gtk_combo_box_text_new();
 	gtk_widget_set_name(language, "insight-ai-automatic-language");
-	const gchar *ids[] = {"gdb", "python", "lua", "java", "bash", "ash", "swift", "javascript", "typescript"};
+	const gchar *ids[] = {"gdb", "python", "lua", "java", "bash", "ash", "swift", "javascript", "typescript", "chromium"};
 	const gchar *languages[] = {"C / C++ (GDB)", "Python", "Lua", "Java", "Bash", "ash",
-		"Swift (LLDB)", "JavaScript (Node.js)", "TypeScript (Node.js)"};
+		"Swift (LLDB)", "JavaScript (Node.js)", "TypeScript (Node.js)",
+		insight_tr("JavaScript / TypeScript (Chromium)")};
 	for (guint n = 0; n < G_N_ELEMENTS(ids); n++)
 		gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(language), ids[n], languages[n]);
 	const gchar *selection = last_language ? last_language : detected;
@@ -168,7 +213,7 @@ static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job, 
 	gtk_widget_set_name(regression, "insight-ai-automatic-regression");
 	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(regression), prefs && g_key_file_get_boolean(prefs, "recipe", "regression", NULL));
 	gtk_grid_attach(GTK_GRID(grid), regression, 0, 9, 2, 1);
-	GtkWidget *profile = gtk_check_button_new_with_label(insight_tr("Profile CPU and peak allocations (perf / Valgrind)"));
+	GtkWidget *profile = gtk_check_button_new_with_label(insight_tr("Profile CPU and peak allocations"));
 	gtk_widget_set_name(profile, "insight-ai-automatic-profile");
 	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(profile), prefs && g_key_file_get_boolean(prefs, "recipe", "profile", NULL));
 	gtk_grid_attach(GTK_GRID(grid), profile, 0, 10, 2, 1);
@@ -259,6 +304,7 @@ static void start_automatic(Assistant *a, const gchar *question)
 	job->project = g_strdup(app->project->file_name);
 	job->root = project_get_base_path();
 	job->directory = insight_project_db_history_path(app->configdir, job->project);
+	job->python = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->python)));
 	GtkWidget *window = g_object_ref(a->window);
 	GeanyDocument *doc = document_get_current();
 	const gchar *filename = a->location ? a->location : DOC_VALID(doc) ? doc->file_name : NULL;
@@ -286,7 +332,6 @@ static void start_automatic(Assistant *a, const gchar *question)
 		g_object_unref(window);
 		return;
 	}
-	job->python = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->python)));
 	job->helper = g_build_filename(app->datadir, "insight", "tools", "ai_client.py", NULL);
 	job->debug_helper = g_build_filename(app->datadir, "insight", "tools", "ai_automatic_debug.py", NULL);
 	job->profile_helper = g_build_filename(app->datadir, "insight", "tools", "ai_automatic_profile.py", NULL);
@@ -339,6 +384,18 @@ static void console_language_debug(G_GNUC_UNUSED GtkButton *button, gpointer dat
 			insight_ai_workspace_relative(root, filename) : NULL;
 		gchar *cwd = NULL;
 		gchar *build = custom_build_slot(0) ? insight_experiment_configured_command(0, root, &cwd) : NULL;
+		const gchar *backend = insight_ai_language_backend(entry);
+		if (!build && backend && g_strcmp0(backend, "swift"))
+		{
+			GKeyFile *recipe = npm_recipe(gtk_entry_get_text(GTK_ENTRY(a->python)), root, entry);
+			if (recipe)
+			{
+				build = g_key_file_get_string(recipe, "recipe", "build", NULL);
+				g_free(cwd);
+				cwd = g_key_file_get_string(recipe, "recipe", "cwd", NULL);
+				g_key_file_unref(recipe);
+			}
+		}
 		insight_ai_language_debug(GTK_WIDGET(assistant_parent(a)), directory, commit, entry, build, cwd, NULL);
 		g_free(cwd);
 		g_free(build);
@@ -355,7 +412,7 @@ static void console_language_debug(G_GNUC_UNUSED GtkButton *button, gpointer dat
  * RU: Добавляет к помощнику проекта a запуск отладчика на сохранённой версии. */
 static void add_console_language_debug(Assistant *a)
 {
-	GtkWidget *button = gtk_button_new_with_label(insight_tr("Debug Swift / JS / TS…"));
+	GtkWidget *button = gtk_button_new_with_label(insight_tr("Debug Swift / JS / TS / Web…"));
 	gtk_widget_set_name(button, "insight-ai-console-language-debug");
 	gtk_box_pack_start(GTK_BOX(gtk_widget_get_parent(a->send)), button, FALSE, FALSE, 0);
 	g_signal_connect(button, "clicked", G_CALLBACK(console_language_debug), a);

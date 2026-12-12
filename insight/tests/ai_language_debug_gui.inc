@@ -8,6 +8,21 @@ static const gchar language_source[] = "function compute() {\n"
 	"    console.log(score);\n"
 	"}\ncompute();\n";
 
+static const gchar swift_language_source[] = "func compute(seed: Int = 1) -> Int {\n"
+	"    let score = seed\n"
+	"    precondition(score == 2, \"fixture before repair\")\n"
+	"    return score\n"
+	"}\n";
+static const gchar swift_relative[] = "Sources/Demo/Score.swift";
+static gboolean swift_fixture, browser_fixture;
+
+/* EN: Return the saved project path for the TypeScript or SwiftPM fixture.
+ * RU: Возвращает путь сохранённого файла теста TypeScript или SwiftPM. */
+static const gchar *language_source_path(void)
+{
+	return swift_fixture ? swift_relative : "source.ts";
+}
+
 /* EN: Return whether the test environment supplies a Node runtime supporting direct TypeScript.
  * RU: Проверяет наличие Node с непосредственным запуском TypeScript в тестовой среде. */
 static gboolean available_node(void)
@@ -25,34 +40,81 @@ static gboolean available_node(void)
 	return available;
 }
 
-/* EN: Save the original TypeScript as the fixture's active file.
- * RU: Сохраняет исходный TypeScript как активный файл теста. */
-static void language_prepare(void)
+/* EN: Save the original source and fixture inputs for use_swift or use_browser.
+ * RU: Сохраняет исходники и файлы теста для use_swift или use_browser. */
+static void language_prepare(gboolean use_swift, gboolean use_browser)
 {
+	swift_fixture = use_swift;
+	browser_fixture = use_browser;
 	g_free(path);
-	path = g_build_filename(root, "source.ts", NULL);
-	g_assert_true(g_file_set_contents(path, language_source, -1, NULL));
+	path = g_build_filename(root, language_source_path(), NULL);
+	if (use_swift)
+	{
+		gchar *folder = g_path_get_dirname(path);
+		g_assert_cmpint(g_mkdir_with_parents(folder, 0700), ==, 0);
+		gchar *main_path = g_build_filename(folder, "main.swift", NULL);
+		g_assert_true(g_file_set_contents(main_path, "let result = compute()\nprint(result)\n", -1, NULL));
+		gchar *manifest = g_build_filename(root, "Package.swift", NULL);
+		g_assert_true(g_file_set_contents(manifest, "// swift-tools-version: 5.9\nimport PackageDescription\n"
+			"let package = Package(name: \"Demo\", targets: [.executableTarget(name: \"Demo\")])\n", -1, NULL));
+		g_free(manifest);
+		g_free(main_path);
+		g_free(folder);
+	}
+	if (use_browser)
+	{
+		gchar *html = g_build_filename(root, "index.html", NULL);
+		gchar *script = g_build_filename(root, "build.cjs", NULL);
+		gchar *package = g_build_filename(root, "package.json", NULL);
+		g_assert_true(g_file_set_contents(html, "<!doctype html><script type=module src='web.js'></script>", -1, NULL));
+		g_assert_true(g_file_set_contents(script,
+			"const fs = require('node:fs');\n"
+			"const source = fs.readFileSync('source.ts', 'utf8');\n"
+			"fs.writeFileSync('web.js', source.replace(': number', '') + "
+			"'//# sourceMappingURL=web.js.map\\n');\n"
+			"fs.writeFileSync('web.js.map', JSON.stringify({version: 3, sources: ['source.ts'], "
+			"names: [], mappings: 'AAAA;AACA;AACA;AACA;AACA;AACA'}));\n", -1, NULL));
+		g_assert_true(g_file_set_contents(package, "{\"scripts\": {\"build\": \"node build.cjs\"}}\n", -1, NULL));
+		g_free(package);
+		g_free(script);
+		g_free(html);
+	}
+	g_assert_true(g_file_set_contents(path, use_swift ? swift_language_source : language_source, -1, NULL));
 }
 
-/* EN: Choose TypeScript for the automatic recipe. data is unused.
- * RU: Выбирает TypeScript для автоматического запуска. data не используется. */
+/* EN: Choose the matching debugger for the automatic recipe. data is unused.
+ * RU: Выбирает отладчик для автоматического запуска. data не используется. */
 static gboolean accept_language_automatic(G_GNUC_UNUSED gpointer data)
 {
 	GtkWidget *dialog = top("insight-ai-automatic-options");
 	if (!dialog)
 		return G_SOURCE_CONTINUE;
 	GtkComboBox *language = GTK_COMBO_BOX(named(dialog, "insight-ai-automatic-language"));
-	g_assert_cmpstr(gtk_combo_box_get_active_id(language), ==, "typescript");
+	g_assert_cmpstr(gtk_combo_box_get_active_id(language), ==, swift_fixture ? "swift" : "typescript");
 	GtkWidget *entry = named(dialog, "insight-ai-automatic-executable");
-	g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(entry)), ==, "source.ts");
-	gtk_entry_set_text(GTK_ENTRY(named(dialog, "insight-ai-automatic-arguments")), "\"argument with spaces\"");
+	if (swift_fixture)
+	{
+		g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(named(dialog, "insight-ai-automatic-build"))), ==, "swift build");
+		gtk_entry_set_text(GTK_ENTRY(entry), ".build/debug/Demo");
+		gtk_spin_button_set_value(GTK_SPIN_BUTTON(named(dialog, "insight-ai-automatic-timeout")), 75);
+	}
+	else
+		g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(entry)), ==, "source.ts");
+	if (browser_fixture)
+	{
+		g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(named(dialog, "insight-ai-automatic-build"))), ==, "npm run build");
+		g_assert_true(gtk_combo_box_set_active_id(language, "chromium"));
+		gtk_entry_set_text(GTK_ENTRY(entry), "index.html");
+	}
+	gtk_entry_set_text(GTK_ENTRY(named(dialog, "insight-ai-automatic-arguments")),
+		browser_fixture ? "200" : "\"argument with spaces\"");
 	gtk_spin_button_set_value(GTK_SPIN_BUTTON(named(dialog, "insight-ai-automatic-attempts")), 1);
 	gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
 	return G_SOURCE_REMOVE;
 }
 
-/* EN: Run the TypeScript fixture and verify the saved candidate, manual debugger and AI context.
- * RU: Запускает тест TypeScript и проверяет сохранённый вариант, ручной отладчик и контекст ИИ. */
+/* EN: Run the selected language fixture and verify the saved candidate, manual debugger and AI context.
+ * RU: Запускает тест выбранного языка и проверяет сохранённый вариант, ручной отладчик и контекст ИИ. */
 static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 {
 	static guint stage;
@@ -63,7 +125,9 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 	if (stage == 0)
 	{
 		source = document_find_by_filename(path);
-		gchar *saved = private_git_object("refs/heads/project-state:files/source.ts");
+		gchar *object = g_strconcat("refs/heads/project-state:files/", language_source_path(), NULL);
+		gchar *saved = private_git_object(object);
+		g_free(object);
 		if (!DOC_VALID(source) || !saved)
 		{
 			g_free(saved);
@@ -79,7 +143,7 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 		gtk_widget_destroy(saved_debugger);
 		gtk_combo_box_set_active_id(GTK_COMBO_BOX(named(assistant, "insight-ai-run-mode")), "automatic");
 		g_timeout_add(50, accept_language_automatic, NULL);
-		project_send("webdebug-auto", "Repair the TypeScript fixture.");
+		project_send(swift_fixture ? "swiftdebug-auto" : "webdebug-auto", "Repair the saved debugger fixture.");
 	}
 	else if (stage == 1)
 	{
@@ -89,7 +153,7 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 		GtkWidget *label = named(report, "insight-ai-automatic-result");
 		g_assert_cmpstr(gtk_label_get_text(GTK_LABEL(label)), ==, "A verified candidate is ready for review.");
 		gchar *evidence = report_diff_text(report, "insight-ai-automatic-output");
-		g_assert_nonnull(strstr(evidence, "source.ts:3"));
+		g_assert_nonnull(strstr(evidence, swift_fixture ? "Score.swift:3" : "source.ts:3"));
 		g_assert_nonnull(strstr(evidence, "score = 1"));
 		g_free(evidence);
 		experiment_click(report, "insight-ai-automatic-review");
@@ -99,9 +163,11 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 		manual = top("insight-ai-language-debug");
 		g_assert_nonnull(manual);
 		GtkComboBox *backend = GTK_COMBO_BOX(named(manual, "insight-ai-language-backend"));
-		g_assert_cmpstr(gtk_combo_box_get_active_id(backend), ==, "typescript");
+		const gchar *expected = swift_fixture ? "swift" : browser_fixture ? "chromium" : "typescript";
+		g_assert_cmpstr(gtk_combo_box_get_active_id(backend), ==, expected);
 		g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(named(manual, "insight-ai-language-args"))), ==,
-			"\"argument with spaces\"");
+			browser_fixture ? "200" : "\"argument with spaces\"");
+		gtk_entry_set_text(GTK_ENTRY(named(manual, "insight-ai-language-source")), language_source_path());
 		gtk_spin_button_set_value(GTK_SPIN_BUTTON(named(manual, "insight-ai-language-line")), 3);
 		experiment_click(manual, "insight-ai-language-observe");
 	}
@@ -112,20 +178,25 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 		gchar *output = report_diff_text(manual, "insight-ai-language-output");
 		g_assert_nonnull(strstr(output, "score = 2"));
 		g_free(output);
+		GtkWidget *locations = named(manual, "insight-ai-debug-locations");
+		gchar *marker = g_strconcat(language_source_path(), "\t3", NULL);
+		g_assert_true(gtk_combo_box_set_active_id(GTK_COMBO_BOX(locations), marker));
+		g_free(marker);
 		experiment_click(manual, "insight-ai-language-explain");
 		review = top("insight-ai-language-assistant");
 		g_assert_nonnull(review);
 		g_assert_cmpstr(gtk_combo_box_get_active_id(GTK_COMBO_BOX(named(review, "insight-ai-run-mode"))), ==, "review");
-		project_send("webdebug-analysis", "Explain the observation on the saved revision.");
+		project_send(swift_fixture ? "swiftdebug-analysis" : "webdebug-analysis",
+			"Explain the observation on the saved revision.");
 	}
 	else
 	{
 		if (g_object_get_data(G_OBJECT(review), "insight-ai-busy"))
 			return G_SOURCE_CONTINUE;
 		gchar *reply = text("insight-ai-answer");
-		g_assert_nonnull(strstr(reply, "Observed the repaired TypeScript at its exact commit."));
+		g_assert_nonnull(strstr(reply, "Observed repaired code at its exact commit."));
 		g_free(reply);
-		assert_source(language_source);
+		assert_source(swift_fixture ? swift_language_source : language_source);
 		gtk_widget_destroy(review);
 		gtk_widget_destroy(manual);
 		gtk_widget_destroy(experiment);

@@ -1,0 +1,192 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# EN: Exercise SwiftPM branches, npm worker stacks and Chromium source maps through the shipped tools.
+# RU: Проверяет ветки SwiftPM, стеки процессов npm и карты Chromium через поставляемые инструменты.
+from contextlib import redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+TOOLS = Path(__file__).resolve().parents[1] / 'tools'
+
+
+# EN: Run a literal command in cwd and return its combined UTF-8 output and status.
+# RU: Запускает command в cwd и возвращает общий вывод UTF-8 и статус.
+def invoke(cwd, *command):
+    return subprocess.run(command, cwd=cwd, timeout=100, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
+
+
+# EN: Replay debugger backend on target from root with optional typed observations.
+# RU: Повторяет отладку backend для target из root с необязательными observations.
+def replay(backend, root, target, observations=()):
+    arguments = [sys.executable, '-I', str(TOOLS / 'ai_automatic_debug.py'), backend, str(root),
+                 str(target), '20', str(len(observations))]
+    for source, line, action in observations:
+        arguments.extend((str(source), str(line), action, '0', '0', ''))
+    return invoke(root, *arguments)
+
+
+class Projects(unittest.TestCase):
+    # EN: Verify a nested npm package and a mapped stack from a real test worker subprocess.
+    # RU: Проверяет вложенный пакет npm и стек настоящего дочернего процесса с картой.
+    def test_npm(self):
+        if not (shutil.which('npm') and shutil.which('node')):
+            self.skipTest('Node and npm are required for a real npm project')
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            package = root / 'packages' / 'app'
+            package.mkdir(parents=True)
+            (package / 'package.json').write_text(json.dumps({'scripts': {
+                'build': 'node -e "console.log(42)"', 'test': 'node run.cjs'}}), encoding='utf-8')
+            (package / 'run.cjs').write_text(
+                "const { spawnSync } = require('node:child_process');\n"
+                "const test = spawnSync(process.execPath, ['worker.cjs'], {stdio: 'inherit'});\n"
+                "process.exitCode = test.status;\n", encoding='utf-8')
+            (package / 'worker.cjs').write_text(
+                "throw new Error('npm worker fixture');\n//# sourceMappingURL=worker.cjs.map\n", encoding='utf-8')
+            source = package / 'original.ts'
+            source.write_text("\n\nthrow new Error('npm worker fixture');\n", encoding='utf-8')
+            (package / 'worker.cjs.map').write_text(json.dumps({
+                'version': 3, 'sources': ['original.ts'], 'names': [], 'mappings': 'AAEA'}), encoding='utf-8')
+            result = invoke(root, sys.executable, '-I', str(TOOLS / 'ai_project_recipe.py'), str(root),
+                            str(source.relative_to(root)))
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn('cwd=packages/app', result.stdout)
+            self.assertIn('build=npm run build', result.stdout)
+            result = invoke(package, *result.stdout.split('test=', 1)[1].strip().split())
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn('original.ts:3:1', result.stdout)
+
+    # EN: Verify Node sampling identifies a project function and reports a navigable source path.
+    # RU: Проверяет, что семплы Node находят функцию проекта и путь к исходнику.
+    def test_node_cpu(self):
+        if not shutil.which('node'):
+            self.skipTest('Node is required for profiling')
+        available = invoke(Path.cwd(), 'node', '-p',
+                           "process.allowedNodeEnvironmentFlags.has('--cpu-prof-dir')")
+        if available.stdout.strip() != 'true':
+            self.skipTest('Node does not support CPU profiling via NODE_OPTIONS')
+        with tempfile.TemporaryDirectory(prefix='node cpu ') as work:
+            root = Path(work).resolve()
+            (root / 'work.cjs').write_text(
+                'function batchScore() {\n'
+                '    const start = Date.now();\n'
+                '    while (Date.now() - start < 120) {}\n'
+                '}\nbatchScore();\n', encoding='utf-8')
+            folder = root / 'profiles'
+            folder.mkdir()
+            profiler = runpy.run_path(str(TOOLS / 'ai_node_profile.py'))['profile']
+            previous = Path.cwd()
+            output = io.StringIO()
+            try:
+                os.chdir(root)
+                with redirect_stdout(output):
+                    captured = profiler(root, ['node', 'work.cjs'], folder)
+            finally:
+                os.chdir(previous)
+            self.assertTrue(captured, output.getvalue())
+            self.assertIn('batchScore\twork.cjs\t1', output.getvalue())
+
+    # EN: Verify a real Chromium page reports uncaught errors and stops on mapped TypeScript.
+    # RU: Проверяет, что реальная страница Chromium возвращает исключения и точки в TypeScript.
+    def test_chromium(self):
+        if not os.environ.get('GEANY_INSIGHT_CHROMIUM'):
+            self.skipTest('Set GEANY_INSIGHT_CHROMIUM to exercise a real browser')
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            dist = root / 'dist'
+            dist.mkdir()
+            entry = dist / 'index.html'
+            entry.write_text('<!doctype html><script type=module src="site.js"></script>', encoding='utf-8')
+            (dist / 'site.js').write_text(
+                'function compute() {\n let score = 1;\n score += 2;\n console.log(score);\n'
+                ' throw new Error("browser repair fixture");\n}\ncompute();\n'
+                '//# sourceMappingURL=site.js.map\n', encoding='utf-8')
+            (dist / 'site.js.map').write_text(json.dumps({
+                'version': 3, 'sources': ['../site.ts'], 'names': [],
+                'mappings': 'AAAA;AAEA;AACA;AACA;AACA;AACA;AACA'}), encoding='utf-8')
+            source = root / 'site.ts'
+            source.write_text(
+                'function compute(): void {\n\n let score: number = 1;\n score += 2;\n console.log(score);\n'
+                ' throw new Error("browser repair fixture");\n}\ncompute();\n', encoding='utf-8')
+            failed = replay('chromium', root, entry)
+            self.assertEqual(failed.returncode, 1, failed.stdout)
+            self.assertIn('browser repair fixture', failed.stdout)
+            self.assertIn('SOURCE\tsite.ts\t6', failed.stdout)
+            probe = replay('chromium', root, entry, [(source, 4, 'inspect'), ('', 0, 'next')])
+            self.assertEqual(probe.returncode, 0, probe.stdout)
+            self.assertIn('SOURCE\tsite.ts\t4', probe.stdout)
+            self.assertIn('score = 1', probe.stdout)
+            self.assertIn('score = 3', probe.stdout)
+            (dist / 'site.js').write_text('console.log("repaired browser fixture");\n', encoding='utf-8')
+            repaired = replay('chromium', root, entry)
+            self.assertEqual(repaired.returncode, 0, repaired.stdout)
+            self.assertIn('repaired browser fixture', repaired.stdout)
+
+    # EN: Build and verify two Git revisions of a real SwiftPM package under a matching LLDB.
+    # RU: Собирает и проверяет две Git-версии настоящего SwiftPM пакета в подходящем LLDB.
+    def test_swiftpm(self):
+        if not os.environ.get('GEANY_RUN_REAL_SWIFT_DEBUG'):
+            self.skipTest('Set GEANY_RUN_REAL_SWIFT_DEBUG for the real Swift toolchain')
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            source = self.write_swift_demo(root)
+            for args in (('init', '-q'), ('add', '.'), ('commit', '-qm', 'Baseline')):
+                git = invoke(root, 'git', '-c', 'user.email=fixture@example.invalid',
+                             '-c', 'user.name=Local fixture', *args)
+                self.assertEqual(git.returncode, 0, git.stdout)
+            baseline = invoke(root, 'git', 'rev-parse', 'HEAD').stdout.strip()
+            self.swift_build(root)
+            failed = replay('swift', root, root / '.build' / 'debug' / 'Demo')
+            self.assertNotEqual(failed.returncode, 0, failed.stdout)
+            self.assertIn('Score.swift', failed.stdout)
+            self.assertIn('fixture SwiftPM crash', failed.stdout)
+            original = source.read_text(encoding='utf-8')
+            git = invoke(root, 'git', 'switch', '-qc', 'repair')
+            self.assertEqual(git.returncode, 0, git.stdout)
+            source.write_text(original.replace('seed: Int = 1', 'seed: Int = 2'), encoding='utf-8')
+            git = invoke(root, 'git', '-c', 'user.email=fixture@example.invalid',
+                         '-c', 'user.name=Local fixture', 'commit', '-qam', 'Repair')
+            self.assertEqual(git.returncode, 0, git.stdout)
+            self.swift_build(root)
+            passed = replay('swift', root, root / '.build' / 'debug' / 'Demo')
+            self.assertEqual(passed.returncode, 0, passed.stdout)
+            self.assertIn('SwiftPM result 2', passed.stdout)
+            observed = replay('swift', root, root / '.build' / 'debug' / 'Demo', [(source, 3, 'inspect')])
+            self.assertEqual(observed.returncode, 0, observed.stdout)
+            self.assertIn(f'{source}:3', observed.stdout)
+            self.assertIn('value', observed.stdout)
+            self.assertEqual(invoke(root, 'git', 'show', f'{baseline}:Sources/Demo/Score.swift').stdout, original)
+
+    # EN: Write the dependency-free Swift package in root and return its original failing source.
+    # RU: Записывает в root пакет Swift без зависимостей и возвращает файл с исходным падением.
+    def write_swift_demo(self, root):
+        (root / 'Package.swift').write_text(
+            '// swift-tools-version: 5.9\nimport PackageDescription\n'
+            'let package = Package(name: "Demo", targets: [.executableTarget(name: "Demo")])\n', encoding='utf-8')
+        folder = root / 'Sources' / 'Demo'
+        folder.mkdir(parents=True)
+        (folder / 'main.swift').write_text('print("SwiftPM result \\(score())")\n', encoding='utf-8')
+        source = folder / 'Score.swift'
+        source.write_text('func score(seed: Int = 1) -> Int {\n'
+                          '    let value = seed\n    precondition(value == 2, "fixture SwiftPM crash")\n'
+                          '    return value\n}\n', encoding='utf-8')
+        return source
+
+    # EN: Build the Swift package in root and preserve compiler diagnostics on failure.
+    # RU: Собирает пакет Swift из root и сохраняет диагностику при сбое.
+    def swift_build(self, root):
+        result = invoke(root, 'swift', 'build', '-c', 'debug')
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

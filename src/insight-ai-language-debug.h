@@ -13,4 +13,6 @@ void insight_ai_language_debug(GtkWidget *parent, const gchar *directory, const 
 	const gchar *entry, const gchar *build, const gchar *cwd, const InsightAiAutomatic *running);
 void insight_ai_language_reply(GtkWidget *parent, const gchar *directory, const gchar *commit,
 	const gchar *entry, const gchar *output, const InsightAiAutomatic *job);
+GtkWidget *insight_ai_debug_sources(GtkWindow *parent, const gchar *directory);
+void insight_ai_debug_sources_update(GtkWidget *bar, const gchar *commit, const gchar *output);
 #endif

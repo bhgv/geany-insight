@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="190" viewBox="0 0 760 190" role="img" aria-labelledby="name">
+  <title id="name">Saved trials with paired measurements and a source diff</title>
+  <rect x="1" y="1" width="758" height="188" rx="14" fill="#f3f6fa" stroke="#cad4e0"/>
+  <g font-family="sans-serif" font-size="17" text-anchor="middle" fill="#1e344f">
+    <text x="192" y="32">Версия A / Revision A</text>
+    <text x="570" y="32">Версия B / Revision B</text>
+    <text x="381" y="85">A · B</text>
+    <text x="381" y="107">B · A</text>
+    <text x="192" y="111">Тесты / Tests</text>
+    <text x="570" y="111">Тесты / Tests</text>
+    <text x="192" y="139">Замеры / Samples</text>
+    <text x="570" y="139">Замеры / Samples</text>
+    <text x="381" y="174">Дифф исходников / Source diff</text>
+  </g>
+  <g stroke="#385675" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M92 67h201m176 0h199"/>
+    <path d="M297 97h50m69 0h50m-122-4 4 4-4 4m122-8 4 4-4 4"/>
+    <path d="M195 149v19h61m314-19v19h-60"/>
+  </g>
+  <circle cx="92" cy="67" r="6" fill="#426d9b"/>
+  <circle cx="668" cy="67" r="6" fill="#22745e"/>
+</svg>

@@ -5,3 +5,6 @@
 - [Automatic debugging and benchmarking](en/automatic-ai-tutorial.md)
 - [Автоматическая отладка и замеры](ru/automatic-ai-tutorial.md)
 - [AI and experiments tutorial / Практикум по ИИ и экспериментам](ai-experiments-tutorial.md)
+
+- [Исправить падение в SwiftPM](ru/automatic-ai-tutorial.md#исправить-падение-в-swiftpm)
+- [Сравнить две правки TypeScript по тестам и времени](ru/automatic-ai-tutorial.md#сравнить-две-правки-typescript-по-тестам-и-времени)

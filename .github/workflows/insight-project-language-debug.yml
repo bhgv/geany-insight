@@ -1,0 +1,50 @@
+# EN: Exercise SwiftPM and Chromium with the platform's installed runtime and debugger.
+# RU: Проверяет SwiftPM и Chromium с установленными рантаймом и отладчиком платформы.
+name: Insight SwiftPM, npm and Chromium debugging
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/insight-project-language-debug.yml
+      - insight/tools/ai_*observe*
+      - insight/tools/ai_automatic_debug.py
+      - insight/tools/ai_node_profile.py
+      - insight/tools/ai_project_recipe.py
+      - insight/tests/project_language_debug_test.py
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  project-debug:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Locate Swift and platform LLDB
+        run: |
+          swift --version
+          if [[ "$RUNNER_OS" == 'macOS' ]]; then
+            adapter="$(xcrun --find lldb-dap || xcrun --find lldb-vscode)"
+          else
+            adapter="$(dirname "$(realpath "$(command -v swiftc)")")/lldb-dap"
+          fi
+          test -x "$adapter"
+          echo "GEANY_INSIGHT_LLDB_DAP=$adapter" >> "$GITHUB_ENV"
+      - name: Locate Chromium on Linux
+        if: runner.os == 'Linux'
+        run: |
+          chrome="$(command -v google-chrome)"
+          "$chrome" --version
+          echo "GEANY_INSIGHT_CHROMIUM=$chrome" >> "$GITHUB_ENV"
+      - name: Build SwiftPM and exercise the real debugger, npm worker and available browser
+        env:
+          GEANY_RUN_REAL_SWIFT_DEBUG: '1'
+        run: python3 -I insight/tests/project_language_debug_test.py

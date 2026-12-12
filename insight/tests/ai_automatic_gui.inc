@@ -56,6 +56,36 @@ static gboolean accept_automatic(gpointer data)
 	return G_SOURCE_REMOVE;
 }
 
+/* EN: Accept the first candidate in the comparison chooser and check the saved pair and diff. data is unused.
+ * RU: Принимает первого кандидата и проверяет сохранённую пару и дифф. data не используется. */
+static gboolean verify_comparison(G_GNUC_UNUSED gpointer data)
+{
+	GtkWidget *pair = top("insight-ai-automatic-pair");
+	if (!pair)
+	{
+		GtkWidget *chooser = top("insight-ai-automatic-pair-chooser");
+		if (chooser)
+		{
+			GtkComboBox *choices = GTK_COMBO_BOX(named(chooser, "insight-ai-automatic-pair-choices"));
+			g_assert_true(gtk_combo_box_set_active_id(choices, "trial-1"));
+			gtk_dialog_response(GTK_DIALOG(chooser), GTK_RESPONSE_ACCEPT);
+		}
+		return G_SOURCE_CONTINUE;
+	}
+	GtkWidget *diff = top("insight-project-history-diff");
+	if (diff)
+	{
+		gtk_widget_destroy(diff);
+		gtk_dialog_response(GTK_DIALOG(pair), GTK_RESPONSE_CLOSE);
+		return G_SOURCE_REMOVE;
+	}
+	g_assert_nonnull(strstr(gtk_label_get_text(GTK_LABEL(named(pair, "insight-ai-automatic-pair-timing"))), "Paired median"));
+	GtkTreeView *hotspots = GTK_TREE_VIEW(named(pair, "insight-ai-trial-profile-comparison"));
+	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(hotspots), NULL), ==, 2);
+	gtk_dialog_response(GTK_DIALOG(pair), 1);
+	return G_SOURCE_CONTINUE;
+}
+
 /* EN: Check attempts, preferred timing and no writes to the original project, then verify cancellation.
  * data is unused. Return G_SOURCE_REMOVE when the GTK fixture is complete.
  * RU: Проверяет попытки, лучший замер, сохранность проекта и отмену. data не используется.
@@ -141,6 +171,8 @@ static gboolean automatic_step(G_GNUC_UNUSED gpointer data)
 		output = report_diff_text(report, "insight-ai-automatic-output");
 		g_assert_nonnull(strstr(output, "Paired reference runs"));
 		g_free(output);
+		g_timeout_add(50, verify_comparison, NULL);
+		experiment_click(report, "insight-ai-automatic-compare");
 		GtkTreeView *hotspots = GTK_TREE_VIEW(named(report, "insight-ai-automatic-hotspots"));
 		g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(hotspots), NULL), ==, 2);
 		GtkTreePath *hotspot = gtk_tree_path_new_from_indices(0, -1);

@@ -151,6 +151,15 @@ function write(text) {
     fs.writeSync(1, String(text).slice(0, 4000) + '\n');
 }
 
+/* EN: Emit a saved source marker for location under root when its path is safe to display.
+ * RU: Печатает метку location внутри root, если путь можно показать. */
+function sourceMarker(root, location) {
+    if (!inProject(root, location.file)) return;
+    const relative = path.relative(root, location.file).split(path.sep).join('/');
+    if (!/[\t\r\n]/.test(relative))
+        write(`SOURCE\t${relative}\t${location.line}`);
+}
+
 class Inspector {
     /* EN: Prepare the typed plan from config and track loaded scripts in the main thread.
      * RU: Готовит план из config и отслеживает исходники основного потока. */
@@ -274,7 +283,10 @@ class Inspector {
     async inspect(frames, index) {
         for (const [n, frame] of frames.slice(0, 16).entries()) {
             const location = this.location(frame);
-            if (location) write(`#${n} ${location.file}:${location.line} · ${frame.functionName || '<module>'}`);
+            if (location) {
+                write(`#${n} ${location.file}:${location.line} · ${frame.functionName || '<module>'}`);
+                sourceMarker(this.config.root, location);
+            }
         }
         const selected = frames[index];
         if (!selected) return;
@@ -432,9 +444,13 @@ async function run(config) {
     }
 }
 
-run(JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))).then(status => {
-    process.exitCode = status;
-}, error => {
-    write(error.message);
-    process.exitCode = 2;
-});
+module.exports = {Inspector, inProject, localFile, operations, sourceMarker, write};
+
+if (require.main === module) {
+    run(JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))).then(status => {
+        process.exitCode = status;
+    }, error => {
+        write(error.message);
+        process.exitCode = 2;
+    });
+}

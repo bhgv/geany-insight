@@ -158,9 +158,9 @@ def swift_tool(variable, names, alongside=None):
     return None
 
 
-# EN: Inspect saved thread and frame data on dap, optionally collecting all thread stacks.
-# RU: Показывает поток и кадр point в dap, при необходимости снимает стеки всех потоков.
-def inspect(dap, point, thread, all_threads=False):
+# EN: Inspect dap thread and frame data. Mark files in root and optionally collect all thread stacks.
+# RU: Показывает поток и кадр point в dap. Помечает файлы из root, по выбору снимает все стеки.
+def inspect(dap, root, point, thread, all_threads=False):
     threads = dap.request('threads').get('threads', [])
     if not threads:
         return
@@ -175,6 +175,13 @@ def inspect(dap, point, thread, all_threads=False):
             source = (frame.get('source') or {}).get('path')
             location = f'{source}:{frame.get("line", 0)}' if source else ''
             print(f'#{index} {location} · {frame.get("name", "")}'[:1200], flush=True)
+            if source and frame.get('line', 0) > 0:
+                try:
+                    relative = Path(source).resolve().relative_to(root).as_posix()
+                    if not any(character in relative for character in '\t\r\n'):
+                        print(f'SOURCE\t{relative}\t{frame["line"]}', flush=True)
+                except (ValueError, OSError):
+                    pass
         frame = point.get('frame', 0)
         if identifier == selected and frame < len(frames):
             scopes = dap.request('scopes', frameId=frames[frame]['id']).get('scopes', [])
@@ -220,7 +227,7 @@ def swift_session(adapter, root, target, args, observations, timeout):
             if event == 'stopped':
                 thread = body.get('threadId', 0)
                 print(body.get('description') or body.get('reason') or 'Swift program stopped.', flush=True)
-                inspect(dap, {}, thread, all_threads=True)
+                inspect(dap, root, {}, thread, all_threads=True)
                 return 1
             return dap.exit_code if dap.exit_code is not None else 0
 
@@ -237,7 +244,7 @@ def swift_session(adapter, root, target, args, observations, timeout):
             reason = body.get('reason')
             if reason == 'exception':
                 print(body.get('description') or 'Swift exception', flush=True)
-                inspect(dap, point, thread, all_threads=True)
+                inspect(dap, root, point, thread, all_threads=True)
                 return 1
             if point['step'] == 'continue':
                 if index + 1 < len(observations) and observations[index + 1]['file']:
@@ -255,9 +262,9 @@ def swift_session(adapter, root, target, args, observations, timeout):
                 thread = body.get('threadId') or thread
             if body.get('reason') == 'exception':
                 print(body.get('description') or 'Swift exception', flush=True)
-                inspect(dap, point, body.get('threadId') or thread, all_threads=True)
+                inspect(dap, root, point, body.get('threadId') or thread, all_threads=True)
                 return 1
-            inspect(dap, point, body.get('threadId') or thread)
+            inspect(dap, root, point, body.get('threadId') or thread)
         return 0
     except TimeoutError:
         print('Swift LLDB timed out; attempting to collect thread stacks.', flush=True)
@@ -270,7 +277,7 @@ def swift_session(adapter, root, target, args, observations, timeout):
                 dap.request('pause', threadId=thread)
                 event, body = dap.event(endings)
                 if event == 'stopped':
-                    inspect(dap, {}, body.get('threadId') or thread, all_threads=True)
+                    inspect(dap, root, {}, body.get('threadId') or thread, all_threads=True)
         except (TimeoutError, EOFError, OSError, ValueError):
             pass
         return 124

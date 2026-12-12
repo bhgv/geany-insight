@@ -98,6 +98,7 @@ Select the debugger explicitly. For scripts and Java, enter the project-relative
 | Swift | `App.swift` or `.build/debug/App` | LLDB DAP frames, steps and locals |
 | JavaScript | `app.js`, `app.mjs` or `app.cjs` | Node Inspector breakpoints, steps and variables |
 | TypeScript | `app.ts` or `dist/app.js` | Node Inspector breakpoints in original TypeScript |
+| Chromium | `dist/index.html` | Console, exceptions, source-mapped frames, breakpoints and steps |
 
 The assistant replays ordered observations on one saved revision. Give programs with variable inputs repeatable arguments and tests.
 
@@ -108,6 +109,107 @@ For a standalone Swift file, select **Swift (LLDB)** and enter `App.swift`. Gean
 Use Node.js 22 or later for JavaScript and TypeScript debugging. Node.js 22.6+ can run TypeScript directly when the language features only need types removed. For TSX, `tsconfig.json` settings or TypeScript syntax requiring compilation, use your build with local source maps and select the emitted `dist/app.js`. Set breakpoints in the original `src/app.ts`. Set `GEANY_INSIGHT_NODE` to choose a different Node executable.
 
 - In **Automatic** mode, choose the debugger and entry in the run dialog. The assistant uses observations alongside build and test output. **Open manual debugger** during a pause opens the same saved commit with the same launch recipe.
-- In **Semi-automatic** mode, choose **Debug Swift / JS / TS…** in the project console, the AI experiment review or its saved checks. Set the source file and breakpoint line. Use a zero line to continue the observation sequence on that commit. **Send output to AI…** opens the assistant with the debugger log and the sources at that commit.
+- In **Semi-automatic** mode, choose **Debug Swift / JS / TS / Web…** in the project console, the AI experiment review or its saved checks. Set the source file and breakpoint line. Use a zero line to continue the observation sequence on that commit. **Send output to AI…** opens the assistant with the debugger log and the sources at that commit.
 
 [More AI and experiment exercises](ai-experiments-tutorial.md)
+
+## Fix a SwiftPM crash
+
+Create a Geany project in an empty folder and save the following three project files.
+
+`Package.swift`
+
+```swift
+// swift-tools-version: 5.9
+import PackageDescription
+
+let package = Package(name: "Demo", targets: [.executableTarget(name: "Demo")])
+```
+
+`Sources/Demo/main.swift`
+
+```swift
+print("Item count: \(itemCount(["a", "b"]))")
+```
+
+`Sources/Demo/Count.swift`
+
+```swift
+func itemCount(_ items: [String]) -> Int {
+    let count = items.count - 1
+    precondition(count == items.count, "Wrong item count")
+    return count
+}
+```
+
+1. Open `Count.swift`, select **Automatic** in the assistant and ask “Find the crash in LLDB. Inspect count before the precondition and fix the calculation while preserving the precondition.”
+2. Select **Swift (LLDB)** with `swift build` and `.build/debug/Demo`. Leave the test command empty for this exercise. The original executable stops at the failure. The repaired executable prints `Item count: 2`.
+3. Compare the original and repaired trials. Use **Open recorded source** for the failure location. From **Review AI changes**, open the manual debugger with source `Sources/Demo/Count.swift`, line 3. After the observation, **Send output to AI…** opens a follow-up on the same saved revision.
+
+## Compare two TypeScript fixes by tests and timing
+
+Use Node.js 24 and create a project with these four files. The example uses built-in Node modules.
+
+`package.json`
+
+```json
+{
+  "type": "module",
+  "scripts": {
+    "test": "node --test score.test.ts",
+    "bench": "node bench.ts"
+  }
+}
+```
+
+`score.ts`
+
+```typescript
+export function unique(items: number[]): number[] {
+    const seen: number[] = [];
+    for (const item of items) {
+        if (!seen.includes(item)) {
+            seen.push(item);
+        }
+    }
+    return seen;
+}
+```
+
+`score.test.ts`
+
+```typescript
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { unique } from "./score.ts";
+
+test("deduplicate in input order", () => {
+    assert.deepEqual(unique([3, 1, 3, 2, 1]), [3, 1, 2]);
+    assert.deepEqual(unique([]), []);
+});
+```
+
+`bench.ts`
+
+```typescript
+import { unique } from "./score.ts";
+
+const values = Array.from({ length: 60_000 }, (_, i) => (i * 13) % 20_000);
+for (let run = 0; run < 3; run++) {
+    if (unique(values).length !== 20_000) {
+        throw new Error("Wrong count of unique values");
+    }
+}
+```
+
+1. Open `score.ts` and ask the automatic assistant “Try two implementations that speed up unique. Keep input order and preserve the tests and workload.” Choose **TypeScript (Node.js)**, two attempts, `npm run bench` as the benchmark command and profiling. Geany suggests a test command from `package.json`. You can leave the debugger entry empty for this run.
+2. Select the second attempt, open **Compare automatic trials** and choose the first attempt. Compare test outcomes, five timing samples and hotspots. The percentage is shown when the revisions were measured as a pair. Node CPU weights show shares of samples within project code.
+3. Select `score.ts` and choose **Show source diff**. Use **Continue from first** to explore the first approach further. Both original attempts remain in the experiment history.
+
+![Paired measurements and saved revisions](../media/automatic-trial-comparison.svg)
+
+## Run browser JavaScript or TypeScript
+
+Choose **JavaScript / TypeScript (Chromium)** and enter the project's HTML path, for example `dist/index.html`. If it needs compiling, enter the build command and enable source maps in the compiler. Chromium uses a separate profile while Geany serves the HTML directory through a temporary local address. The browser mode works with the HTML and static assets in that directory. A TypeScript breakpoint can use the original `src/app.ts` file from the map.
+
+Optionally enter the post-load observation time in milliseconds as the program argument, for example `1500`. Console messages, uncaught exceptions and load errors go to the trial log. **Open recorded source** opens the mapped line from the checked commit. In semi-automatic mode you can add breakpoints and steps, then send the output to the assistant. Set `GEANY_INSIGHT_CHROMIUM` to choose a browser binary.

@@ -4512,3 +4512,20 @@ Open the original project to review this debugger output.	Откройте ис�
 Debugger follow-up	Продолжение отладки с ИИ
 Explain the debugger output and propose a fix if needed.	Разбери вывод отладчика и предложи исправление при необходимости.
 The assistant will use the saved debugger revision.	Помощник будет работать с сохранённой версией отладчика.
+Choose another automatic trial	Выберите другую попытку
+Compare automatic trials	Сравнить попытки автоматики
+Continue from first	Продолжить с первой версии
+Continue from second	Продолжить со второй версии
+First revision	Первая версия
+Hotspot weights from the recorded profiles	Горячие места по сохранённым профилям
+JavaScript / TypeScript (Chromium)	JavaScript / TypeScript (Chromium)
+No function measurements were recorded for these trials.	Для этих попыток замеры функций не записаны.
+Node CPU	CPU Node.js
+Profile CPU and peak allocations	Профилировать CPU и пиковые выделения памяти
+Profile · Function · File	Профиль · Функция · Файл
+Second revision	Вторая версия
+Show source diff	Показать дифф исходников
+These revisions have no recorded head-to-head timing.	Для этих версий парный замер не записан.
+Open recorded source	Открыть сохранённый исходник
+Debug Swift / JS / TS / Web…	Отладить Swift / JS / TS / веб…
+Swift, Node and Chromium debugger	Отладчик Swift, Node и Chromium
