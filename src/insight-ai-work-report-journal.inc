@@ -46,15 +46,16 @@ static void journal_select(G_GNUC_UNUSED GtkTreeSelection *selection, gpointer d
 	gtk_list_store_clear(view->journal_file_table);
 	gtk_widget_set_sensitive(view->journal_ai, event && event->ai);
 	const gchar *hint = "";
-	if (event && !event->ai)
+	if (event)
 	{
-		hint = event->limited ? "Some file details are unavailable. Double-click a listed file to compare it." :
-			"Double-click a file to compare its versions for this operation.";
+		if (!event->ai)
+			hint = event->limited ? "Some file details are unavailable. Double-click a listed file to compare it." :
+				"Double-click a file to compare its versions for this operation.";
 		for (guint n = 0; event->files && n < event->files->len; n++)
 		{
 			const ReportEventFile *file = &g_array_index(event->files, ReportEventFile, n);
 			gtk_list_store_insert_with_values(view->journal_file_table, NULL, -1,
-				0, file->path, 1, insight_tr(journal_operations[file->operation]), 2, file, -1);
+				0, file->path, 1, insight_tr(event->ai ? "AI change" : journal_operations[file->operation]), 2, file, -1);
 		}
 	}
 	gtk_label_set_text(GTK_LABEL(view->journal_hint), insight_tr(hint));
@@ -65,7 +66,7 @@ static void journal_select(G_GNUC_UNUSED GtkTreeSelection *selection, gpointer d
 static void journal_show_ai(WorkReport *view, const ReportEvent *event)
 {
 	if (event && event->ai)
-		insight_ai_changes_show_commit(view->window, view->directory, event->commit, event->timestamp);
+		insight_ai_changes_show_commit(view->window, view->directory, event->commit, event->timestamp, -1);
 }
 
 /* EN: Open the AI request selected in data. button is unused.
@@ -91,8 +92,8 @@ static void journal_activate(GtkTreeView *list, GtkTreePath *path,
 	}
 }
 
-/* EN: Compare the exact file operation at path in list for report data. column is unused.
- * RU: Сравнивает версии для операции по строке path списка list в отчёте data. column не используется. */
+/* EN: Compare the operation at path in list, or open the AI request for that file in report data. column is unused.
+ * RU: Сравнивает версии строки path списка list или открывает запрос ИИ по файлу в data. column не используется. */
 static void journal_file_activate(GtkTreeView *list, GtkTreePath *path,
 	G_GNUC_UNUSED GtkTreeViewColumn *column, gpointer data)
 {
@@ -104,6 +105,12 @@ static void journal_file_activate(GtkTreeView *list, GtkTreePath *path,
 		return;
 	const ReportEventFile *file;
 	gtk_tree_model_get(model, &row, 2, &file, -1);
+	if (event->ai)
+	{
+		insight_ai_changes_show_commit(view->window, view->directory, event->commit, event->timestamp,
+			file->ai_file_index);
+		return;
+	}
 	gchar *stamp = journal_time(event);
 	gchar *scope = g_strdup_printf("%s\n%s", stamp, insight_tr(journal_operations[file->operation]));
 	report_start_diff(view, file->path, file->operation == ADDED ? NULL : event->parent,

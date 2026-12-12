@@ -37,7 +37,7 @@ typedef struct
 typedef struct
 {
 	const gchar *path;
-	guint operation;
+	guint operation, ai_file_index;
 } ReportEventFile;
 
 typedef struct

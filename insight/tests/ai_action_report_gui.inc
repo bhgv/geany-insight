@@ -200,8 +200,18 @@ static void compare_journal_ai(GtkWidget *report)
 			gtk_tree_path_free(path);
 			GtkWidget *button = named(report, "insight-ai-work-report-journal-ai");
 			g_assert_true(gtk_widget_get_sensitive(button));
+			GtkTreeView *files = GTK_TREE_VIEW(named(report, "insight-ai-work-report-journal-files"));
+			GtkTreeModel *file_model = gtk_tree_view_get_model(files);
+			GtkTreeIter file_row;
+			g_assert_true(gtk_tree_model_get_iter_first(file_model, &file_row));
+			gchar *file;
+			gtk_tree_model_get(file_model, &file_row, 0, &file, -1);
+			g_assert_true(g_str_has_suffix(file, "source.c"));
+			g_free(file);
+			GtkTreePath *first = gtk_tree_path_new_first();
 			g_timeout_add(50, open_journal_ai, NULL);
-			gtk_button_clicked(GTK_BUTTON(button));
+			gtk_tree_view_row_activated(files, first, gtk_tree_view_get_column(files, 0));
+			gtk_tree_path_free(first);
 			return;
 		}
 	}

@@ -316,9 +316,9 @@ static void change_selected(GtkComboBox *combo, gpointer data)
 	gtk_dialog_set_response_sensitive(GTK_DIALOG(browser->dialog), GTK_RESPONSE_ACCEPT, count > 0);
 }
 
-/* EN: Show owned records from directory in a dialog attached to parent and compare the selected file.
- * RU: Показывает записи records из directory в диалоге parent и сравнивает выбранный файл. */
-static void show_change_records(GtkWidget *parent, gchar *directory, GPtrArray *records)
+/* EN: Show owned records from directory in a dialog attached to parent, preselect file_index if nonnegative, and compare the selected file.
+ * RU: Показывает записи records из directory в диалоге parent, выбирает file_index при неотрицательном значении и сравнивает выбранный файл. */
+static void show_change_records(GtkWidget *parent, gchar *directory, GPtrArray *records, gint file_index)
 {
 	ChangeBrowser browser = {.directory = directory, .records = records};
 	browser.dialog = gtk_dialog_new_with_buttons(insight_tr("AI project changes"), GTK_WINDOW(parent),
@@ -355,6 +355,12 @@ static void show_change_records(GtkWidget *parent, gchar *directory, GPtrArray *
 	}
 	g_signal_connect(changes, "changed", G_CALLBACK(change_selected), &browser);
 	gtk_combo_box_set_active(GTK_COMBO_BOX(changes), 0);
+	if (file_index >= 0)
+	{
+		gchar *group = g_strdup_printf("file-%d", file_index);
+		gtk_combo_box_set_active_id(GTK_COMBO_BOX(browser.files), group);
+		g_free(group);
+	}
 	if (!browser.records->len)
 	{
 		gtk_text_buffer_set_text(browser.request, insight_tr("This project has no applied AI changes."), -1);
@@ -396,12 +402,13 @@ void insight_ai_changes_show(void)
 		return;
 	}
 	gchar *directory = insight_project_db_history_path(app->configdir, app->project->file_name);
-	show_change_records(main_widgets.window, directory, collect_records(directory));
+	show_change_records(main_widgets.window, directory, collect_records(directory), -1);
 }
 
-/* EN: Show only commit from directory with its timestamp in a dialog attached to parent.
- * RU: Показывает только коммит commit из directory с временем timestamp в диалоге parent. */
-void insight_ai_changes_show_commit(GtkWidget *parent, const gchar *directory, const gchar *commit, gint64 timestamp)
+/* EN: Show only commit from directory with its timestamp in a dialog attached to parent. file_index preselects a file, or -1 uses the default.
+ * RU: Показывает только коммит commit из directory с временем timestamp в диалоге parent. file_index задаёт файл или -1 для выбора по умолчанию. */
+void insight_ai_changes_show_commit(GtkWidget *parent, const gchar *directory, const gchar *commit,
+	gint64 timestamp, gint file_index)
 {
 	GPtrArray *records = g_ptr_array_new_with_free_func(free_record);
 	ChangeRecord *record = g_new0(ChangeRecord, 1);
@@ -409,5 +416,5 @@ void insight_ai_changes_show_commit(GtkWidget *parent, const gchar *directory, c
 	record->time = timestamp;
 	record->git = TRUE;
 	g_ptr_array_add(records, record);
-	show_change_records(parent, g_strdup(directory), records);
+	show_change_records(parent, g_strdup(directory), records, file_index);
 }

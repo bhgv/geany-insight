@@ -123,7 +123,7 @@ static void count_path(WorkReport *view, ReportEvent *event, const gchar *path, 
 	}
 	if (!event->files)
 		event->files = g_array_new(FALSE, FALSE, sizeof(ReportEventFile));
-	ReportEventFile file = {g_string_chunk_insert_const(view->revisions, relative), operation};
+	ReportEventFile file = {g_string_chunk_insert_const(view->revisions, relative), operation, 0};
 	g_array_append_val(event->files, file);
 	view->event_details++;
 }
@@ -186,7 +186,7 @@ static void index_ai_event(WorkReport *view, ReportEvent *event)
 		{
 			if (!event->files)
 				event->files = g_array_new(FALSE, FALSE, sizeof(ReportEventFile));
-			ReportEventFile file = {g_string_chunk_insert_const(view->revisions, path), AI_BATCHES};
+			ReportEventFile file = {g_string_chunk_insert_const(view->revisions, path), AI_BATCHES, n};
 			g_array_append_val(event->files, file);
 		}
 		g_free(path);
