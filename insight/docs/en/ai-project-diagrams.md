@@ -44,6 +44,8 @@ In **Activity journal**, the newest entries appear first. Use the filter above t
 
 5. With the original source open, select a version on the right and click **Apply variant to source**. The editor saves the previous buffer, including unsaved edits, in an internal Git branch named `backup-…` before replacing it. **Undo** restores the buffer in one step. Use **Save** on the source tab when you want to write the change to disk.
 
+6. Select a branch on the right and click **Name variant…** to give it a recognizable label. Geany stores the label in the project's hidden Git. Clear the name to show only the generated identifier again.
+
 ## Format source and add comments
 
 1. Open a file and pick **Format source with AI…** or **Add source comments with AI…** from the toolbar's AI menu. The draft includes the current file when it belongs to the project.

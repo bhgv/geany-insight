@@ -4168,3 +4168,6 @@ Could not apply the variant to the open source.	Не удалось примен
 Variant applied. Previous text saved in a separate branch.	Вариант применён. Прежний текст сохранён в отдельной ветке.
 No saved variants for this source.	Для этого исходника пока нет сохранённых вариантов.
 Create variant from editor buffer	Создать вариант из буфера редактора
+Name variant…	Задать имя варианту…
+Variant name	Имя варианта
+Could not save the variant name.	Не удалось сохранить имя варианта.

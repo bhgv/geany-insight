@@ -218,106 +218,7 @@ static void compare_journal_ai(GtkWidget *report)
 	g_error("Project work report is missing the AI journal record");
 }
 
-typedef struct
-{
-	const gchar *left, *right;
-	gint response;
-} ReportVariantSelection;
-
-/* EN: Select name in combo, accepting backup- as a prefix, or fail if the variant is missing.
- * RU: Выбирает name в combo, допуская префикс backup-, или прерывает тест, если варианта нет. */
-static void pick_variant(GtkComboBoxText *combo, const gchar *name)
-{
-	GtkTreeModel *model = gtk_combo_box_get_model(GTK_COMBO_BOX(combo));
-	gint count = gtk_tree_model_iter_n_children(model, NULL);
-	for (gint n = 0; n < count; n++)
-	{
-		gtk_combo_box_set_active(GTK_COMBO_BOX(combo), n);
-		gchar *label = gtk_combo_box_text_get_active_text(combo);
-		gboolean found = !g_strcmp0(label, name) || (!strcmp(name, "backup-") && g_str_has_prefix(label, name));
-		g_free(label);
-		if (found)
-			return;
-	}
-	g_error("Variant %s is missing from the selector", name);
-}
-
-/* EN: Open or compare saved variants using the requested choices and response from data.
- * RU: Открывает или сравнивает сохранённые варианты по выбранным именам и ответу из data. */
-static gboolean open_variant_comparison(gpointer data)
-{
-	const ReportVariantSelection *selection = data;
-	GtkWidget *dialog = top("insight-variant-chooser");
-	g_assert_nonnull(dialog);
-	if (selection->left)
-		pick_variant(GTK_COMBO_BOX_TEXT(named(dialog, "insight-variant-left")), selection->left);
-	pick_variant(GTK_COMBO_BOX_TEXT(named(dialog, "insight-variant-right")), selection->right);
-	GtkWidget *button = gtk_dialog_get_widget_for_response(GTK_DIALOG(dialog), selection->response);
-	g_assert_true(gtk_widget_get_sensitive(button));
-	gtk_dialog_response(GTK_DIALOG(dialog), selection->response);
-	return G_SOURCE_REMOVE;
-}
-
-/* EN: Verify that expanding data's branch selects two committed revisions, then fork the earlier one.
- * RU: Проверяет выбор двух сохранённых версий ветки data и создаёт ветку из более старой. */
-static gboolean fork_saved_revision(gpointer data)
-{
-	const gchar *branch = data;
-	GtkWidget *dialog = top("insight-variant-chooser");
-	g_assert_nonnull(dialog);
-	GtkComboBoxText *left = GTK_COMBO_BOX_TEXT(named(dialog, "insight-variant-left"));
-	GtkComboBoxText *right = GTK_COMBO_BOX_TEXT(named(dialog, "insight-variant-right"));
-	gint earlier = gtk_combo_box_get_active(GTK_COMBO_BOX(left));
-	gint latest = gtk_combo_box_get_active(GTK_COMBO_BOX(right));
-	g_assert_cmpint(earlier, ==, latest + 1);
-	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_combo_box_get_model(GTK_COMBO_BOX(right)), NULL),
-		==, latest + 2);
-	gchar *a = gtk_combo_box_text_get_active_text(left);
-	gchar *b = gtk_combo_box_text_get_active_text(right);
-	g_assert_true(g_str_has_prefix(a, branch));
-	g_assert_true(g_str_has_prefix(b, branch));
-	g_assert_cmpstr(a, !=, b);
-	g_free(a);
-	g_free(b);
-	gtk_combo_box_set_active(GTK_COMBO_BOX(right), earlier);
-	g_assert_true(gtk_widget_get_sensitive(gtk_dialog_get_widget_for_response(GTK_DIALOG(dialog), 3)));
-	gtk_dialog_response(GTK_DIALOG(dialog), 3);
-	return G_SOURCE_REMOVE;
-}
-
-/* EN: Compare the newest immutable revision of branch in data against the already selected right-hand alternative.
- * RU: Сравнивает новый сохранённый коммит ветки из data с выбранным вариантом справа. */
-static gboolean compare_saved_revision(gpointer data)
-{
-	const ReportVariantSelection *selection = data;
-	GtkWidget *dialog = top("insight-variant-chooser");
-	g_assert_nonnull(dialog);
-	GtkComboBox *right = GTK_COMBO_BOX(named(dialog, "insight-variant-right"));
-	GtkComboBox *left = GTK_COMBO_BOX(named(dialog, "insight-variant-left"));
-	gtk_combo_box_set_active(left, gtk_combo_box_get_active(right));
-	pick_variant(GTK_COMBO_BOX_TEXT(right), selection->right);
-	gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
-	return G_SOURCE_REMOVE;
-}
-
-/* EN: Click button in diff, verify the historical text in a separate tab and edit it to changed.
- * RU: Нажимает button в diff, проверяет snapshot в отдельной вкладке и заменяет его на changed. */
-static GeanyDocument *edit_variant(GtkWidget *diff, const gchar *button, const gchar *snapshot, const gchar *changed)
-{
-	gtk_button_clicked(GTK_BUTTON(named(diff, button)));
-	GeanyDocument *variant = document_get_current();
-	g_assert_true(variant != source);
-	g_assert_false(variant->changed);
-	g_assert_nonnull(variant->file_name);
-	g_assert_false(g_path_is_absolute(variant->file_name));
-	g_assert_null(variant->real_path);
-	g_assert_true(variant->file_type == source->file_type);
-	gchar *text = sci_get_contents(variant->editor->sci, -1);
-	g_assert_cmpstr(text, ==, snapshot);
-	g_free(text);
-	sci_set_text(variant->editor->sci, changed);
-	return variant;
-}
+#include "ai_variant_report_gui.inc"
 
 /* EN: Run the report navigation and compare exact private snapshots over successive GUI ticks.
  * report and table are the existing file/day controls, and TRUE completes the report checks.
@@ -446,6 +347,22 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 		g_timeout_add(50, open_variant_comparison, &expand);
 		g_timeout_add(200, compare_saved_revision, &compare);
 		gtk_button_clicked(choose);
+
+		const gchar *description = "Проверка обхода";
+		gchar *named_branch = g_strdup_printf("%s · %s", description, first_variant_name);
+		ReportVariantSelection name = {NULL, first_variant_name, 5};
+		g_timeout_add(50, open_variant_comparison, &name);
+		g_timeout_add(100, save_variant_name, (gpointer)description);
+		g_timeout_add(175, verify_variant_name, named_branch);
+		gtk_button_clicked(choose);
+
+		ReportVariantSelection open_named = {NULL, named_branch, 1};
+		g_timeout_add(50, open_variant_comparison, &open_named);
+		gtk_button_clicked(choose);
+		GeanyDocument *named_tab = document_get_current();
+		g_assert_cmpstr(named_tab->file_name, ==, first_variant_name);
+		g_assert_true(document_close(named_tab));
+		g_free(named_branch);
 	}
 	g_free(before);
 	g_free(after);

@@ -49,6 +49,48 @@ GHashTable *insight_variant_git_list(const gchar *directory, const gchar *prefix
 	return refs;
 }
 
+/* EN: Read private Git branch descriptions under prefix in directory. The caller owns the table.
+ * RU: Читает описания внутренних веток по prefix в directory. Таблица принадлежит вызывающему. */
+GHashTable *insight_variant_git_descriptions(const gchar *directory, const gchar *prefix)
+{
+	GHashTable *names = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+	const gchar *args[] = {"config", "--local", "--get-regexp", "^branch[.]source-variants/.*[.]description$", NULL};
+	gchar *output = insight_private_git_run(directory, args, NULL);
+	gchar **lines = output ? g_strsplit(output, "\n", -1) : NULL;
+	const gchar *suffix = ".description";
+	for (guint n = 0; lines && lines[n] && *lines[n]; n++)
+	{
+		gchar *space = strchr(lines[n], ' ');
+		if (!space || !space[1] || !g_utf8_validate(space + 1, -1, NULL))
+			continue;
+		*space = '\0';
+		if (!g_str_has_suffix(lines[n], suffix))
+			continue;
+		lines[n][strlen(lines[n]) - strlen(suffix)] = '\0';
+		gchar *ref = g_strconcat("refs/heads/", lines[n] + strlen("branch."), NULL);
+		if (g_str_has_prefix(ref, prefix))
+			g_hash_table_replace(names, ref, g_strdup(space + 1));
+		else
+			g_free(ref);
+	}
+	g_strfreev(lines);
+	g_free(output);
+	return names;
+}
+
+/* EN: Save description for ref in directory's branch configuration. Return FALSE on Git failure.
+ * RU: Сохраняет description для ref в настройках веток directory. Возвращает FALSE при сбое Git. */
+gboolean insight_variant_git_describe(const gchar *directory, const gchar *ref, const gchar *description)
+{
+	gchar *key = g_strdup_printf("branch.%s.description", ref + strlen("refs/heads/"));
+	const gchar *args[] = {"config", "--local", "--replace-all", "--", key, description, NULL};
+	gchar *output = insight_private_git_run(directory, args, NULL);
+	gboolean saved = output != NULL;
+	g_free(output);
+	g_free(key);
+	return saved;
+}
+
 /* EN: Return up to 100 owned revision IDs from tip of a variant in directory, newest first.
  * Stop at the fork commit so revisions of an ancestor branch are excluded.
  * RU: Возвращает до 100 ID коммитов варианта от tip из directory, начиная с новых.
