@@ -163,6 +163,7 @@ def run_cli(arguments):
     parser.add_argument('--route', default='/')
     parser.add_argument('--scenario', required=True, type=Path)
     parser.add_argument('--report', required=True, type=Path)
+    parser.add_argument('--reduced-scenario', type=Path)
     parser.add_argument('--revision')
     parser.add_argument('--build')
     parser.add_argument('--timeout', type=int, default=60)
@@ -171,8 +172,9 @@ def run_cli(arguments):
     root = options.root.resolve(strict=True)
     scenario = options.scenario.resolve(strict=True)
     report = options.report.resolve()
-    if report == scenario or report.exists():
-        raise ValueError('Choose a new report filename.')
+    reduced = options.reduced_scenario.resolve() if options.reduced_scenario else None
+    if report == scenario or report.exists() or (reduced and (reduced in (report, scenario) or reduced.exists())):
+        raise ValueError('Choose new and distinct filenames for the report and the reduced scenario.')
     if not 5 <= options.timeout <= 1800:
         raise ValueError('Choose a timeout between 5 and 1800 seconds.')
     if scenario.stat().st_size > 32768 or not isinstance(json.loads(scenario.read_text(encoding='utf-8-sig')).get('experiment'), dict):
@@ -199,7 +201,7 @@ def run_cli(arguments):
     os.chdir(root)
     return browser_adapter().observe_browser(str(root), [str(root / options.entry), str(options.settle),
         '--dev', options.dev, '--route', options.route, '--scenario', str(scenario)], [], options.timeout,
-        report=str(report), revision=revision, fixture_hash=fixture_hash)
+        report=str(report), revision=revision, fixture_hash=fixture_hash, reduced_scenario=str(reduced) if reduced else None)
 
 
 # EN: Dispatch the private SQLite helper commands or the public terminal runner.

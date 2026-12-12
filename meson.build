@@ -1309,7 +1309,8 @@ install_data('insight/tools/ai_automatic_debug.py', 'insight/tools/ai_automatic_
   'insight/tools/ai_browser_server.cjs', 'insight/tools/ai_browser_scenarios.cjs', 'insight/tools/ai_browser_contracts.cjs',
   'insight/tools/ai_browser_experiment.cjs', 'insight/tools/ai_browser_experiment_tabs.cjs', 'insight/tools/ai_browser_experiment.py',
   'insight/tools/ai_browser_experiment_fault.cjs', 'insight/tools/ai_browser_experiment_pg.cjs',
-  'insight/tools/ai_browser_experiment_delivery.cjs', 'insight/tools/ai_case_matrix.py',
+  'insight/tools/ai_browser_experiment_delivery.cjs', 'insight/tools/ai_browser_experiment_race.cjs',
+  'insight/tools/ai_browser_experiment_reduce_race.cjs', 'insight/tools/ai_case_matrix.py',
   'insight/tools/ai_node_observe.py', 'insight/tools/ai_node_observe.cjs', 'insight/tools/ai_swift_observe.py',
   install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
 

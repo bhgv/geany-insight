@@ -488,3 +488,27 @@ python3 insight/tools/ai_browser_experiment.py \
 - Для сдвига времени используй `advance-clock` с `milliseconds`. Приложение или воркер читают `{nowMs}` из `GEANY_EXPERIMENT_CLOCK` вместо системных часов. По завершении обработки готовых заданий воркер атомарно записывает `{generation, nowMs}` в `GEANY_EXPERIMENT_WORKER_TICK`, используя `GEANY_EXPERIMENT_WORKER_GENERATION`. Так сценарий видит, что воркер уже проверил очередь на новом времени.
 - При `fault: "after-send"` первый воркер получает `GEANY_EXPERIMENT_WORKER_FAULT_TOKEN` и путь `GEANY_EXPERIMENT_WORKER_FAULT_FILE`. После подтверждения от получателя, перед записью `sent`, воркер атомарно сохраняет `{token, generation, point: "after-send", requestId, source, line}` и приостанавливает обработку. Шаг `restart-worker-at-fault` завершает этот процесс и запускает следующий без контрольной точки, с той же очередью и часами.
 - Практикум запускается тем же `ai_browser_experiment.py` из терминала или CI. Передай `--root insight/examples/browser-delivery --entry index.html --dev 'node server-v1.cjs' --scenario insight/examples/browser-delivery/delivery.json --report delivery.tsv`. Отчёт открывается через **Открыть сквозной отчёт…**.
+
+## Первый воркер проснулся после истечения аренды. Доказать, что он не может перезаписать результат второго
+
+В каталоге [`browser-delivery`](../../examples/browser-delivery) используй `races.json` и `race-worker.cjs`. Сервер и получатель те же, что в предыдущем практикуме. Для определённости каждый процесс воркера в этом примере делает один захват. Получатель отклоняет первую попытку и применяет эффект при второй.
+
+1. Выбери **Chromium**, файл `index.html`, до 65 секунд и аргументы `750 --dev 'node server-v1.cjs' --scenario races.json`. Geany поставит первый воркер на паузу после ответа получателя и до записи результата, затем продвинет часы на 30 секунд. Первый воркер остаётся жив.
+2. Сравни три порядка событий в отчёте. Первый процесс возвращается до захвата задания вторым, во время обработки вторым или после его записи. Ищи в трассе `first token 1 pending accepted`: это попытка устаревшего воркера снова поставить задание в очередь. Даже если второй воркер впоследствии восстановит состояние `sent`, журнал решений покажет нарушение.
+3. В отдельной ветке добавь в `UPDATE` проверку сохранённого номера попытки, состояния `sending` и неистёкшей аренды. Передай в `WHERE id=? AND attempt=? AND state='sending' AND lease_until>?` ID задания, номер попытки и текущее виртуальное время. При нуле изменённых строк запиши отказ. Повтори всю матрицу. Во всех трёх порядках первая попытка записи должна получить отказ, вторая должна оставить `sent`, а у получателя останется один эффект.
+4. В отчёте до исправления выбери **Сохранить сценарий гонки…**. Geany экспортирует один воспроизводящий порядок в обычный JSON. Сравни число шагов и прогони этот файл на обеих ветках. При сокращении Geany сохраняет управление воркерами и проверяет, что воспроизвёлось то же нарушение инварианта.
+
+```sh
+python3 insight/tools/ai_browser_experiment.py \
+  --root insight/examples/browser-delivery --entry index.html \
+  --dev 'node server-v1.cjs' --scenario insight/examples/browser-delivery/races.json \
+  --timeout 65 --report race.tsv --reduced-scenario race-replay.json
+```
+
+![Два воркера делят очередь, но запись разрешена только при действующей аренде](../media/browser-race-timeline.svg)
+
+### Подключить свои воркеры к сценарию гонки
+
+- В `case.delivery.race` укажи `first` и `second` с `command`, `checkpoint` и необязательной меткой версии. `start-race-worker` запускает выбранного воркера. `hold-worker` ждёт его контрольную точку, а `resume-worker` отправляет разрешение продолжить. `advance-clock` учитывает, что подтверждённая пауза одного процесса не должна блокировать такт другого.
+- В контрольной точке атомарно запиши `{token, generation, requestId, point, nowMs, source, line}` в `GEANY_EXPERIMENT_RACE_HELD`. Значения для сверки находятся в `GEANY_EXPERIMENT_RACE_TOKEN`, `GEANY_EXPERIMENT_WORKER_GENERATION` и `GEANY_EXPERIMENT_RACE_POINT`. Дождись файла `GEANY_EXPERIMENT_RACE_RESUME` с теми же `token` и `generation` и продолжи тот же вызов. Для отметок `accepted` и `rejected` в учебном воркере используется фактическое количество строк, изменённых `UPDATE`.
+- В `raceOrders` перечисли до шести порядков, которые подставляются вместо `race-slot`. В `invariant` укажи `after` или имя проверки `await-delivery`. `raceReduction` задаёт от 0 до 8 пробных прогонов. Geany сохраняет первый полностью воспроизведённый сбой с теми же остановками и тем же нарушенным условием. Полный отчёт TSV сохраняет результаты всех порядков.

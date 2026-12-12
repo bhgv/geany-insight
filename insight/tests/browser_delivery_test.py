@@ -2,6 +2,7 @@
 # EN: Prove actual delivery attempts, persisted receiver effects, logical backoff and v1/v2 overlap.
 # RU: Проверяет реальные попытки, эффекты получателя, виртуальные задержки и совместную работу v1/v2.
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -14,13 +15,15 @@ INSIGHT = Path(__file__).resolve().parents[1]
 CASE = 'Worker loses its acknowledgement'
 
 
-# EN: Run the real CLI against root and return its result plus parsed records from the portable report.
-# RU: Запускает штатный CLI для root и возвращает результат и разобранные записи переносимого отчёта.
-def exercise(root, report):
+# EN: Run scenario under root, optionally save reduced, and return the process result and report rows.
+# RU: Запускает scenario в root, при необходимости сохраняет reduced, возвращает результат и строки report.
+def exercise(root, report, scenario="delivery.json", reduced=None):
     command = [sys.executable, '-I', str(INSIGHT / 'tools' / 'ai_browser_experiment.py'), '--root', str(root),
-               '--entry', 'index.html', '--dev', 'node server-v1.cjs', '--scenario', str(root / 'delivery.json'),
-               '--timeout', '40', '--settle', '120', '--report', str(report)]
-    result = subprocess.run(command, cwd=root, timeout=55, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+               '--entry', 'index.html', '--dev', 'node server-v1.cjs', '--scenario', str(root / scenario),
+               '--timeout', '65', '--settle', '120', '--report', str(report)]
+    if reduced:
+        command.extend(('--reduced-scenario', str(reduced)))
+    result = subprocess.run(command, cwd=root, timeout=80, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding='utf-8', errors='replace')
     records = [line.split('\t') for line in report.read_text(encoding='utf-8').splitlines()
                if line.startswith('E2E\t')] if report.is_file() else []
@@ -74,6 +77,47 @@ class DeliveryFixture(unittest.TestCase):
             self.assertLess(int(migration[-1]), int(old[1][-1]))
             self.assertEqual(len(events(records, mixed, 'RECEIVER')), 2)
             self.assertFalse(any(root.glob('*.sqlite*')))
+
+    # EN: Check matrix outcomes, reproduce a smaller race, then guard writes with the current lease and token.
+    # RU: Проверяет матрицу, воспроизводит сокращённую гонку и защищает запись текущей арендой и номером попытки.
+    def test_expired_worker_cannot_write_after_fencing(self):
+        if not os.environ.get('GEANY_INSIGHT_CHROMIUM') or not shutil.which('node') or subprocess.run(
+                ['node', '-e', 'require("node:sqlite")'], capture_output=True).returncode:
+            self.skipTest('Set Chromium and use Node with node:sqlite')
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            root = work / 'checkout'
+            shutil.copytree(INSIGHT / 'examples' / 'browser-delivery', root)
+            reduced = work / 'minimal.json'
+            status, records = exercise(root, work / 'bad.tsv', 'races.json', reduced)
+            self.assertEqual(status.returncode, 1, status.stdout[-6000:])
+            plan = json.loads(reduced.read_text(encoding='utf-8'))
+            self.assertEqual(len(plan['cases']), 1)
+            self.assertNotIn('raceOrders', plan['cases'][0])
+            original = json.loads((root / 'races.json').read_text(encoding='utf-8'))['cases'][0]
+            selected = next(order for order in original['raceOrders'] if plan['cases'][0]['name'].endswith(order['name']))
+            self.assertLess(len(plan['cases'][0]['steps']), len(original['steps']) + len(selected['steps']) - 1)
+            self.assertIn('E2E-RACE-PLAN\t1\t', (work / 'bad.tsv').read_text(encoding='utf-8'))
+            replay, _ = exercise(root, work / 'replay.tsv', reduced)
+            self.assertEqual(replay.returncode, 1, replay.stdout[-6000:])
+            self.assertIn('after decisions (actor, attempt, state, outcome)', replay.stdout)
+            path = root / 'race-worker.cjs'
+            before = """db.prepare('UPDATE jobs SET state=?, next_due=?, lease_until=0 WHERE id=?')
+            .run(state, due, job.id)"""
+            after = """db.prepare("UPDATE jobs SET state=?, next_due=?, lease_until=0 WHERE id=? " +
+                "AND attempt=? AND state='sending' AND lease_until>?")
+            .run(state, due, job.id, job.attempt, now())"""
+            source = path.read_text(encoding='utf-8')
+            self.assertIn(before, source)
+            source = source.replace(before, after, 1)
+            path.write_text(source, encoding='utf-8')
+            fixed, events_after = exercise(root, work / 'fixed.tsv', 'races.json')
+            self.assertEqual(fixed.returncode, 0, fixed.stdout[-8000:])
+            self.assertEqual(len([row for row in events_after if row[1] == 'CASE' and row[5] == '0']), 3)
+            self.assertEqual(len([row for row in events_after if row[1] == 'WORKER' and 'first token 1 pending rejected' in row[8]]), 3)
+            self.assertEqual(len([row for row in events_after if row[1] == 'WORKER' and 'second token 2 sent accepted' in row[8]]), 3)
+            replay, _ = exercise(root, work / 'fixed-replay.tsv', reduced)
+            self.assertEqual(replay.returncode, 0, replay.stdout[-8000:])
 
 
 if __name__ == '__main__':

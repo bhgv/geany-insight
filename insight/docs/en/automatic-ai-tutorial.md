@@ -369,3 +369,15 @@ Copy [browser-delivery](../../examples/browser-delivery) into a project. With No
 ![Receiver acknowledgement, worker interruption, lease deadline and one effect](../media/browser-delivery-timeline.svg)
 
 Configure owned component `command` arrays under `experiment.delivery` with optional `version` and a project-relative `directory`. A case can override `receiver`, `worker`, and `server`, and defer migration with `migrateAt: "worker-start"`. Use `start-worker`, `restart-worker-at-fault`, `advance-clock` and `await-delivery`. A `delivery:name` checkpoint can check SQLite and the receiver API with `target: "receiver"`. The clock file contains `{nowMs}`; workers acknowledge a drained tick by writing `{generation, nowMs}` atomically to the configured tick file. The tutorial uses the same portable CLI and TSV report as the previous exercise.
+
+## Resume an expired worker and prove it cannot overwrite the other worker's result
+
+Open `races.json` from [browser-delivery](../../examples/browser-delivery) in the Chromium recipe with `index.html`, up to 65 seconds and `750 --dev 'node server-v1.cjs' --scenario races.json`. The fixture receiver rejects the first transport attempt and applies one effect on the second.
+
+1. Geany pauses the first worker before its result update, advances the virtual clock past its lease, and starts the second owner. The three named schedules resume the first worker before the second claim, during the second attempt, and after the second result. The decision journal detects an accepted stale update even when the final queue state later recovers.
+2. Repair `race-worker.cjs` so its update succeeds only for the current attempt token in state `sending` with an unexpired lease. Verify the affected row count. The first worker's late retry decision must be rejected, the second marks the job sent, and the receiver applies one effect.
+3. From the failing **End-to-end trace**, choose **Save race replay…**, or pass `--reduced-scenario race-replay.json` to the CLI. The generated plan replays one order. Reduction retains the scheduling actions and verifies the same failed invariant and the same observed holds and resumes in fresh fixtures.
+
+![Lease expiry and a late result from the old worker](../media/browser-race-timeline.svg)
+
+`start-race-worker`, `hold-worker`, and `resume-worker` address `first` and `second`. Each worker writes its point and generation atomically to `GEANY_EXPERIMENT_RACE_HELD` and waits for the matching release in `GEANY_EXPERIMENT_RACE_RESUME`. `raceOrders` expands up to six named sequences at `race-slot`. Use `invariant: "after"` or a named delivery checkpoint and a `raceReduction` budget from zero to eight replays.

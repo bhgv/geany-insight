@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="792" height="160" viewBox="0 0 792 160" role="img" aria-labelledby="title">
+  <title id="title">The first worker pauses, its lease expires, and its late result is rejected</title>
+  <rect x="1" y="1" width="790" height="158" rx="13" fill="#f2f7fa" stroke="#c5d6e0"/>
+  <path d="M172 55h541M172 110h541" stroke="#426480" stroke-width="2"/>
+  <path d="M366 32v104" stroke="#647d90" stroke-dasharray="4 4"/>
+  <g fill="#f2f7fa" stroke="#426480" stroke-width="2"><circle cx="235" cy="55" r="7"/><circle cx="700" cy="55" r="7"/><circle cx="444" cy="110" r="7"/><circle cx="580" cy="110" r="7"/></g>
+  <g font-family="sans-serif" font-size="13" text-anchor="middle" fill="#21384e">
+    <text x="86" y="58">Первый / First</text><text x="86" y="113">Второй / Second</text>
+    <text x="235" y="39">Пауза / Hold</text><text x="366" y="145">Аренда истекла / Lease expired</text>
+    <text x="444" y="92">Захват / Claim</text><text x="580" y="92">Запись / Write</text><text x="700" y="39">Отказ / Rejected</text>
+  </g>
+</svg>

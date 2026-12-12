@@ -16,7 +16,7 @@ const MAX_ADVANCE = 7 * 86400000;
 /* EN: Return whether name is a delivery controller action, rather than a browser-tab action.
  * RU: Проверяет, относится ли name к управлению доставкой, а не к действию вкладки. */
 function isDeliveryAction(name) {
-    return ACTIONS.has(name);
+    return ACTIONS.has(name) || name === 'start-race-worker' || name === 'hold-worker' || name === 'resume-worker';
 }
 
 /* EN: Accept only a bounded literal argv for the owned component and its optional version label.
@@ -51,7 +51,9 @@ function validateDelivery(item, objects) {
     for (const step of actions) {
         if (step.timeoutMs !== undefined && (!Number.isInteger(step.timeoutMs) || step.timeoutMs < 100 || step.timeoutMs > 5000))
             throw new Error('Delivery waits must be between 100 and 5000 milliseconds.');
-        if (step.action === 'start-worker') {
+        if (isDeliveryAction(step.action) && !ACTIONS.has(step.action)) {
+            if (step.action === 'start-race-worker') started = true;
+        } else if (step.action === 'start-worker') {
             if (started) throw new Error('A delivery case may start its worker once.');
             started = true;
         } else if (step.action === 'restart-worker-at-fault') {
@@ -255,4 +257,4 @@ class Delivery {
     }
 }
 
-module.exports = {Delivery, CHECK, componentDirectory, isDeliveryAction, validateDelivery};
+module.exports = {Delivery, CHECK, componentDirectory, isDeliveryAction, publish, read, validComponent, validateDelivery};

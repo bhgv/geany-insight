@@ -16,7 +16,7 @@
 #include <string.h>
 
 enum { KIND, CASE, RUN, REQUEST, RESULT, SOURCE, LINE, DETAILS, ELAPSED, COLUMNS };
-enum { FILTER_REQUEST = 1, SHOW_SOURCE = 2, CLEAR_FILTER = 3 };
+enum { FILTER_REQUEST = 1, SHOW_SOURCE = 2, CLEAR_FILTER = 3, SAVE_RACE = 4 };
 
 typedef struct
 {
@@ -152,6 +152,56 @@ static void filter_request(TraceView *view, gboolean enabled)
 	gtk_tree_model_filter_refilter(view->filter);
 }
 
+/* EN: Extract the bounded UTF-8 plan from the portable report or embedded check log.
+ * RU: Извлекает ограниченный сценарий UTF-8 из переносимого отчёта или журнала проверки. */
+static gchar *race_plan(const gchar *text)
+{
+	const gchar prefix[] = "E2E-RACE-PLAN\t1\t";
+	const gchar *line = text;
+	while (line && *line)
+	{
+		if (g_str_has_prefix(line, prefix))
+		{
+			line += sizeof prefix - 1;
+			gsize length = strcspn(line, "\r\n");
+			if (!length || length > 43700)
+				return NULL;
+			gchar *encoded = g_strndup(line, length);
+			gsize bytes = 0;
+			guchar *decoded = g_base64_decode(encoded, &bytes);
+			g_free(encoded);
+			gchar *result = bytes && bytes <= 32768 && !memchr(decoded, 0, bytes) &&
+				g_utf8_validate((const gchar *)decoded, bytes, NULL) ? g_strndup((const gchar *)decoded, bytes) : NULL;
+			g_free(decoded);
+			return result;
+		}
+		line = strchr(line, '\n');
+		if (line)
+			line++;
+	}
+	return NULL;
+}
+
+/* EN: Save plan only to the destination chosen in the file dialog under parent.
+ * RU: Сохраняет plan только в выбранный пользователем файл окна parent. */
+static void save_race(GtkWidget *parent, const gchar *plan)
+{
+	GtkWidget *dialog = gtk_file_chooser_dialog_new(insight_tr("Save race replay…"), GTK_WINDOW(parent),
+		GTK_FILE_CHOOSER_ACTION_SAVE, insight_tr("Cancel"), GTK_RESPONSE_CANCEL, insight_tr("Save"), GTK_RESPONSE_ACCEPT, NULL);
+	gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog), "race-replay.json");
+	gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog), TRUE);
+	if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT)
+	{
+		gchar *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
+		GError *error = NULL;
+		if (path && !g_file_set_contents(path, plan, -1, &error))
+			ui_set_statusbar(TRUE, "%s", error->message);
+		g_clear_error(&error);
+		g_free(path);
+	}
+	gtk_widget_destroy(dialog);
+}
+
 /* EN: Display text as an end-to-end trace under parent. root gives current sources; directory/commit give saved snapshots.
  * RU: Показывает text в parent. root задаёт живые исходники, directory и commit — сохранённый снимок. */
 void insight_ai_e2e_report(GtkWidget *parent, const gchar *root, const gchar *directory,
@@ -174,6 +224,12 @@ void insight_ai_e2e_report(GtkWidget *parent, const gchar *root, const gchar *di
 		insight_tr("Follow request"), FILTER_REQUEST, insight_tr("Show all events"), CLEAR_FILTER,
 		insight_tr(directory ? "Open recorded source" : "Open current project source"), SHOW_SOURCE, NULL);
 	gtk_widget_set_name(view.dialog, "insight-ai-e2e-report");
+	gchar *plan = race_plan(text);
+	if (plan)
+	{
+		GtkWidget *button = gtk_dialog_add_button(GTK_DIALOG(view.dialog), insight_tr("Save race replay…"), SAVE_RACE);
+		gtk_widget_set_name(button, "insight-ai-e2e-save-race");
+	}
 	gtk_window_set_default_size(GTK_WINDOW(view.dialog), 1120, 570);
 	GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(view.dialog));
 	if (header)
@@ -199,6 +255,8 @@ void insight_ai_e2e_report(GtkWidget *parent, const gchar *root, const gchar *di
 	{
 		if (response == SHOW_SOURCE)
 			open_source(&view);
+		else if (response == SAVE_RACE && plan)
+			save_race(view.dialog, plan);
 		else
 			filter_request(&view, response == FILTER_REQUEST);
 		if (!gtk_widget_get_visible(view.dialog))
@@ -211,6 +269,7 @@ void insight_ai_e2e_report(GtkWidget *parent, const gchar *root, const gchar *di
 	g_free(view.scope);
 	g_free(view.run);
 	g_free(header);
+	g_free(plan);
 }
 
 /* EN: Read a user-chosen portable file up to 2 MiB, returning valid UTF-8 only.

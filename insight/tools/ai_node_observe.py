@@ -58,7 +58,7 @@ def browser_options(args):
 
 # EN: Replay argv within timeout and root; use optional report, revision and fixture_hash for portable output.
 # RU: Повторяет observations для argv внутри root; report, revision и fixture_hash задают переносимый вывод.
-def observe_browser(root, argv, observations, timeout, *, report=None, revision="", fixture_hash=""):
+def observe_browser(root, argv, observations, timeout, *, report=None, revision="", fixture_hash="", reduced_scenario=None):
     options = browser_options(argv[1:])
     entry = Path(argv[0]).resolve(strict=True)
     suffix_ok = entry.suffix.lower() in ('.html', '.htm') or options.dev and entry.name == 'package.json'
@@ -101,7 +101,7 @@ def observe_browser(root, argv, observations, timeout, *, report=None, revision=
                                       'dev': options.dev, 'route': options.route,
                                       'coverage': options.coverage and not observations and not options.record,
                                       'experimentWorkspace': name, 'python': sys.executable,
-                                      'report': report, 'revision': revision, 'fixtureHash': fixture_hash,
+                                      'report': report, 'revision': revision, 'fixtureHash': fixture_hash, 'reducedScenario': reduced_scenario,
                                       'observations': observations, 'timeout': timeout}), encoding='utf-8')
         return subprocess.call([node, str(helper), str(config)], stdin=subprocess.DEVNULL,
                                timeout=timeout + 4)

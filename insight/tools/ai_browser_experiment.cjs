@@ -10,6 +10,8 @@ const {createHash} = require('node:crypto');
 const {FixtureService, validateFault, sourceLocation} = require('./ai_browser_experiment_fault.cjs');
 const {openPostgres} = require('./ai_browser_experiment_pg.cjs');
 const {Delivery, CHECK, componentDirectory, isDeliveryAction, validateDelivery} = require('./ai_browser_experiment_delivery.cjs');
+const {RaceDelivery, expandCases, validateRace} = require('./ai_browser_experiment_race.cjs');
+const {evidence, signature, reduceRace} = require('./ai_browser_experiment_reduce_race.cjs');
 const {checkStep} = require('./ai_browser_scenarios.cjs');
 const {requestId} = require('./ai_browser_experiment_tabs.cjs');
 const execute = promisify(execFile);
@@ -90,6 +92,7 @@ function validate(plan) {
             (item.database !== undefined && (!Array.isArray(item.database) || item.database.length > 16)))
             throw new Error('Invalid bounded API, database or allowed HTTP contracts.');
         validateDelivery(item, experiment.delivery);
+        validateRace(item);
     }
     return {header, paths, engine};
 }
@@ -261,7 +264,8 @@ async function runCase(config, item, settings, webRoot, runSession, emit, deadli
         if (item.delivery) {
             process.once('SIGTERM', abortDelivery);
             process.once('SIGINT', abortDelivery);
-            delivery = new Delivery(config, item, folder, webRoot, env, emit, deadline);
+            const Controller = item.delivery.race ? RaceDelivery : Delivery;
+            delivery = new Controller(config, item, folder, webRoot, env, emit, deadline);
             await delivery.perform(() => delivery.open());
             env = {...delivery.env, GEANY_EXPERIMENT_COMPONENT: 'server',
                 GEANY_EXPERIMENT_COMPONENT_VERSION: item.delivery.server?.version ?? 'default'};
@@ -315,21 +319,28 @@ async function runCase(config, item, settings, webRoot, runSession, emit, deadli
 async function runExperiment(config, webRoot, deadline, runSession) {
     if (!config.dev || config.record || config.observations.length || !config.experimentWorkspace)
         throw new Error('End-to-end plans require a local development server and a noninteractive Chromium run.');
-    const settings = validate(config.plan);
+    const cases = expandCases(config.plan.cases);
+    const settings = validate({...config.plan, cases});
+    const reduce = config.plan.experiment.raceReduction;
+    if (reduce !== undefined && (!Number.isInteger(reduce) || reduce < 0 || reduce > 8))
+        throw new Error('Race reduction accepts a budget of zero to eight replays.');
     const hash = config.fixtureHash || createHash('sha256').update(JSON.stringify(config.plan)).digest('hex');
     const rows = ['E2E-REPORT\t1\t' + (config.revision ?? '') + '\t' + hash];
     let status = 0;
     let count = 0;
     let shortened = false;
     const browserSummary = [];
-    for (const item of config.plan.cases) {
+    let candidate = null;
+    for (const item of cases) {
         let caseStatus = 0;
         let failure = '';
         for (let repetition = 1; repetition <= (item.repeat ?? 1); repetition++) {
             if (Date.now() >= deadline) { caseStatus = 124; status = 124; break; }
             const beginning = Date.now();
             const events = [];
+            const observed = item.delivery?.race ? evidence(item) : null;
             const emit = (kind, request, outcome, source, line, detail, timestamp) => {
+                observed?.emit(kind, request, outcome, source, line, detail);
                 if (!failure && outcome === 'fail') failure = `${kind} · ${field(detail, 180).split(' · rows ')[0]}`;
                 if (count >= 600 && kind !== 'CASE') { shortened = true; return; }
                 const now = Date.now();
@@ -346,6 +357,8 @@ async function runExperiment(config, webRoot, deadline, runSession) {
                 result = Date.now() >= deadline ? 124 : 2;
                 emit('SETUP', '', result, '', 0, error.stderr || error.message);
             }
+            if (result === 1 && observed && signature(observed) && !candidate)
+                candidate = {item, observed};
             emit('CASE', '', result, '', 0, result === 0 ? 'Passed' : result === 1 ? 'Assertion failed' : 'Unavailable');
             rows.push(...events.sort((a, b) => a.elapsed - b.elapsed).map(event => event.text));
             caseStatus = Math.max(caseStatus, result);
@@ -354,6 +367,20 @@ async function runExperiment(config, webRoot, deadline, runSession) {
         browserSummary.push(`BROWSER-CASE\t${item.name}\t${caseStatus}\t`);
         if (caseStatus === 1 && failure) browserSummary.push(`BROWSER-FAIL\t${item.name}\t${JSON.stringify(failure)}`);
         if (status === 124) break;
+    }
+    if (candidate && (reduce || config.reducedScenario)) {
+        try {
+            const result = await reduceRace(config, candidate.item, candidate.observed, reduce || 0, deadline,
+                async (item, emit) => {
+                    try { return await runCase(config, item, settings, webRoot, runSession, emit, deadline); }
+                    catch { return 2; }
+                });
+            rows.push(['E2E', 'RACE', candidate.item.name, '1', '', 'replay', '', '0',
+                `Reproducing schedule · ${result.initial} → ${result.remaining} steps · ${result.tries} replays`, ''].join('\t'));
+            rows.push('E2E-RACE-PLAN\t1\t' + result.encoded);
+        } catch (error) {
+            rows.push(['E2E', 'RACE', candidate.item.name, '1', '', 'unavailable', '', '0', field(error.message), ''].join('\t'));
+        }
     }
     if (shortened) rows.push('E2E\tSETUP\t\t0\t\ttruncated\t\t0\tReport detail limit reached.');
     rows.push(`E2E-END\t${status}`);

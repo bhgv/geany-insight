@@ -56,7 +56,8 @@ def install_script_tools(build, destination, strip):
                    'ai_node_profile.py', 'ai_project_recipe.py', 'ai_browser_observe.cjs',
                    'ai_browser_server.cjs', 'ai_browser_scenarios.cjs', 'ai_browser_contracts.cjs',
                    'ai_browser_experiment.cjs', 'ai_browser_experiment_tabs.cjs', 'ai_browser_experiment.py',
-                   'ai_browser_experiment_fault.cjs', 'ai_browser_experiment_pg.cjs', 'ai_browser_experiment_delivery.cjs', 'ai_case_matrix.py',
+                   'ai_browser_experiment_fault.cjs', 'ai_browser_experiment_pg.cjs', 'ai_browser_experiment_delivery.cjs',
+                   'ai_browser_experiment_race.cjs', 'ai_browser_experiment_reduce_race.cjs', 'ai_case_matrix.py',
                    'ai_node_observe.py', 'ai_node_observe.cjs', 'ai_swift_observe.py'):
         shutil.copy2(ROOT / 'insight/tools' / helper, tools)
     for example in ('browser-e2e', 'browser-recovery', 'browser-delivery'):
@@ -68,7 +69,7 @@ def install_script_tools(build, destination, strip):
                  'automatic-ai-tutorial.md', 'en/automatic-ai-tutorial.md', 'ru/automatic-ai-tutorial.md',
                  'media/automatic-ai-workflow.svg', 'media/automatic-ai-evidence.svg',
                  'media/automatic-trial-comparison.svg', 'media/browser-scenario-replay.svg',
-                 'media/automatic-regression-search.svg', 'media/automatic-regression-investigation.svg', 'media/automatic-form-assurance.svg', 'media/browser-e2e-trace.svg', 'media/browser-recovery-timeline.svg', 'media/browser-delivery-timeline.svg']:
+                 'media/automatic-regression-search.svg', 'media/automatic-regression-investigation.svg', 'media/automatic-form-assurance.svg', 'media/browser-e2e-trace.svg', 'media/browser-recovery-timeline.svg', 'media/browser-delivery-timeline.svg', 'media/browser-race-timeline.svg']:
         target = docs / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / 'insight/docs' / name, target)
