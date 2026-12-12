@@ -220,6 +220,7 @@ static void compare_journal_ai(GtkWidget *report)
 
 #include "ai_variant_report_gui.inc"
 #include "ai_experiment_gui.inc"
+#include "ai_report_export_gui.inc"
 
 /* EN: Run the report navigation and compare exact private snapshots over successive GUI ticks.
  * report and table are the existing file/day controls, and TRUE completes the report checks.
@@ -243,6 +244,7 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 			experiment_checked = TRUE;
 			experiment_click(report, "insight-experiment-refresh-check");
 			assert_report_has_check(report);
+			assert_report_exports(report);
 		}
 		if (!assert_project_search_matches())
 			return FALSE;

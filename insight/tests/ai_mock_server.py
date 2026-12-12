@@ -113,6 +113,22 @@ class Handler(BaseHTTPRequestHandler):
                           'action': {'kind': 'search-results', 'matches': [
                               {'path': 'helper.c', 'line': 2, 'label': 'Helper definition'},
                               {'path': 'helper.c', 'line': 2, 'label': 'Duplicate'}]}}
+        if data['model'] in ('project-search-repeat', 'project-search-repeat-experiment'):
+            messages = data['messages']
+            if len(messages) == 3:
+                answer = {'read': ['helper.c', 'source.c']}
+            else:
+                context = json.loads(messages[-1]['content'])
+                captured = {item['path']: item['text'] for item in context['requested_sources']}
+                if data['model'] == 'project-search-repeat-experiment':
+                    assert 'return 0;' in captured['helper.c']
+                    matches = []
+                else:
+                    assert captured['helper.c'].startswith('/* moved match */')
+                    matches = [{'path': 'helper.c', 'line': 3, 'label': 'Moved definition'},
+                               {'path': 'source.c', 'line': 1, 'label': 'New candidate'}]
+                answer = {'explanation': 'Search repeated.',
+                          'action': {'kind': 'search-results', 'matches': matches}}
         if data['model'] in ('project-report', 'project-empty-report'):
             day = 'today' if data['model'] == 'project-report' else '2001-01-01'
             answer = {'explanation': 'Opening the local report.',

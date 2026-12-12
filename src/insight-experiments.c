@@ -11,6 +11,7 @@
 #include "insight-diff.h"
 #include "insight-experiment-git.h"
 #include "insight-experiment-run.h"
+#include "insight-experiment-transfer.h"
 #include "insight-experiments.h"
 #include "insight-i18n.h"
 #include "insight-source-variant-git.h"
@@ -215,6 +216,28 @@ static gboolean apply_blocks(const gchar *code, gpointer data, GError **error)
 	if (g_strcmp0(edit->before, code))
 		apply_edit(edit, code);
 	return TRUE;
+}
+
+/* EN: Review the currently selected experiment from view. button is unused.
+ * RU: Показывает слияние выбранного эксперимента view. button не используется. */
+static void merge_experiment(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	ExperimentView *view = data;
+	gchar *id = g_strdup(gtk_combo_box_get_active_id(GTK_COMBO_BOX(view->branches)));
+	g_object_ref(view->window);
+	insight_experiment_transfer_show(view->window, view->project, view->root, view->directory, id);
+	g_free(id);
+	g_object_unref(view->window);
+}
+
+/* EN: Restore one transfer into the active project in data. button is unused.
+ * RU: Восстанавливает перенос в активном проекте data. button не используется. */
+static void restore_experiment(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	ExperimentView *view = data;
+	g_object_ref(view->window);
+	insight_experiment_transfer_restore(view->window, view->project, view->root, view->directory);
+	g_object_unref(view->window);
 }
 
 #include "insight-experiments-window.inc"

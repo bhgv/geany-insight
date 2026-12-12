@@ -152,6 +152,80 @@ static void check_search_navigation(GtkTreeView *list, GtkTreePath *first, Geany
 		g_assert_cmpint(sci_get_current_line(helper->editor->sci), ==, line);
 }
 
+/* EN: Choose an experiment if data is set and launch the pinned search draft.
+ * RU: При заданном data выбирает эксперимент и открывает повторный запрос. */
+static gboolean choose_search_scope(gpointer data)
+{
+	GtkWidget *dialog = top("insight-pinned-search-repeat-dialog");
+	g_assert_nonnull(dialog);
+	if (data)
+	{
+		GtkComboBox *scope = GTK_COMBO_BOX(named(dialog, "insight-pinned-search-scope"));
+		GtkTreeModel *model = gtk_combo_box_get_model(scope);
+		GtkTreeIter row;
+		gboolean found = FALSE;
+		for (gboolean have = gtk_tree_model_get_iter_first(model, &row); have;
+			have = gtk_tree_model_iter_next(model, &row))
+		{
+			gchar *label;
+			gtk_tree_model_get(model, &row, 0, &label, -1);
+			found = !g_strcmp0(label, data);
+			g_free(label);
+			if (found)
+			{
+				gtk_combo_box_set_active_iter(scope, &row);
+				break;
+			}
+		}
+		g_assert_true(found);
+	}
+	gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+	return G_SOURCE_REMOVE;
+}
+
+/* EN: Launch the pinned query from page against experiment or the working project with mock model.
+ * RU: Запускает сохранённый запрос из page по experiment или проекту через тестовую модель. */
+static GtkWidget *repeat_search(GtkWidget *page, const gchar *experiment, const gchar *model)
+{
+	g_timeout_add(50, choose_search_scope, (gpointer)experiment);
+	gtk_button_clicked(GTK_BUTTON(named(page, "insight-pinned-search-repeat")));
+	GtkWidget *assistant = top("insight-ai-search-window");
+	g_assert_nonnull(assistant);
+	gtk_entry_set_text(GTK_ENTRY(named(assistant, "insight-ai-model")), model);
+	gtk_button_clicked(GTK_BUTTON(named(assistant, "insight-ai-send")));
+	return assistant;
+}
+
+/* EN: Check a repeated search in assistant for moved/new rows or, for experiment, a removed row.
+ * RU: Проверяет переместившиеся и новые совпадения в assistant, при experiment — исчезнувшую строку. */
+static void assert_search_comparison(GtkWidget *assistant, gboolean experiment)
+{
+	GtkTreeView *tree = GTK_TREE_VIEW(named(assistant, "insight-ai-source-search-results"));
+	g_assert_true(gtk_widget_get_mapped(GTK_WIDGET(tree)));
+	GtkTreeModel *model = gtk_tree_view_get_model(tree);
+	GtkTreeIter row, child;
+	g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, experiment ? 1 : 2);
+	g_assert_true(gtk_tree_model_get_iter_first(model, &row));
+	gchar *change;
+	if (experiment)
+	{
+		gtk_tree_model_get(model, &row, 8, &change, -1);
+		g_assert_cmpstr(change, ==, "Removed match");
+	}
+	else
+	{
+		g_assert_true(gtk_tree_model_iter_children(model, &child, &row));
+		gtk_tree_model_get(model, &child, 8, &change, -1);
+		g_assert_cmpstr(change, ==, "Moved from helper.c:2");
+		g_free(change);
+		g_assert_true(gtk_tree_model_iter_next(model, &row));
+		g_assert_true(gtk_tree_model_iter_children(model, &child, &row));
+		gtk_tree_model_get(model, &child, 8, &change, -1);
+		g_assert_cmpstr(change, ==, "New match");
+	}
+	g_free(change);
+}
+
 /* EN: Run project AI search and check its result opens, relocates and rejects ambiguous source lines.
  * Return TRUE once the mock request and navigation have both completed.
  * RU: Выполняет поиск ИИ и проверяет переход, поиск смещённой строки и отказ при неоднозначности.
@@ -162,6 +236,7 @@ static gboolean assert_project_search_matches(void)
 	static GeanyDocument *helper;
 	static gchar *original;
 	static gboolean was_changed;
+	static guint repeat_stage;
 	const gchar *fixture = "/* before helper */\nint helper_function(void) { return 7; }\n/* after helper */\n";
 	if (!assistant)
 	{
@@ -186,6 +261,23 @@ static gboolean assert_project_search_matches(void)
 	}
 	if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(assistant), "insight-ai-busy")))
 		return FALSE;
+	if (repeat_stage)
+	{
+		assert_search_comparison(assistant, repeat_stage == 2);
+		gtk_widget_destroy(assistant);
+		assistant = NULL;
+		if (repeat_stage == 1)
+		{
+			sci_set_text(helper->editor->sci, original);
+			document_set_text_changed(helper, was_changed);
+			g_clear_pointer(&original, g_free);
+			assistant = repeat_search(named(window, "insight-pinned-ai-searches"), "Baseline experiment",
+				"project-search-repeat-experiment");
+			repeat_stage++;
+			return FALSE;
+		}
+		return TRUE;
+	}
 	GtkTreeView *list = GTK_TREE_VIEW(named(assistant, "insight-ai-source-search-results"));
 	g_assert_true(gtk_widget_get_mapped(GTK_WIDGET(list)));
 	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(list), NULL), ==, 1);
@@ -215,7 +307,6 @@ static gboolean assert_project_search_matches(void)
 	check_search_navigation(list, first, helper, -1);
 	sci_set_text(helper->editor->sci, original);
 	document_set_text_changed(helper, was_changed);
-	g_clear_pointer(&original, g_free);
 	gtk_tree_path_free(first);
 	gtk_button_clicked(GTK_BUTTON(named(assistant, "insight-ai-search-pin")));
 	gtk_widget_destroy(assistant);
@@ -228,7 +319,12 @@ static gboolean assert_project_search_matches(void)
 	GtkWidget *page = named(window, "insight-pinned-ai-searches");
 	GtkTreeView *pinned = GTK_TREE_VIEW(named(page, "insight-ai-source-search-results"));
 	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(pinned), NULL), ==, 1);
-	return TRUE;
+	changed = g_strconcat("/* moved match */\n", fixture, NULL);
+	sci_set_text(helper->editor->sci, changed);
+	g_free(changed);
+	assistant = repeat_search(page, NULL, "project-search-repeat");
+	repeat_stage++;
+	return FALSE;
 }
 
 /* EN: Search for data's variant, verify the draft, and open it through the completion selection.

@@ -371,4 +371,6 @@ static void open_correction(G_GNUC_UNUSED GtkButton *button, gpointer data)
 	g_key_file_unref(record);
 }
 
+static GtkWidget *audit_scroll(GtkWidget *child, gint height);
+#include "insight-experiment-check-diff.inc"
 #include "insight-experiment-audit-page.inc"

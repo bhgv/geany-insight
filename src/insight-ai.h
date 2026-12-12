@@ -23,6 +23,7 @@ void insight_ai_open_project_selection(const gchar *origin, const gchar *context
 void insight_ai_open_source_diagnostics(const gchar *context, const gchar *question);
 void insight_ai_open_console_errors(const gchar *text, const gchar *directory);
 void insight_ai_open_compiler_errors(void);
+void insight_ai_open_search_repeat(const gchar *question, const gchar *baseline, const gchar *experiment);
 void insight_ai_open_search(GtkWidget *parent, gboolean project, const gchar *origin,
  const gchar *context, const gchar *question);
 #endif

@@ -533,10 +533,13 @@ libgeany_la_SOURCES += \
 	insight-ai-actions.c insight-ai-actions.h insight-ai-source-graph.c insight-ai-work-report.c \
 	insight-experiments.c insight-experiments.h insight-experiments-window.inc \
 	insight-experiment-git.c insight-experiment-git.h insight-experiment-run.c insight-experiment-run.h \
-	insight-experiment-audit.c insight-experiment-audit-page.inc \
-	insight-ai-work-report-history.inc insight-ai-work-report-diff.inc insight-ai-work-report-files.inc insight-ai-work-report-journal.inc \
+	insight-experiment-audit.c insight-experiment-audit-page.inc insight-experiment-check-diff.inc \
+	insight-experiment-transfer.c insight-experiment-transfer.h insight-experiment-transfer-data.h \
+	insight-experiment-transfer-disk.c insight-experiment-transfer-store.c insight-experiment-merge-plan.c \
+	insight-project-git-transfer.inc \
+	insight-ai-work-report-history.inc insight-ai-work-report-diff.inc insight-ai-work-report-files.inc insight-ai-work-report-journal.inc insight-ai-work-report-export.inc \
 	insight-ai-diagnostics.c insight-ai-profile-batch.inc \
-	insight-ai.c insight-ai.h insight-ai-search.c insight-ai-search.h insight-ai-search-results.c insight-ai-search-results.h \
+	insight-ai.c insight-ai.h insight-ai-launch-search.inc insight-ai-search-repeat.inc insight-ai-search.c insight-ai-search.h insight-ai-search-results.c insight-ai-search-results.h \
 	insight-html-export.c insight-html-export.h \
 	insight-custom-commands.c insight-custom-commands.h \
 	insight-project-report.c insight-project-report.h \

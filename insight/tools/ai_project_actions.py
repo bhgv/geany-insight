@@ -24,7 +24,7 @@ relation-graph: kind, symbol, relation (references, definitions, members, bases 
 source-graph: kind, title, nodes [{id,label,path,line,role}], edges [{from,to,label}]. Use roles read,
 write, condition, call-site, function or step. Label branch edges with their conditions. Read each node's file
 first. Use existing indexed call sites and definitions when possible. The editor computes edge evidence.
-search-results: kind, matches [{path,line,label}]. Read each file first; label explains why the match is relevant.
+search-results: kind, matches [{path,line,label}] (empty list if no matches). Read each file first; label explains why the match is relevant.
 work-report: kind, start and end (YYYY-MM-DD, today or yesterday, inclusive). The editor supplies Git counts.
 When finished return JSON with explanation (include causes and file:line references) and files
 (an array of up to 16 objects with path and complete UTF-8 text). New paths are relative to the project root.
@@ -102,7 +102,7 @@ def search_anchor(source, line):
 # RU: Кодирует в groups до 48 уникальных совпадений action по снимкам workspace.
 def search_results(action, workspace, groups):
     matches = action.get('matches')
-    if not isinstance(matches, list) or not 1 <= len(matches) <= 48:
+    if not isinstance(matches, list) or len(matches) > 48:
         raise ValueError('Search results support up to 48 matches.')
     lines = {}
     seen = set()

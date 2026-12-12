@@ -58,15 +58,28 @@ static gboolean open_archived_change(G_GNUC_UNUSED gpointer data)
 	return G_SOURCE_REMOVE;
 }
 
-/* EN: Read Git object from the fixture's private repository, returning NULL while it is unavailable.
- * RU: Читает object из закрытого репозитория теста либо возвращает NULL, пока его нет. */
-static gchar *private_git_object(const gchar *object)
+/* EN: Return the allocated path of the fixture project's private Git history directory.
+ * RU: Возвращает выделенный путь к закрытой истории Git тестового проекта. */
+static gchar *fixture_history_directory(void)
 {
 	gchar *parent = g_path_get_dirname(root);
 	gchar *project = g_build_filename(parent, "fixture.geany", NULL);
 	gchar *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, project, -1);
 	gchar *directory = g_strconcat(hash, ".pdb.history", NULL);
-	gchar *gitdir = g_build_filename(profile, "insight", "projects", directory, "history.git", NULL);
+	gchar *history = g_build_filename(profile, "insight", "projects", directory, NULL);
+	g_free(directory);
+	g_free(hash);
+	g_free(project);
+	g_free(parent);
+	return history;
+}
+
+/* EN: Read Git object from the fixture's private repository, returning NULL while it is unavailable.
+ * RU: Читает object из закрытого репозитория теста либо возвращает NULL, пока его нет. */
+static gchar *private_git_object(const gchar *object)
+{
+	gchar *history = fixture_history_directory();
+	gchar *gitdir = g_build_filename(history, "history.git", NULL);
 	GSubprocess *git = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE,
 		NULL, "git", "--git-dir", gitdir, "show", object, NULL);
 	gchar *text = NULL;
@@ -75,10 +88,7 @@ static gchar *private_git_object(const gchar *object)
 		g_clear_pointer(&text, g_free);
 	g_clear_object(&git);
 	g_free(gitdir);
-	g_free(directory);
-	g_free(hash);
-	g_free(project);
-	g_free(parent);
+	g_free(history);
 	return text;
 }
 

@@ -7,6 +7,7 @@
 #include "editor.h"
 #include "insight-ai-workspace.h"
 #include "insight-ai-drafts.h"
+#include "insight-experiment-git.h"
 #include "insight-workbench.h"
 #include "sciwrappers.h"
 #include "../insight/desktop/ai_source_plan.h"
@@ -59,11 +60,13 @@ gchar *insight_ai_workspace_relative(const gchar *root, const gchar *path)
 	return relative;
 }
 
-/* EN: Build root's private manifest with the explicitly selected origin, open buffers and indexed relations.
- * RU: Собирает закрытый список root с явно выбранным origin, буферами и индексированными связями. */
-gchar *insight_ai_workspace_capture(const gchar *root, const gchar *origin, GError **error)
+/* EN: Serialize root and owned paths, capturing origin, buffers and optionally relations.
+ * Return the manifest or set error on overflow.
+ * RU: Сериализует root и переданные во владение paths, включая origin, буферы и по выбору relations.
+ * Возвращает манифест или задаёт error при превышении лимита. */
+static gchar *capture_paths(const gchar *root, const gchar *origin, GPtrArray *paths,
+	gboolean include_relations, GError **error)
 {
-	GPtrArray *paths = insight_workbench_source_paths(NULL, 10000);
 	GHashTable *eligible = g_hash_table_new(g_str_hash, g_str_equal);
 	GHashTable *added = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 	if (origin)
@@ -140,7 +143,7 @@ gchar *insight_ai_workspace_capture(const gchar *root, const gchar *origin, GErr
 			g_free(name);
 	}
 	g_key_file_set_string(manifest, "workspace", "paths", list->str);
-	gchar *relations = insight_workbench_ai_relations(root, added, origin);
+	gchar *relations = include_relations ? insight_workbench_ai_relations(root, added, origin) : NULL;
 	if (relations && *relations)
 	{
 		gchar *encoded = g_base64_encode((const guchar *)relations, strlen(relations));
@@ -160,6 +163,29 @@ gchar *insight_ai_workspace_capture(const gchar *root, const gchar *origin, GErr
 	g_hash_table_unref(added);
 	g_ptr_array_unref(paths);
 	return result;
+}
+
+/* EN: Capture the indexed workspace below root with optional origin and overflow error.
+ * RU: Возвращает индексированную область root с origin и возможной ошибкой лимита error. */
+gchar *insight_ai_workspace_capture(const gchar *root, const gchar *origin, GError **error)
+{
+	return capture_paths(root, origin, insight_workbench_source_paths(NULL, 10000), TRUE, error);
+}
+
+/* EN: Capture files under the experiment root from directory and id. Returns a manifest or error.
+ * RU: Собирает файлы root эксперимента id в directory. Возвращает манифест либо error. */
+gchar *insight_ai_workspace_experiment(const gchar *root, const gchar *directory, const gchar *id, GError **error)
+{
+	GPtrArray *names = insight_experiment_paths(directory, id, NULL, FALSE);
+	GPtrArray *paths = g_ptr_array_new_with_free_func(g_free);
+	for (guint n = 0; n < names->len; n++)
+	{
+		gchar *path = insight_experiment_source_path(root, names->pdata[n], FALSE);
+		if (path)
+			g_ptr_array_add(paths, path);
+	}
+	g_ptr_array_unref(names);
+	return capture_paths(root, NULL, paths, FALSE, error);
 }
 
 /* EN: Resolve file under root through real directories only. Return an owned file or NULL.

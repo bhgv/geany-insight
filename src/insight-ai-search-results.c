@@ -6,6 +6,7 @@
 #include "document.h"
 #include "editor.h"
 #include "insight-ai-actions.h"
+#include "insight-ai.h"
 #include "insight-ai-drafts.h"
 #include "insight-experiment-git.h"
 #include "../insight/desktop/project_db.h"
@@ -19,14 +20,20 @@
 #include <string.h>
 
 enum { RESULT_PATH, RESULT_LINE, RESULT_LABEL, RESULT_PREVIEW, RESULT_DIGEST,
-	RESULT_ANCHOR, RESULT_BEFORE, RESULT_AFTER, RESULT_COLUMNS, RESULT_LIMIT = 48 };
+	RESULT_ANCHOR, RESULT_BEFORE, RESULT_AFTER, RESULT_CHANGE, RESULT_COLUMNS, RESULT_LIMIT = 48 };
 
 typedef struct
 {
-	gchar *project, *root, *operation, *question;
+	gchar *project, *root, *operation, *question, *experiment, *baseline;
 	GtkTreeStore *rows;
 	GtkWidget *status, *pin;
 } SearchResults;
+
+typedef struct
+{
+	gchar *directory, *project;
+	GtkWidget *query, *panel, *combo;
+} PinnedView;
 
 /* EN: Release data and its owned project identity and result model.
  * RU: Освобождает data, данные проекта и модель результатов. */
@@ -37,6 +44,8 @@ static void free_results(gpointer data)
 	g_free(view->root);
 	g_free(view->operation);
 	g_free(view->question);
+	g_free(view->experiment);
+	g_free(view->baseline);
 	g_object_unref(view->rows);
 	g_free(view);
 }
@@ -95,6 +104,16 @@ static guint relocate_result(const gchar *text, const gchar *anchor, const gchar
 	return found;
 }
 
+#include "insight-ai-search-repeat.inc"
+
+/* EN: Resolve relative in view's working project or experiment scope.
+ * RU: Определяет путь relative в проекте или эксперименте view. */
+static gchar *result_path(SearchResults *view, const gchar *relative)
+{
+	return view->experiment ? insight_experiment_source_path(view->root, relative, FALSE) :
+		insight_ai_action_path(view->root, relative);
+}
+
 /* EN: Open the result at row_path in tree for data after verifying or relocating its source.
  * column is unused.
  * RU: Открывает результат row_path в tree из data после проверки или поиска прежней строки исходника.
@@ -123,10 +142,10 @@ static void open_result(GtkTreeView *tree, GtkTreePath *row_path, G_GNUC_UNUSED 
 	}
 	gchar *root = app->project ? project_get_base_path() : NULL;
 	gboolean same = app->project && !g_strcmp0(view->project, app->project->file_name) &&
-		!g_strcmp0(view->root, root);
-	gchar *path = same ? insight_ai_action_path(root, relative) : NULL;
+		(view->experiment || !g_strcmp0(view->root, root));
+	gchar *path = same ? result_path(view, relative) : NULL;
 	InsightAiFile source = {.name = relative, .base_sha256 = digest};
-	gchar *text = path ? insight_ai_workspace_original(root, &source) : NULL;
+	gchar *text = path ? insight_ai_workspace_original(view->root, &source) : NULL;
 	gchar *current = text ? g_compute_checksum_for_string(G_CHECKSUM_SHA256, text, -1) : NULL;
 	GeanyDocument *doc = NULL;
 	guint destination = current && !g_strcmp0(digest, current) ? line : relocate_result(text, anchor, before, after);
@@ -173,6 +192,8 @@ static void pin_search(G_GNUC_UNUSED GtkWidget *button, gpointer data)
 	g_key_file_set_int64(record, "search", "time", g_get_real_time());
 	g_key_file_set_string(record, "search", "question", view->question);
 	g_key_file_set_string(record, "search", "operation", view->operation);
+	if (view->experiment)
+		g_key_file_set_string(record, "search", "experiment", view->experiment);
 	gboolean saved = insight_experiment_store(directory, "pinned-searches", id, record);
 	gtk_label_set_text(GTK_LABEL(view->status), insight_tr(saved ? "AI search pinned to the project." :
 		"Could not pin the AI search."));
@@ -204,7 +225,7 @@ GtkWidget *insight_ai_search_results_new(const gchar *project, const gchar *root
 	view->project = g_strdup(project);
 	view->root = g_strdup(root);
 	view->rows = gtk_tree_store_new(RESULT_COLUMNS, G_TYPE_STRING, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING,
-		G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
+		G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
 	GtkWidget *panel = gtk_expander_new(insight_tr("Source matches"));
 	gtk_expander_set_expanded(GTK_EXPANDER(panel), TRUE);
 	g_object_set_data_full(G_OBJECT(panel), "insight-search-results", view, free_results);
@@ -215,10 +236,11 @@ GtkWidget *insight_ai_search_results_new(const gchar *project, const gchar *root
 	gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
 	GtkWidget *tree = gtk_tree_view_new_with_model(GTK_TREE_MODEL(view->rows));
 	gtk_widget_set_name(tree, "insight-ai-source-search-results");
-	const gchar *headings[] = {"File", "Line", "Why this matched", "Source preview"};
+	const gchar *headings[] = {"File", "Line", "Why this matched", "Source preview", "Change"};
 	for (guint n = 0; n < G_N_ELEMENTS(headings); n++)
 		gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(tree), -1, insight_tr(headings[n]),
 			gtk_cell_renderer_text_new(), "text", n, NULL);
+	gtk_tree_view_column_set_visible(gtk_tree_view_get_column(GTK_TREE_VIEW(tree), 4), FALSE);
 	GtkTreeViewColumn *line = gtk_tree_view_get_column(GTK_TREE_VIEW(tree), RESULT_LINE);
 	GList *cells = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(line));
 	gtk_tree_view_column_set_cell_data_func(line, cells->data, render_result_line, NULL, NULL);
@@ -256,10 +278,12 @@ void insight_ai_search_results_show(GtkWidget *panel, const gchar *operation, co
 	gtk_label_set_text(GTK_LABEL(view->status), "");
 	GKeyFile *action = g_key_file_new();
 	gint count = 0;
+	gboolean is_search = FALSE;
 	if (operation && strlen(operation) <= 65536 && g_key_file_load_from_data(action, operation, -1, 0, NULL))
 	{
 		gchar *kind = g_key_file_get_string(action, "action", "kind", NULL);
-		if (!g_strcmp0(kind, "search-results"))
+		is_search = !g_strcmp0(kind, "search-results");
+		if (is_search)
 			count = CLAMP(g_key_file_get_integer(action, "action", "matches", NULL), 0, RESULT_LIMIT);
 		g_free(kind);
 	}
@@ -275,7 +299,7 @@ void insight_ai_search_results_show(GtkWidget *panel, const gchar *operation, co
 		gchar *before = g_key_file_get_string(action, group, "before", NULL);
 		gchar *after = g_key_file_get_string(action, group, "after", NULL);
 		gint line = g_key_file_get_integer(action, group, "line", NULL);
-		gchar *path = insight_ai_action_path(view->root, relative);
+		gchar *path = result_path(view, relative);
 		if (path && label && valid_digest(digest) && line > 0 && line <= 2000000)
 		{
 			GtkTreeIter *parent = g_hash_table_lookup(groups, relative);
@@ -301,17 +325,13 @@ void insight_ai_search_results_show(GtkWidget *panel, const gchar *operation, co
 		g_free(digest);
 		g_free(group);
 	}
-	gtk_widget_set_visible(panel, g_hash_table_size(groups) > 0);
+	if (is_search && view->baseline)
+		compare_search_results(view);
+	gtk_widget_set_visible(panel, g_hash_table_size(groups) > 0 || is_search);
 	gtk_tree_view_expand_all(GTK_TREE_VIEW(g_object_get_data(G_OBJECT(panel), "search-results-tree")));
 	g_hash_table_unref(groups);
 	g_key_file_unref(action);
 }
-
-typedef struct
-{
-	gchar *directory;
-	GtkWidget *query, *panel;
-} PinnedView;
 
 /* EN: Release the private directory of pinned view data.
  * RU: Освобождает каталог закреплённого поиска data. */
@@ -319,6 +339,7 @@ static void free_pinned_view(gpointer data)
 {
 	PinnedView *view = data;
 	g_free(view->directory);
+	g_free(view->project);
 	g_free(view);
 }
 
@@ -331,7 +352,14 @@ static void select_pinned(GtkComboBox *combo, gpointer data)
 	gchar *question = record ? g_key_file_get_string(record, "search", "question", NULL) : NULL;
 	gchar *operation = record ? g_key_file_get_string(record, "search", "operation", NULL) : NULL;
 	gtk_label_set_text(GTK_LABEL(view->query), question ? question : insight_tr("No AI searches are pinned."));
+	gchar *experiment = record ? g_key_file_get_string(record, "search", "experiment", NULL) : NULL;
+	gchar *tree = insight_experiment_worktree(view->directory, experiment, FALSE);
+	gchar *root = tree ? g_build_filename(tree, "files", NULL) : project_get_base_path();
+	insight_ai_search_results_scope(view->panel, root, experiment, NULL);
 	insight_ai_search_results_show(view->panel, operation, NULL);
+	g_free(root);
+	g_free(tree);
+	g_free(experiment);
 	g_free(question);
 	g_free(operation);
 	g_clear_pointer(&record, g_key_file_unref);
@@ -393,13 +421,20 @@ void insight_ai_search_pins_open(void)
 		gtk_notebook_remove_page(notebook, gtk_notebook_page_num(notebook, old));
 	PinnedView *view = g_new0(PinnedView, 1);
 	view->directory = insight_project_db_history_path(app->configdir, app->project->file_name);
+	view->project = g_strdup(app->project->file_name);
 	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
 	gtk_widget_set_name(box, "insight-pinned-ai-searches");
 	gtk_container_set_border_width(GTK_CONTAINER(box), 8);
 	g_object_set_data_full(G_OBJECT(box), "pinned-ai-searches", view, free_pinned_view);
 	g_object_set_data(G_OBJECT(notebook), "pinned-ai-search-page", box);
-	GtkWidget *combo = gtk_combo_box_text_new();
-	gtk_box_pack_start(GTK_BOX(box), combo, FALSE, FALSE, 0);
+	GtkWidget *combo = view->combo = gtk_combo_box_text_new();
+	GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+	gtk_box_pack_start(GTK_BOX(box), bar, FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(bar), combo, TRUE, TRUE, 0);
+	GtkWidget *repeat = gtk_button_new_with_label(insight_tr("Repeat pinned search…"));
+	gtk_widget_set_name(repeat, "insight-pinned-search-repeat");
+	gtk_box_pack_start(GTK_BOX(bar), repeat, FALSE, FALSE, 0);
+	g_signal_connect(repeat, "clicked", G_CALLBACK(repeat_pinned), view);
 	view->query = gtk_label_new(insight_tr("No AI searches are pinned."));
 	gtk_label_set_line_wrap(GTK_LABEL(view->query), TRUE);
 	gtk_label_set_selectable(GTK_LABEL(view->query), TRUE);

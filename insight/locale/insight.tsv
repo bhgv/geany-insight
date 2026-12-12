@@ -4229,3 +4229,54 @@ Solid: indexed static call. Dashed: relationship suggested by AI.	Сплошна
 Compare with	Сравнить с
 Working project	Рабочий проект
 Compare file…	Сравнить файл…
+Merge experiment…	Слияние эксперимента…
+Transfer to disk	Перенести на диск
+Restore experiment transfer…	Откатить перенос эксперимента…
+Restore files	Восстановить файлы
+Files to restore	Файлы для восстановления
+Review files	Просмотреть файлы
+Common ancestor %.12s · Experiment %.12s	Общий предок %.12s · Эксперимент %.12s
+Double-click a file to preview it or resolve conflicting blocks.	Дважды нажмите на файл для просмотра или разрешения конфликтов.
+Unavailable or destination occupied	Недоступно или путь назначения занят
+Resolve conflict…	Разрешить конфликт…
+Modify	Изменить
+Merge result	Результат слияния
+Confirm deletion	Подтвердить удаление
+Use resolved text	Принять исправленный текст
+The experiment deletes a file changed in the working project.	Эксперимент удаляет файл, изменённый в рабочем проекте.
+Review the conflicting sections or the source removed in the working project.	Проверьте конфликтующие блоки или исходник, удалённый в рабочем проекте.
+Resolve each marked block and keep the result within 1 MiB.	Разрешите каждый отмеченный конфликт. Размер результата — до 1 МиБ.
+Experiment merged. A restore point is available.	Эксперимент перенесён. Создана точка восстановления.
+Experiment transfer restored.	Перенос эксперимента откачен.
+Could not save the transfer restore point.	Не удалось сохранить точку восстановления переноса.
+Could not read the transfer restore point.	Не удалось открыть точку восстановления переноса.
+Select mergeable files within the 32 MiB transfer limit.	Выберите файлы для переноса общим объёмом до 32 МиБ.
+The experiment has no changes from the common ancestor.	Эксперимент совпадает с общим предком.
+Could not prepare the experiment merge. Review up to 128 changes at a time.	Не удалось подготовить слияние. Просматривайте до 128 изменений за раз.
+Unsafe transfer path	Недопустимый путь переноса
+Only regular UTF-8 files up to 1 MiB can be transferred	Перенос поддерживает обычные файлы UTF-8 до 1 МиБ
+Save or close the open source before transferring	Сохраните или закройте открытый исходник перед переносом
+The project file changed since the transfer snapshot	Файл проекта изменился после создания снимка переноса
+Compare check runs…	Сравнить запуски проверок…
+Choose a baseline check	Выберите исходную проверку
+Open baseline source	Открыть исходник прежнего запуска
+Open current source	Открыть исходник выбранного запуска
+The committed source is unavailable.	Исходник из коммита недоступен.
+%u new · %u resolved · %u remaining	Новые: %u · Устранены: %u · Остались: %u
+New diagnostic	Новая диагностика
+Resolved diagnostic	Устранённая диагностика
+Remaining diagnostic	Сохранившаяся диагностика
+Baseline line	Строка прежнего запуска
+Current line	Строка выбранного запуска
+Diagnostic	Диагностика
+Repeat pinned search…	Повторить закреплённый поиск…
+Open AI assistant	Открыть помощника ИИ
+Moved from %s:%u	Перемещено из %s:%u
+New match	Новое совпадение
+Removed match	Совпадение исчезло
+Export work report…	Экспортировать отчёт о работе…
+Export as HTML	Экспортировать в HTML
+Include original AI requests	Включить исходные запросы к ИИ
+Include AI source excerpts	Включить фрагменты исходников до и после правок ИИ
+AI changes	Изменения ИИ
+Work report exported.	Отчёт о работе экспортирован.

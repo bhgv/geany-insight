@@ -109,6 +109,8 @@ GtkWidget *insight_experiment_runs_page(const gchar *directory, gint64 first, gi
 	gtk_widget_set_name(view->fix, "insight-experiment-fix");
 	view->rerun = audit_button(bar, "Rerun check", G_CALLBACK(rerun_check), view);
 	gtk_widget_set_name(view->rerun, "insight-experiment-rerun");
+	GtkWidget *compare = audit_button(bar, "Compare check runs…", G_CALLBACK(compare_checks), view);
+	gtk_widget_set_name(compare, "insight-experiment-compare-checks");
 	view->edits = gtk_combo_box_text_new();
 	gtk_box_pack_start(GTK_BOX(bar), view->edits, TRUE, TRUE, 0);
 	GtkWidget *correction = audit_button(bar, "View applied AI edit", G_CALLBACK(open_correction), view);

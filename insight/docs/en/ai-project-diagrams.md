@@ -64,3 +64,12 @@ In **Activity journal**, the newest entries appear first. Use the filter above t
 1. Open a file and pick **Format source with AI…** or **Add source comments with AI…** from the toolbar's AI menu. The draft includes the current file when it belongs to the project.
 2. Name any additional files or narrow the request. For example, ask to follow `.clang-format` in `src/reader.cpp` and `src/writer.cpp`, or to document the queue's ownership rules in `src/queue.cpp`.
 3. Send with Ctrl+Enter. Review the proposed source for each file and choose what to apply and save. Check the original request and applied comparison later under **AI project changes…**.
+
+### Merge, restore and revisit results
+
+1. Save and commit the experiment, then choose **Merge experiment…**. The editor uses the common Git ancestor, the committed experiment and the working project files on disk. Save any open project edits before transferring. The review lists modifications, additions, deletions and detected renames.
+2. Double-click a row to compare the working file with the proposed result. Git combines compatible edits and marks conflict blocks. Resolve the blocks in the result pane or leave the file out of the transfer. **Transfer to disk** stores both sides of the selected batch in the project's private Git before writing. Transfers accept UTF-8 text up to 1 MiB per file, 128 changes and 32 MiB across saved snapshots.
+3. **Restore experiment transfer…** selects a restore point and previews the files it will restore. The same operation restores deleted files and removes files added by the transfer. If any affected file has changed since the transfer, restore stops before touching the reviewed batch.
+4. In **Experiment checks**, select a run and choose **Compare check runs…**. Select the baseline. The table shows new, resolved and remaining diagnostics. Its two source buttons open a read-only snapshot at the diagnostic's line from the corresponding run's commit.
+5. In **Pinned AI searches**, choose **Repeat pinned search…**, select the working project or an experiment, and send the saved query. The **Change** column shows new, removed and unambiguously relocated matches. In an experiment, the assistant reads that worktree's sources and open buffers.
+6. In **Project work report**, choose **Export work report…**. Markdown and optional HTML include the period, daily totals, commit and AI activity, and experiment check outcomes. HTML also includes a daily activity chart. The save dialog lets you include original requests and before/after source excerpts.

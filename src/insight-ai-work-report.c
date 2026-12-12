@@ -7,6 +7,7 @@
 #include "project.h"
 #include "insight-ai-actions.h"
 #include "insight-experiment-run.h"
+#include "insight-experiment-git.h"
 #include "insight-ai-changes.h"
 #include "insight-ai-change-git.h"
 #include "insight-diff.h"
@@ -60,6 +61,7 @@ typedef struct
 	GStringChunk *revisions;
 	const ReportDay *file_day;
 	guint file_details, event_details;
+	gint64 first_time, last_time;
 	gboolean limited_details;
 	gboolean truncated, project_truncated, diff_busy;
 	gboolean closed;
@@ -69,7 +71,7 @@ typedef struct
 	GCancellable *cancel;
 	GPtrArray *rows, *events;
 	GtkWidget *journal_list, *journal_files, *journal_ai, *journal_status, *journal_hint, *journal_filter, *journal_search;
-	GtkWidget *journal_compare;
+	GtkWidget *journal_compare, *export;
 } WorkReport;
 
 /* EN: Parse text as an ISO date or a relative day in now's local time zone.
@@ -106,6 +108,7 @@ static GDateTime *report_date(const gchar *text, GDateTime *now)
 #include "insight-ai-work-report-diff.inc"
 #include "insight-ai-work-report-files.inc"
 #include "insight-ai-work-report-journal.inc"
+#include "insight-ai-work-report-export.inc"
 
 /* EN: Compare pointers left and right by date for g_ptr_array_sort.
  * RU: Сравнивает указатели left и right по дате для g_ptr_array_sort. */
@@ -207,6 +210,7 @@ static void report_ready(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gp
 	show_report_files(view, NULL);
 	g_ptr_array_sort(view->events, compare_events);
 	show_report_journal(view);
+	gtk_widget_set_sensitive(view->export, TRUE);
 	gtk_widget_set_size_request(view->chart, 480, MAX(120, 69 + (gint)view->rows->len * 34));
 	gtk_widget_queue_draw(view->chart);
 }
@@ -243,6 +247,8 @@ void insight_ai_work_report(const gchar *project, const gchar *start, const gcha
 	view->cancel = g_cancellable_new();
 	gint64 first_time = g_date_time_to_unix(first);
 	gint64 last_time = g_date_time_to_unix(following) - 1;
+	view->first_time = first_time;
+	view->last_time = last_time;
 	view->since = g_strdup_printf("--since=@%" G_GINT64_FORMAT, first_time);
 	view->until = g_strdup_printf("--until=@%" G_GINT64_FORMAT, last_time);
 	gchar *from = g_date_time_format(first, "%Y-%m-%d"), *to = g_date_time_format(last, "%Y-%m-%d");
@@ -273,6 +279,11 @@ void insight_ai_work_report(const gchar *project, const gchar *start, const gcha
 	gtk_widget_set_name(view->status, "insight-ai-work-report-status");
 	gtk_label_set_line_wrap(GTK_LABEL(view->status), TRUE);
 	gtk_box_pack_start(GTK_BOX(box), view->status, FALSE, FALSE, 0);
+	view->export = gtk_button_new_with_label(insight_tr("Export work report…"));
+	gtk_widget_set_name(view->export, "insight-work-report-export");
+	gtk_widget_set_sensitive(view->export, FALSE);
+	g_signal_connect(view->export, "clicked", G_CALLBACK(save_report), view);
+	gtk_box_pack_start(GTK_BOX(box), view->export, FALSE, FALSE, 0);
 	view->notebook = gtk_notebook_new();
 	gtk_box_pack_start(GTK_BOX(box), view->notebook, TRUE, TRUE, 0);
 	GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_VERTICAL);

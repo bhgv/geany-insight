@@ -6,6 +6,7 @@
 #include "insight-ai-change-git.h"
 #include "insight-ai-drafts.h"
 #include "insight-project-git.h"
+#include "insight-experiment-transfer-data.h"
 #include "insight-workbench.h"
 #include "project.h"
 #include "../insight/desktop/ai_source_plan.h"
@@ -22,6 +23,8 @@ typedef struct
 	GBytes *contents;
 	GPtrArray *paths;
 	GHashTable *removed;
+	GPtrArray *transfer;
+	gboolean restore;
 	gboolean complete;
 	gint64 time;
 } StateJob;
@@ -46,6 +49,7 @@ static void job_free(StateJob *job)
 	g_clear_pointer(&job->contents, g_bytes_unref);
 	g_clear_pointer(&job->paths, g_ptr_array_unref);
 	g_clear_pointer(&job->removed, g_hash_table_unref);
+	g_clear_pointer(&job->transfer, g_ptr_array_unref);
 	g_free(job);
 }
 
@@ -344,6 +348,8 @@ static gboolean reconcile_membership(StateJob *job)
 	return !active || close_import(&state);
 }
 
+#include "insight-project-git-transfer.inc"
+
 /* EN: Run the recorded action in data on the serial history worker. unused is not used.
  * RU: Выполняет запись data на последовательном обработчике истории. unused не используется. */
 static void run_job(gpointer data, G_GNUC_UNUSED gpointer unused)
@@ -353,7 +359,7 @@ static void run_job(gpointer data, G_GNUC_UNUSED gpointer unused)
 	{
 		gboolean ok = FALSE;
 		for (guint attempt = 0; attempt < 2 && !ok; attempt++)
-			ok = job->saved ? save_document(job) : reconcile_membership(job);
+			ok = job->transfer ? save_transfer(job) : job->saved ? save_document(job) : reconcile_membership(job);
 		if (!ok)
 			g_warning("Could not record private Git project history for %s", job->project);
 	}
@@ -469,4 +475,16 @@ void insight_project_git_flush(void)
 		g_thread_pool_free(queue, FALSE, TRUE);
 		queue = NULL;
 	}
+}
+
+/* EN: Queue an immutable experiment transfer from files, reversing snapshots when restore is TRUE.
+ * RU: Ставит в очередь снимок переноса files. При restore использует прежние версии. */
+void insight_project_git_transfer(const GPtrArray *files, gboolean restore)
+{
+	StateJob *job = current_job();
+	if (!job)
+		return;
+	job->transfer = copy_transfer(files, restore);
+	job->restore = restore;
+	submit(job);
 }

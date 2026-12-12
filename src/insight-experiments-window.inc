@@ -485,6 +485,8 @@ void insight_experiments_show(void)
 	GtkWidget *test = experiment_button(bar, "insight-experiment-test", "Run experiment tests…",
 		G_CALLBACK(run_experiment), view);
 	g_object_set_data(G_OBJECT(test), "experiment-command-slot", GUINT_TO_POINTER(1));
+	experiment_button(bar, "insight-experiment-merge", "Merge experiment…", G_CALLBACK(merge_experiment), view);
+	experiment_button(bar, "insight-experiment-restore", "Restore experiment transfer…", G_CALLBACK(restore_experiment), view);
 	view->status = gtk_label_new(insight_tr("Select an experiment and open its files. Save edited tabs before committing."));
 	gtk_label_set_line_wrap(GTK_LABEL(view->status), TRUE);
 	gtk_widget_set_name(view->status, "insight-experiment-status");

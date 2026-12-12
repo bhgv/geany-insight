@@ -69,6 +69,14 @@ static void ai_actions_prepare_sources(void)
 	gchar *temporary = g_build_filename(root, report_temporary_name, NULL);
 	g_assert_true(g_file_set_contents(temporary, "int transient_value;\n", -1, NULL));
 	g_free(temporary);
+	const gchar *names[] = {"merge-contents.c", "merge old.c", "merge-drop.c"};
+	const gchar *contents[] = {merge_base, "int rename_me;\n", "int remove_me;\n"};
+	for (guint n = 0; n < G_N_ELEMENTS(names); n++)
+	{
+		gchar *fixture = g_build_filename(root, names[n], NULL);
+		g_assert_true(g_file_set_contents(fixture, contents[n], -1, NULL));
+		g_free(fixture);
+	}
 #ifdef HAVE_CLANG_CPP
 	gchar *implementation = g_build_filename(root, definition_path, NULL);
 	gchar *unrelated = g_build_filename(root, "unrelated.cpp", NULL);

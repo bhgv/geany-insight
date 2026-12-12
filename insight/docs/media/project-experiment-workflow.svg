@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="225" viewBox="0 0 720 225" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="246" viewBox="0 0 720 246" role="img">
   <title>Project experiment and check history / Эксперимент проекта и журнал проверок</title>
-  <rect width="720" height="225" rx="14" fill="#eff3f7"/>
+  <rect width="720" height="246" rx="14" fill="#eff3f7"/>
   <g stroke="#64829d" stroke-width="1.5" fill="#ffffff">
     <rect x="22" y="82" width="202" height="62" rx="8"/>
-    <rect x="264" y="19" width="194" height="62" rx="8"/>
-    <rect x="264" y="145" width="194" height="62" rx="8"/>
-    <rect x="498" y="19" width="200" height="62" rx="8"/>
-    <rect x="498" y="145" width="200" height="62" rx="8"/>
+    <rect x="264" y="19" width="194" height="80" rx="8"/>
+    <rect x="264" y="145" width="194" height="80" rx="8"/>
+    <rect x="498" y="19" width="200" height="80" rx="8"/>
+    <rect x="498" y="145" width="200" height="80" rx="8"/>
   </g>
   <g stroke="#365f7d" fill="none" stroke-width="2">
     <path d="M225 113h18V50h17m-17 63v63h17"/>
@@ -17,9 +17,9 @@
   </g>
   <g font-family="sans-serif" fill="#17344c" text-anchor="middle" font-size="15">
     <text x="123" y="106">Private Git branch</text><text x="123" y="128">Ветка скрытого Git</text>
-    <text x="361" y="44">Diff and select edits</text><text x="361" y="66">Сравнение и выбор правок</text>
-    <text x="598" y="44">Working buffers</text><text x="598" y="66">Рабочие буферы</text>
+    <text x="361" y="44">Three-way merge</text><text x="361" y="66">Трёхстороннее слияние</text>
+    <text x="598" y="44">Transfer + restore point</text><text x="598" y="66">Перенос + точка отката</text>
     <text x="361" y="170">Build from a commit</text><text x="361" y="192">Сборка из коммита</text>
-    <text x="598" y="170">Checks and AI edits</text><text x="598" y="192">Проверки и правки ИИ</text>
+    <text x="598" y="170">Compare check runs</text><text x="598" y="192">Сравнение проверок</text>
   </g>
 </svg>

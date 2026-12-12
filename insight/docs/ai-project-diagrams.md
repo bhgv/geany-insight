@@ -64,3 +64,11 @@
 1. Откройте исходник и выберите **Форматировать исходник с ИИ…** или **Добавить комментарии с ИИ…** в меню на тулбаре. Если файл входит в проект, его путь уже будет в черновике запроса.
 2. Уточните файлы или требования. Например, попросите соблюсти `.clang-format` в `src/reader.cpp` и `src/writer.cpp` либо описать правила владения данными очереди в `src/queue.cpp`.
 3. Отправьте запрос через Ctrl+Enter. Просмотрите предложенные правки по файлам и выберите, какие применить и сохранить. Исходный запрос и сравнение применённых правок позже доступны через **История правок ИИ…**.
+
+### Merge, restore and revisit results / Слияние, откат и повтор проверок
+
+- **Merge experiment…** previews a three-way merge from the common ancestor with file operations and conflict blocks. **Restore experiment transfer…** brings the whole chosen batch back from private Git.
+- **Compare check runs…** lists new, resolved and remaining diagnostics and opens committed sources. **Repeat pinned search…** compares matches from the working project or an experiment. **Export work report…** saves Markdown or HTML with optional AI requests and source excerpts.
+
+- **Слияние эксперимента…** показывает трёхстороннее слияние от общего предка с операциями над файлами и конфликтующими блоками. **Откатить перенос эксперимента…** восстанавливает весь выбранный пакет из скрытого Git.
+- **Сравнить запуски проверок…** показывает новые, устранённые и оставшиеся диагностики и открывает исходники из коммитов. **Повторить закреплённый поиск…** сравнивает совпадения в рабочем проекте или эксперименте. **Экспортировать отчёт о работе…** сохраняет Markdown или HTML с опциональными запросами к ИИ и фрагментами кода.

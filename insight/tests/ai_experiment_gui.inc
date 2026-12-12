@@ -65,6 +65,8 @@ static void assert_report_has_check(GtkWidget *report)
 	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(table), NULL), >=, 1);
 }
 
+#include "ai_experiment_transfer_gui.inc"
+
 /* EN: Drive an isolated experiment through a failed build and an applied AI edit, then reopen its history.
  * Return TRUE at completion. Run from the report fixture after its private Git has populated.
  * RU: Проверяет изолированный эксперимент через ошибку сборки и применение правки ИИ, затем открывает журнал.
@@ -212,7 +214,11 @@ static gboolean assert_experiment_workflow(void)
 	g_assert_nonnull(strstr(output, "Previous check:"));
 	g_assert_nonnull(strstr(output, "fixture passed"));
 	g_free(output);
+	g_timeout_add(50, accept_transfer_dialog, "insight-check-baseline-dialog");
+	g_timeout_add(100, assert_resolved_check, NULL);
+	experiment_click(run, "insight-experiment-compare-checks");
 	gtk_widget_destroy(run);
+	assert_merge_restore(experiments);
 	gtk_widget_destroy(experiments);
 	g_assert_true(document_open_file(path, FALSE, NULL, NULL) == source);
 	g_free(original_helper);
