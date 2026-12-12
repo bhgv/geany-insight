@@ -6,6 +6,16 @@ on:
     branches: [main]
     paths:
       - .github/workflows/insight-project-language-debug.yml
+      - src/insight-ai-automatic*
+      - src/insight-ai-language-debug*
+      - src/insight-ai-debug-sources.c
+      - src/insight-ai-project-recipe.inc
+      - insight/tests/ai_automatic_gui.inc
+      - insight/tests/ai_language_debug_gui.inc
+      - insight/tests/ai_mock_server.py
+      - insight/tests/editor_ai_gui_test.c
+      - tests/meson.build
+      - meson.build
       - insight/tools/ai_*observe*
       - insight/tools/ai_automatic_debug.py
       - insight/tools/ai_node_profile.py
@@ -48,3 +58,50 @@ jobs:
         env:
           GEANY_RUN_REAL_SWIFT_DEBUG: '1'
         run: python3 -I insight/tests/project_language_debug_test.py
+
+
+  editor-debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install GTK test dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=25 update -qq || true
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=25 install -y --no-install-recommends \
+            libgtk-3-dev meson ninja-build xvfb xauth
+      - name: Build and install the editor used by the GTK tests
+        run: |
+          meson setup _debug --prefix="$PWD/_debug-install" --libdir=lib \
+            -Dclang=disabled -Dclang-cpp=disabled -Dmac-integration=disabled -Dplugins=false \
+            -Dvte=false -Dtranslations=false -Dgtkdoc=false \
+            -Dhtml-docs=disabled -Dpdf-docs=disabled -Dapi-docs=disabled
+          meson compile -C _debug
+          meson install -C _debug
+      - name: Run project debugging through the GTK editor
+        env:
+          GEANY_RUN_REAL_SWIFT_DEBUG: '1'
+          GEANY_RUN_GUI_TESTS: '1'
+          GSETTINGS_BACKEND: memory
+          NO_AT_BRIDGE: '1'
+        run: |
+          export GEANY_INSIGHT_PREFIX="$PWD/_debug-install"
+          export GEANY_INSIGHT_CHROMIUM="$(command -v google-chrome)"
+          export GEANY_INSIGHT_LLDB_DAP="$(dirname "$(realpath "$(command -v swiftc)")")/lldb-dap"
+          test -x "$GEANY_INSIGHT_CHROMIUM"
+          test -x "$GEANY_INSIGHT_LLDB_DAP"
+          xvfb-run -a -s "-screen 0 1600x1200x24" meson test -C _debug --no-rebuild --print-errorlogs \
+            'Insight automatic SwiftPM and semi-automatic debugger review GUI' \
+            'Insight automatic TypeScript and semi-automatic debugger review GUI' \
+            'Insight automatic Chromium and semi-automatic browser debugger GUI' \
+            'Insight automatic AI debugger, benchmark and cancellation GUI'
+      - name: Save project debug test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-language-debug-gtk
+          path: _debug/meson-logs/testlog.txt
+          if-no-files-found: ignore
