@@ -17,7 +17,7 @@ import javax.lang.model.element.Modifier;
 import javax.tools.*;
 
 final class JavaRunner {
-    record Program(String classpath, String mainClass, Set<String> types) {}
+    record Program(String classpath, String mainClass, Set<String> types, List<String> arguments) {}
 
     static final class Source extends SimpleJavaFileObject {
         final String text;
@@ -123,7 +123,7 @@ final class JavaRunner {
                     located = true;
                 }
             }
-            return compiled ? new Program(classes + File.pathSeparator + classpath, mainClass, types) : null;
+            return compiled ? new Program(classes + File.pathSeparator + classpath, mainClass, types, List.of()) : null;
         }
     }
 
@@ -138,6 +138,7 @@ final class JavaRunner {
         if (address != null)
             command.add("-agentlib:jdwp=transport=dt_socket,server=n,suspend=y,address=" + address);
         command.addAll(List.of("-cp", program.classpath(), program.mainClass()));
+        command.addAll(program.arguments());
         return new ProcessBuilder(command).redirectErrorStream(true);
     }
 
@@ -316,7 +317,12 @@ final class JavaRunner {
                 String command = Files.readString(control).strip();
                 if (!command.isEmpty() && !command.equals(previousCommand)) {
                     previousCommand = command;
-                    resume(thread, command.substring(command.indexOf(' ') + 1));
+                    String action = command.substring(command.indexOf(' ') + 1);
+                    if (action.equals("stop")) {
+                        vm.exit(0);
+                        return;
+                    }
+                    resume(thread, action);
                     return;
                 }
                 Thread.sleep(40);
@@ -429,6 +435,9 @@ final class JavaRunner {
                 return;
             if (program.mainClass() == null)
                 throw new IOException("The current Java source has no public static void main(String[] args)");
+            if (args.length > 5)
+                program = new Program(program.classpath(), program.mainClass(), program.types(),
+                    Arrays.asList(args).subList(5, args.length));
             System.exit(launch(program, args[0], events, Path.of(args[3])));
         } catch (Exception error) {
             System.err.println(error.getMessage());

@@ -7,21 +7,45 @@
 #include <gio/gio.h>
 #include <gtk/gtk.h>
 
-enum { INSIGHT_AI_BENCHMARK_SAMPLES = 3 };
+enum { INSIGHT_AI_BENCHMARK_SAMPLES = 5, INSIGHT_AI_MAX_OBSERVATIONS = 4 };
+enum { STEP_TIMEOUT = -3, STEP_SKIPPED = -2, STEP_STOPPED = -1 };
+typedef struct _InsightAiControl InsightAiControl;
+
+typedef struct
+{
+	gchar *id, *root, *cwd;
+	gboolean checked_out;
+} InsightAiCheckout;
+
+typedef struct
+{
+	gchar *path, *step, *variable;
+	guint line, thread, frame;
+} InsightAiObservation;
+
+typedef struct
+{
+	const gchar *path, *text;
+} InsightAiRegression;
 
 typedef struct
 {
 	gchar *project, *root, *directory, *id, *base;
 	gchar *python, *helper, *endpoint, *model, *key, *question, *context, *location, *attachments;
-	gchar *cwd, *build, *test, *benchmark, *executable, *argument_text;
+	gchar *cwd, *build, *test, *benchmark, *executable, *argument_text, *language;
+	gchar *debug_helper, *profile_helper, *regression_helper;
+	gboolean regression, profile;
+	InsightAiControl *control;
 	gchar **arguments;
 	guint attempts, timeout;
 } InsightAiAutomatic;
 
 typedef struct
 {
-	gint build, debug, test, benchmark;
-	gint64 samples[INSIGHT_AI_BENCHMARK_SAMPLES], median;
+	gint build, debug, test, benchmark, regression;
+	gint64 samples[INSIGHT_AI_BENCHMARK_SAMPLES], reference[INSIGHT_AI_BENCHMARK_SAMPLES], median, reference_median;
+	gchar *profile;
+	InsightAiCheckout copy;
 	gboolean passed;
 	GString *log;
 } InsightAiTrial;
@@ -31,8 +55,27 @@ void insight_ai_automatic_worker(GTask *task, gpointer object, gpointer data, GC
 void insight_ai_automatic_report(GtkWidget *parent, const gchar *project, const gchar *root,
 	const gchar *directory, const gchar *id);
 void insight_ai_automatic_evaluate(const InsightAiAutomatic *job, const gchar *commit, InsightAiTrial *trial,
-	GCancellable *cancel);
-gchar *insight_ai_automatic_probe(const InsightAiAutomatic *job, const gchar *commit, const gchar *path,
-	guint line, const gchar *step, GCancellable *cancel);
+	const InsightAiRegression *regression, GCancellable *cancel);
+void insight_ai_automatic_measure(const InsightAiAutomatic *job, InsightAiTrial *trial,
+	const InsightAiTrial *reference, GCancellable *cancel);
+gint insight_ai_automatic_regression(const InsightAiAutomatic *job, const InsightAiCheckout *copy,
+	const InsightAiRegression *regression, GString *log, GCancellable *cancel);
+gchar *insight_ai_automatic_probe(const InsightAiAutomatic *job, const gchar *commit,
+	const GPtrArray *observations, GCancellable *cancel);
+gchar *insight_ai_automatic_process(const gchar *cwd, const gchar *command, const gchar *const *argv,
+	guint timeout, GCancellable *parent, gint *status, gint64 *elapsed);
+void insight_ai_automatic_append_log(GString *log, const gchar *phase, gint status, const gchar *output);
+void insight_ai_automatic_remove_checkout(const gchar *directory, InsightAiCheckout *copy);
+void insight_ai_observation_free(gpointer data);
+
+InsightAiControl *insight_ai_control_new(void);
+void insight_ai_control_free(InsightAiControl *control);
+void insight_ai_control_event(InsightAiControl *control, const gchar *event, const gchar *detail);
+gchar *insight_ai_control_snapshot(InsightAiControl *control, gchar **commit, gboolean *waiting, gboolean *paused);
+void insight_ai_control_pause(InsightAiControl *control, gboolean pause);
+gboolean insight_ai_control_checkpoint(InsightAiControl *control, const gchar *commit, GCancellable *cancel);
+
+void insight_ai_automatic_resume(GtkWidget *parent, const gchar *project, const gchar *root,
+	const gchar *commit, const gchar *question);
 
 #endif

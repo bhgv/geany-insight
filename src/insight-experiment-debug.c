@@ -56,6 +56,8 @@ static void free_debug_check(gpointer data)
  * RU: Переносит пути сохранённой диагностики в заново созданную копию check. */
 static void locate_breakpoint(DebugCheck *check)
 {
+	if (!check->check)
+		return;
 	gchar *previous = insight_experiment_worktree(check->directory, check->check, TRUE);
 	gchar *files = g_build_filename(previous, "files", NULL);
 	gchar **parts = g_strsplit(check->output ? check->output : "", files, -1);
@@ -146,6 +148,53 @@ static GtkWidget *debug_field(GtkWidget *box, const gchar *label, const gchar *n
 	return entry;
 }
 
+/* EN: Prepare job's exact saved revision in a new debugger window under parent.
+ * RU: Готовит сохранённую версию job в новом окне отладчика под parent. */
+static void start_debug_checkout(GtkWidget *parent, DebugCheck *job)
+{
+	gchar *tree = insight_experiment_worktree(job->directory, job->id, TRUE);
+	job->root = g_build_filename(tree, "files", NULL);
+	g_free(tree);
+	GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+	gtk_window_set_title(GTK_WINDOW(window), insight_tr("Prepare saved revision for GDB"));
+	gtk_window_set_transient_for(GTK_WINDOW(window), GTK_WINDOW(parent));
+	gtk_window_set_destroy_with_parent(GTK_WINDOW(window), TRUE);
+	gtk_window_set_default_size(GTK_WINDOW(window), 720, 340);
+	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+	gtk_container_add(GTK_CONTAINER(window), box);
+	GtkWidget *status = gtk_label_new(insight_tr("Preparing the executable in a separate checkout…"));
+	gtk_box_pack_start(GTK_BOX(box), status, FALSE, FALSE, 8);
+	g_object_set_data(G_OBJECT(window), "debug-check-status", status);
+	GCancellable *cancel = g_cancellable_new();
+	g_object_set_data_full(G_OBJECT(window), "debug-check-cancel", cancel, g_object_unref);
+	g_signal_connect(window, "destroy", G_CALLBACK(close_debug_check), cancel);
+	GTask *task = g_task_new(window, cancel, debug_ready, NULL);
+	g_task_set_task_data(task, job, free_debug_check);
+	g_task_run_in_thread(task, debug_prepare);
+	g_object_unref(task);
+	gtk_widget_show_all(window);
+}
+
+/* EN: Open native GDB at commit from directory using the automation recipe target/subdir/command/args.
+ * parent owns the preparation window; the live automation keeps its own checkout.
+ * RU: Открывает GDB на commit из directory с параметрами target/subdir/command/args.
+ * parent владеет окном подготовки, автоматика использует свою копию. */
+void insight_experiment_debug_revision(GtkWidget *parent, const gchar *directory, const gchar *commit,
+	const gchar *target, const gchar *subdir, const gchar *command, const gchar *args)
+{
+	if (!insight_private_git_object_id(commit))
+		return;
+	DebugCheck *job = g_new0(DebugCheck, 1);
+	job->directory = g_strdup(directory);
+	job->id = g_uuid_string_random();
+	job->commit = g_strdup(commit);
+	job->target = g_strdup(target);
+	job->subdir = g_strdup(subdir);
+	job->command = g_strdup(command);
+	job->args = g_strdup(args);
+	start_debug_checkout(parent, job);
+}
+
 /* EN: Configure a GDB replay of saved check in directory. parent owns the configuration dialog.
  * RU: Настраивает запуск GDB для сохранённой проверки check из directory. parent владеет диалогом. */
 void insight_experiment_debug_check(GtkWidget *parent, const gchar *directory, const gchar *check)
@@ -203,25 +252,5 @@ void insight_experiment_debug_check(GtkWidget *parent, const gchar *directory, c
 		free_debug_check(job);
 		return;
 	}
-	gchar *tree = insight_experiment_worktree(directory, job->id, TRUE);
-	job->root = g_build_filename(tree, "files", NULL);
-	g_free(tree);
-	GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-	gtk_window_set_title(GTK_WINDOW(window), insight_tr("Prepare saved revision for GDB"));
-	gtk_window_set_transient_for(GTK_WINDOW(window), GTK_WINDOW(parent));
-	gtk_window_set_destroy_with_parent(GTK_WINDOW(window), TRUE);
-	gtk_window_set_default_size(GTK_WINDOW(window), 720, 340);
-	box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-	gtk_container_add(GTK_CONTAINER(window), box);
-	GtkWidget *status = gtk_label_new(insight_tr("Preparing the executable in a separate checkout…"));
-	gtk_box_pack_start(GTK_BOX(box), status, FALSE, FALSE, 8);
-	g_object_set_data(G_OBJECT(window), "debug-check-status", status);
-	GCancellable *cancel = g_cancellable_new();
-	g_object_set_data_full(G_OBJECT(window), "debug-check-cancel", cancel, g_object_unref);
-	g_signal_connect(window, "destroy", G_CALLBACK(close_debug_check), cancel);
-	GTask *task = g_task_new(window, cancel, debug_ready, NULL);
-	g_task_set_task_data(task, job, free_debug_check);
-	g_task_run_in_thread(task, debug_prepare);
-	g_object_unref(task);
-	gtk_widget_show_all(window);
+	start_debug_checkout(parent, job);
 }

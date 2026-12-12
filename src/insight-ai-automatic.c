@@ -4,7 +4,7 @@
 #include "geany.h"
 #include "insight-ai-automatic.h"
 #include "insight-ai-experiment.h"
-#include "insight-ai-workspace.h"
+#include "insight-ai-automatic-model.h"
 #include "insight-experiment-git.h"
 #include "insight-i18n.h"
 #include "../insight/desktop/ai_client.h"
@@ -45,6 +45,12 @@ void insight_ai_automatic_free(gpointer data)
 	g_free(job->benchmark);
 	g_free(job->executable);
 	g_free(job->argument_text);
+	g_free(job->language);
+	g_free(job->debug_helper);
+	g_free(job->profile_helper);
+	g_free(job->regression_helper);
+	if (job->control)
+		insight_ai_control_free(job->control);
 	g_strfreev(job->arguments);
 	g_free(job);
 }
@@ -57,6 +63,7 @@ static void free_revision(gpointer data)
 	g_free(revision->id);
 	g_free(revision->tip);
 	g_free(revision->files);
+	g_free(revision->trial.profile);
 	if (revision->trial.log)
 		g_string_free(revision->trial.log, TRUE);
 	g_free(revision);
@@ -82,96 +89,6 @@ static Revision *new_revision(const gchar *directory, gchar *id, const gchar *ti
 	return revision;
 }
 
-/* EN: Append at most limit bytes of UTF-8 value to text without splitting a character.
- * RU: Добавляет к text до limit байт UTF-8 value, сохраняя целые символы. */
-static void append_excerpt(GString *text, const gchar *value, gsize limit)
-{
-	if (!value)
-		return;
-	const gchar *end = value + MIN(strlen(value), limit);
-	while ((*end & 0xC0) == 0x80)
-		end--;
-	g_string_append_len(text, value, end - value);
-}
-
-/* EN: Read a normalized observation from answer. Run it at revision from job via cancel and return its log.
- * RU: Читает наблюдение из answer, выполняет его на revision из job с cancel и возвращает вывод. */
-static gchar *get_probe(const InsightAiAutomatic *job, const Revision *revision, const InsightAiAnswer *answer,
-	GCancellable *cancel)
-{
-	GKeyFile *action = g_key_file_new();
-	gchar *log = NULL;
-	if (g_key_file_load_from_data(action, answer->operation, -1, G_KEY_FILE_NONE, NULL))
-	{
-		gchar *kind = g_key_file_get_string(action, "action", "kind", NULL);
-		gchar *path = g_key_file_get_string(action, "action", "path", NULL);
-		gint line = g_key_file_get_integer(action, "action", "line", NULL);
-		gchar *step = g_key_file_get_string(action, "action", "step", NULL);
-		if (!g_strcmp0(kind, "debugger-probe") && path && line > 0 && line <= 2000000 &&
-			(!g_strcmp0(step, "inspect") || !g_strcmp0(step, "next") ||
-			 !g_strcmp0(step, "step") || !g_strcmp0(step, "finish")))
-			log = insight_ai_automatic_probe(job, revision->tip, path, (guint)line, step, cancel);
-		g_free(step);
-		g_free(path);
-		g_free(kind);
-	}
-	g_key_file_unref(action);
-	return log;
-}
-
-/* EN: Ask for edits against revision in job using timed evidence and recent rejected trial last.
- * evidence retains any extra GDB observation sent to the model. Return an answer or error; cancel stops work.
- * RU: Запрашивает правки revision из job по результатам и последней отклонённой версии last.
- * evidence хранит дополнительное наблюдение GDB. Возвращает ответ либо error; cancel отменяет работу. */
-static InsightAiAnswer *request_trial(const InsightAiAutomatic *job, const Revision *revision,
-	const Revision *last, GString *evidence, GCancellable *cancel, GError **error)
-{
-	gchar *workspace = insight_ai_workspace_experiment_disk(revision->files, job->directory, revision->id, error);
-	if (!workspace)
-		return NULL;
-	GString *context = g_string_new("Task runs in a private local development experiment. "
-		"Propose one source plan. Preserve the behavior checked by the existing tests. "
-		"Do not change tests or measurements to produce a misleading result.\n\n");
-	append_excerpt(context, job->context, 8000);
-	g_string_append_printf(context, "\n\nCurrent source revision %s. Build %d, GDB %d, tests %d.\n", revision->tip,
-		revision->trial.build, revision->trial.debug, revision->trial.test);
-	if (revision->trial.median)
-		g_string_append_printf(context, "Current benchmark median: %" G_GINT64_FORMAT " microseconds.\n",
-			revision->trial.median);
-	append_excerpt(context, revision->trial.log->str, 31000);
-	if (last && last != revision)
-	{
-		g_string_append_printf(context, "\nPrevious candidate %s was rejected. Its median: %" G_GINT64_FORMAT
-			" microseconds.\n", last->tip, last->trial.median);
-		append_excerpt(context, last->trial.log->str, 8000);
-	}
-	InsightAiRequest request = {.endpoint = job->endpoint, .model = job->model, .key = job->key,
-		.question = job->question, .context = context->str, .location = job->location,
-		.attachments = job->attachments, .source_files = TRUE, .workspace = workspace};
-	gboolean probe = *job->executable && revision->trial.debug >= 0;
-	InsightAiAnswer *answer = insight_ai_request_with_probe(job->python, job->helper, &request, probe, cancel, error);
-	if (probe && answer && answer->operation && !g_cancellable_is_cancelled(cancel))
-	{
-		gchar *log = get_probe(job, revision, answer, cancel);
-		insight_ai_answer_free(answer);
-		answer = NULL;
-		if (log)
-		{
-			g_string_append(context, "\nAdditional GDB output on the same revision:\n");
-			append_excerpt(context, log, 12000);
-			append_excerpt(evidence, log, 18000);
-			g_free(log);
-			request.context = context->str;
-			answer = insight_ai_request(job->python, job->helper, &request, cancel, error);
-		}
-		else
-			g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA, "Invalid debugger observation.");
-	}
-	g_string_free(context, TRUE);
-	g_free(workspace);
-	return answer;
-}
-
 /* EN: Return whether candidate is verified and improves best for job. A 3% margin avoids selecting timing noise.
  * RU: Проверяет, подтверждён ли candidate и лучше ли он best для job. Порог 3% отсеивает шум замеров. */
 static gboolean improves(const InsightAiAutomatic *job, const Revision *candidate, const Revision *best)
@@ -180,8 +97,9 @@ static gboolean improves(const InsightAiAutomatic *job, const Revision *candidat
 		return FALSE;
 	if (!best || !*job->benchmark)
 		return TRUE;
-	gint64 margin = MAX(1, best->trial.median * 3 / 100);
-	return candidate->trial.median <= best->trial.median - margin;
+	gint64 reference = candidate->trial.reference_median;
+	gint64 margin = MAX(1, reference * 3 / 100);
+	return reference > 0 && candidate->trial.median <= reference - margin;
 }
 
 /* EN: Save revision as row n in report. The chosen row is recorded separately.
@@ -198,20 +116,27 @@ static void record_trial(GKeyFile *report, const Revision *revision, guint n, co
 	g_key_file_set_integer(report, group, "gdb", revision->trial.debug);
 	g_key_file_set_integer(report, group, "test", revision->trial.test);
 	g_key_file_set_integer(report, group, "benchmark", revision->trial.benchmark);
+	g_key_file_set_integer(report, group, "regression", revision->trial.regression);
+	g_key_file_set_int64(report, group, "reference-median", revision->trial.reference_median);
+	if (revision->trial.profile)
+		g_key_file_set_string(report, group, "profile", revision->trial.profile);
 	g_key_file_set_int64(report, group, "median", revision->trial.median);
 	for (guint i = 0; i < G_N_ELEMENTS(revision->trial.samples); i++)
 	{
 		gchar *sample = g_strdup_printf("sample-%u", i);
 		g_key_file_set_int64(report, group, sample, revision->trial.samples[i]);
 		g_free(sample);
+		sample = g_strdup_printf("reference-%u", i);
+		g_key_file_set_int64(report, group, sample, revision->trial.reference[i]);
+		g_free(sample);
 	}
 	GString *log = g_string_new(NULL);
 	if (summary)
 	{
-		append_excerpt(log, summary, 8000);
+		insight_ai_automatic_excerpt(log, summary, 8000);
 		g_string_append(log, "\n\n");
 	}
-	append_excerpt(log, evidence, 18000);
+	insight_ai_automatic_excerpt(log, evidence, 18000);
 	g_string_append(log, revision->trial.log->str);
 	g_key_file_set_string(report, group, "log", log->str);
 	g_string_free(log, TRUE);
@@ -228,27 +153,73 @@ static void record_inputs(const InsightAiAutomatic *job, GKeyFile *report)
 	g_key_file_set_string(report, "run", "test", job->test);
 	g_key_file_set_string(report, "run", "benchmark", job->benchmark);
 	g_key_file_set_string(report, "run", "executable", job->executable);
+	g_key_file_set_string(report, "run", "language", job->language);
 	g_key_file_set_string(report, "run", "arguments", job->argument_text);
 	g_key_file_set_integer(report, "run", "timeout", job->timeout);
 	g_key_file_set_integer(report, "run", "attempts", job->attempts);
 }
 
-/* EN: Build a fresh candidate n from parent in job and save answer. Return candidate or set error.
- * RU: Создаёт новую попытку n от parent из job и записывает answer. Возвращает её либо задаёт error. */
-static Revision *save_candidate(const InsightAiAutomatic *job, const Revision *parent, guint n,
-	const InsightAiAnswer *answer, GError **error)
+/* EN: Add the immutable regression file to sources for a new candidate if it is absent in parent.
+ * Return FALSE and set error if the model tried changing the recorded test.
+ * RU: Добавляет к sources неизменный тест, если его нет в parent.
+ * Возвращает FALSE и error, если модель пыталась заменить зафиксированный тест. */
+static gboolean include_regression(const Revision *parent, GPtrArray *sources, const InsightAiRegression *regression,
+	InsightAiFile *test, GError **error)
 {
+	if (!regression)
+		return TRUE;
+	for (guint n = 0; n < sources->len; n++)
+	{
+		const InsightAiFile *file = sources->pdata[n];
+		if (!g_ascii_strcasecmp(file->name, regression->path))
+		{
+			g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "The model tried to change the frozen regression test.");
+			return FALSE;
+		}
+	}
+	gchar *existing = insight_experiment_source_path(parent->files, regression->path, FALSE);
+	if (!existing)
+	{
+		test->name = (gchar *)regression->path;
+		test->mime = "text/x-python";
+		test->data = g_bytes_new_static(regression->text, strlen(regression->text));
+		g_ptr_array_add(sources, test);
+	}
+	g_free(existing);
+	return TRUE;
+}
+
+/* EN: Build a fresh candidate n from parent in job and save answer. Return candidate or set error.
+ * Include regression when supplied.
+ * RU: Создаёт новую попытку n от parent из job и записывает answer и необязательный regression.
+ * Возвращает попытку либо задаёт error. */
+static Revision *save_candidate(const InsightAiAutomatic *job, const Revision *parent, guint n,
+	const InsightAiAnswer *answer, const InsightAiRegression *regression, GError **error)
+{
+	GPtrArray *sources = g_ptr_array_new();
+	for (guint n = 0; n < answer->files->len; n++)
+		g_ptr_array_add(sources, answer->files->pdata[n]);
+	InsightAiFile test = {0};
+	if (!include_regression(parent, sources, regression, &test, error))
+	{
+		g_ptr_array_unref(sources);
+		return NULL;
+	}
 	gchar *name = g_strdup_printf(insight_tr("Automatic AI · attempt %u"), n);
 	Revision *candidate = new_revision(job->directory,
 		insight_experiment_create_from(job->directory, name, parent->tip, job->base), parent->tip);
 	g_free(name);
 	if (!candidate)
 	{
+		g_ptr_array_unref(sources);
+		g_clear_pointer(&test.data, g_bytes_unref);
 		g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not create an automatic AI candidate.");
 		return NULL;
 	}
 	gboolean ok = insight_ai_experiment_apply_background(job->directory, candidate->id, candidate->files,
-		parent->tip, job->base, job->question, answer->explanation, answer->files, error);
+		parent->tip, job->base, job->question, answer->explanation, sources, error);
+	g_ptr_array_unref(sources);
+	g_clear_pointer(&test.data, g_bytes_unref);
 	if (ok)
 	{
 		g_free(candidate->tip);
@@ -270,10 +241,55 @@ static Revision *save_candidate(const InsightAiAutomatic *job, const Revision *p
 	return candidate;
 }
 
-/* EN: Execute job data through automatic checks and edits for task. cancel interrupts the current step.
- * object is unused. Return success when the journal was saved, including partial results on cancellation.
- * RU: Выполняет проверки и правки из data для task. cancel прерывает текущий этап; object не используется.
- * Возвращает успех сохранения журнала, включая частичный результат при отмене. */
+/* EN: Save count, chosen row and worker journal from job to report, including cancel or message.
+ * Return whether the persisted checkpoint was updated.
+ * RU: Сохраняет count, выбранную строку и журнал job в report с отметкой cancel или message.
+ * Возвращает успех обновления контрольной точки. */
+static gboolean save_checkpoint(const InsightAiAutomatic *job, GKeyFile *report, guint count,
+	gint chosen, gboolean complete, GCancellable *cancel, const gchar *message)
+{
+	g_key_file_set_integer(report, "run", "count", (gint)count);
+	g_key_file_set_integer(report, "run", "selected", chosen);
+	g_key_file_set_boolean(report, "run", "complete", complete);
+	g_key_file_set_boolean(report, "run", "cancelled", g_cancellable_is_cancelled(cancel));
+	gchar *journal = insight_ai_control_snapshot(job->control, NULL, NULL, NULL);
+	g_key_file_set_string(report, "run", "journal", journal);
+	g_free(journal);
+	if (message)
+		g_key_file_set_string(report, "run", "message", message);
+	return insight_experiment_store(job->directory, "automatic-runs", job->id, report);
+}
+
+/* EN: Generate and prove a regression in baseline from job. Return its fixed text or set error.
+ * path is the chosen project test path; cancel stops generation or execution.
+ * RU: Создаёт и подтверждает тест baseline из job. Возвращает неизменный текст либо error.
+ * path — путь теста проекта; cancel прерывает генерацию или исполнение. */
+static gchar *prove_regression(const InsightAiAutomatic *job, Revision *baseline, const gchar *path,
+	GCancellable *cancel, GError **error)
+{
+	insight_ai_control_event(job->control, "Writing a regression test before editing sources", NULL);
+	gchar *text = insight_ai_automatic_ask_regression(job, baseline->files, baseline->id, path,
+		&baseline->trial, cancel, error);
+	if (!text)
+		return NULL;
+	InsightAiRegression regression = {path, text};
+	insight_ai_control_event(job->control, "Checking that the regression fails on the original revision", path);
+	baseline->trial.regression = insight_ai_automatic_regression(job, &baseline->trial.copy,
+		&regression, baseline->trial.log, cancel);
+	if (baseline->trial.regression != 3)
+	{
+		g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED,
+			"The generated regression did not reproduce an assertion on the original revision.");
+		g_clear_pointer(&text, g_free);
+	}
+	baseline->trial.passed = FALSE;
+	return text;
+}
+
+/* EN: Execute data through automatic checks and edits for task. cancel interrupts the current step.
+ * object is unused. Save checkpoints as results arrive and retain them on cancellation.
+ * RU: Выполняет проверки и правки из data для task. cancel прерывает этап, object не используется.
+ * Сохраняет контрольные точки по мере готовности и оставляет их при отмене. */
 void insight_ai_automatic_worker(GTask *task, G_GNUC_UNUSED gpointer object, gpointer data, GCancellable *cancel)
 {
 	const InsightAiAutomatic *job = data;
@@ -287,49 +303,79 @@ void insight_ai_automatic_worker(GTask *task, G_GNUC_UNUSED gpointer object, gpo
 	g_ptr_array_add(revisions, baseline);
 	GKeyFile *report = g_key_file_new();
 	record_inputs(job, report);
-	insight_ai_automatic_evaluate(job, baseline->tip, &baseline->trial, cancel);
+	insight_ai_control_event(job->control, "Opened the saved project revision", job->base);
+	insight_ai_automatic_evaluate(job, baseline->tip, &baseline->trial, NULL, cancel);
+	GError *error = NULL;
+	gchar *regression_path = job->regression ? g_strdup_printf("insight_regression_%.8s.py", job->id) : NULL;
+	gchar *regression_text = NULL;
+	if (job->regression && insight_ai_control_checkpoint(job->control, baseline->tip, cancel))
+		regression_text = prove_regression(job, baseline, regression_path, cancel, &error);
+	InsightAiRegression regression = {regression_path, regression_text};
+	if (regression_text)
+	{
+		g_key_file_set_string(report, "run", "regression-path", regression_path);
+		g_key_file_set_string(report, "run", "regression-source", regression_text);
+	}
+	if (insight_ai_control_checkpoint(job->control, baseline->tip, cancel))
+		insight_ai_automatic_measure(job, &baseline->trial, NULL, cancel);
 	record_trial(report, baseline, 0, NULL, NULL);
 	gint chosen = improves(job, baseline, NULL) ? 0 : -1;
-	Revision *working = baseline;
-	Revision *last = baseline;
-	GError *error = NULL;
+	save_checkpoint(job, report, revisions->len, chosen, FALSE, cancel, NULL);
+	Revision *working = baseline, *last = baseline;
 	gchar *message = NULL;
-	for (guint n = 1; n <= job->attempts && !g_cancellable_is_cancelled(cancel); n++)
+	for (guint n = 1; n <= job->attempts && !error &&
+		insight_ai_control_checkpoint(job->control, working->tip, cancel); n++)
 	{
 		GString *evidence = g_string_new(NULL);
-		InsightAiAnswer *answer = request_trial(job, working, last, evidence, cancel, &error);
-		if (answer && answer->files && answer->files->len && !g_cancellable_is_cancelled(cancel))
+		InsightAiAnswer *answer = insight_ai_automatic_ask_patch(job, working->files, working->id, working->tip,
+			&working->trial, &last->trial, regression_text ? regression_path : NULL, evidence, cancel, &error);
+		if (answer && answer->files && answer->files->len &&
+			insight_ai_control_checkpoint(job->control, working->tip, cancel))
 		{
-			Revision *candidate = save_candidate(job, working, n, answer, &error);
+			insight_ai_control_event(job->control, "Saving the proposed changes in an experiment", answer->explanation);
+			Revision *candidate = save_candidate(job, working, n, answer, regression_text ? &regression : NULL, &error);
 			if (candidate)
 			{
 				g_ptr_array_add(revisions, candidate);
-				insight_ai_automatic_evaluate(job, candidate->tip, &candidate->trial, cancel);
+				Revision *best = chosen >= 0 ? revisions->pdata[chosen] : NULL;
+				insight_ai_automatic_evaluate(job, candidate->tip, &candidate->trial,
+					regression_text ? &regression : NULL, cancel);
+				if (insight_ai_control_checkpoint(job->control, candidate->tip, cancel))
+					insight_ai_automatic_measure(job, &candidate->trial, best ? &best->trial : NULL, cancel);
 				record_trial(report, candidate, n, evidence->str, answer->explanation);
 				last = candidate;
-				Revision *best = chosen >= 0 ? revisions->pdata[chosen] : NULL;
 				if (!g_cancellable_is_cancelled(cancel) && improves(job, candidate, best))
+				{
 					chosen = (gint)n;
+					insight_ai_control_event(job->control, "Selected the verified candidate", candidate->tip);
+				}
+				else
+					insight_ai_control_event(job->control, "The candidate did not replace the selected revision", candidate->tip);
 				working = chosen >= 0 ? revisions->pdata[chosen] : candidate;
+				save_checkpoint(job, report, revisions->len, chosen, FALSE, cancel, NULL);
 			}
 		}
 		else if (answer)
 			message = g_strdup(answer->explanation);
 		insight_ai_answer_free(answer);
 		g_string_free(evidence, TRUE);
-		if (error || message || (chosen == (gint)n && !*job->benchmark))
+		if (message || (chosen == (gint)n && !*job->benchmark))
 			break;
 	}
-	g_key_file_set_integer(report, "run", "count", revisions->len);
-	g_key_file_set_integer(report, "run", "selected", chosen);
-	g_key_file_set_boolean(report, "run", "cancelled", g_cancellable_is_cancelled(cancel));
-	if (error || message)
-		g_key_file_set_string(report, "run", "message", error ? error->message : message);
-	gboolean saved = insight_experiment_store(job->directory, "automatic-runs", job->id, report);
+	insight_ai_control_event(job->control, g_cancellable_is_cancelled(cancel) ? "Automatic experiment stopped" :
+		"Automatic experiment finished", error ? error->message : NULL);
+	gboolean saved = save_checkpoint(job, report, revisions->len, chosen, TRUE, cancel, error ? error->message : message);
+	for (guint n = 0; n < revisions->len; n++)
+	{
+		Revision *revision = revisions->pdata[n];
+		insight_ai_automatic_remove_checkout(job->directory, &revision->trial.copy);
+	}
 	g_key_file_unref(report);
 	g_ptr_array_unref(revisions);
 	g_clear_error(&error);
 	g_free(message);
+	g_free(regression_path);
+	g_free(regression_text);
 	if (saved)
 		g_task_return_boolean(task, TRUE);
 	else

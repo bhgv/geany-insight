@@ -4439,3 +4439,55 @@ Sample	Замер
 Timed out	Тайм-аут
 Attempt %u	Попытка %u
 Automatic AI tutorial…	Практикум по автоматическому ИИ…
+Generate and prove a regression test before editing	Создать и проверить регрессионный тест до правки
+Profile CPU and peak allocations (perf / Valgrind)	Профилировать CPU и выделения памяти (perf / Valgrind)
+Collecting CPU and memory profiles	Сбор профилей CPU и памяти
+Building the saved revision	Сборка сохранённой версии
+Running the local debugger	Запуск локального отладчика
+Running configured tests	Запуск настроенных тестов
+Replaying the same regression test	Повтор того же регрессионного теста
+Warming up and alternating benchmark runs	Прогрев и чередование замеров
+Warming up and measuring the saved revision	Прогрев и замеры сохранённой версии
+Asking the model to analyze the evidence	Запрос к модели по результатам проверок
+Observing the saved revision in the debugger	Наблюдение сохранённой версии в отладчике
+Opened the saved project revision	Открыт сохранённый коммит проекта
+Saving the proposed changes in an experiment	Сохранение предложенных правок в эксперименте
+Selected the verified candidate	Выбран проверенный вариант
+The candidate did not replace the selected revision	Выбранная версия осталась прежней
+Automatic experiment stopped	Автоматический эксперимент остановлен
+Automatic experiment finished	Автоматический эксперимент завершён
+Writing a regression test before editing sources	Подготовка регрессионного теста перед правкой
+Checking that the regression fails on the original revision	Проверка воспроизведения сбоя на исходной версии
+The generated regression did not reproduce an assertion on the original revision.	Регрессионный тест не воспроизвёл ошибку проверки на исходном коммите.
+The model did not return the requested regression test.	Модель не вернула запрошенный регрессионный тест.
+The model tried to change the frozen regression test.	Модель предложила изменить зафиксированный регрессионный тест.
+Automatic run journal	Журнал автоматического запуска
+Paused on a saved revision	Пауза на сохранённом коммите
+Pausing after the current step…	Пауза после текущего этапа…
+Automatic run in progress	Идёт автоматический запуск
+Pause automatic run	Пауза
+Resume automatic run	Продолжить автоматический запуск
+The user resumed the automatic run	Пользователь продолжил автоматический запуск
+The user requested a pause	Пользователь запросил паузу
+Opened the saved revision in manual GDB	Сохранённая версия открыта в ручном GDB
+Open manual GDB	Открыть ручной GDB
+Automatic run ended	Автоматический запуск завершён
+Open the original project to continue this automatic run.	Откройте исходный проект, чтобы продолжить автоматический запуск.
+The next run will start from the selected saved revision.	Следующий запуск начнётся с выбранного коммита.
+Measured runs	Отдельные замеры
+Paired reference runs	Парные замеры опорной версии
+Paired median	Медианы парных замеров
+Range	Диапазон
+Trial output	Вывод попытки
+Run journal	Журнал запуска
+Regression test	Регрессионный тест
+Regression	Регрессия
+Reproduced	Воспроизведено
+Weight	Вес
+CPU and memory	CPU и память
+Double-click a hotspot with a source location to open the saved code.	Дважды нажмите на горячее место со строкой исходника, чтобы открыть сохранённый код.
+No profile was recorded for this revision.	Для этой версии профиль не записан.
+Continue from selected commit	Продолжить с выбранного коммита
+The model requested a debugger observation	Модель запросила наблюдение в отладчике
+Saved checkpoint of an unfinished run.	Сохранённая контрольная точка незавершённого запуска.
+Instructions	Инструкции

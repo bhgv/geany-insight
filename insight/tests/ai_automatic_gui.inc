@@ -4,40 +4,32 @@
 
 static const gchar automatic_source[] =
 	"int score(void)\n{\n    return 0;\n}\nint main(void) { return score() < 2; }\n";
-static const gchar automatic_gdb[] =
-	"#!/bin/sh\n"
-	"probe=\nlocation=\n"
-	"while [ \"$#\" -gt 0 ]; do\n"
-	"  case \"$1\" in\n"
-	"    --args) shift; break ;;\n"
-	"    next) probe=next ;;\n"
-	"    break*source.c*:3) location=3 ;;\n"
-	"  esac\n"
-	"  shift\n"
-	"done\n"
-	"[ \"$#\" -eq 3 ] && [ \"$2\" = 'one argument' ] && [ \"$3\" = 7 ] || exit 23\n"
-	"if [ \"$probe\" = next ] && [ \"$location\" = 3 ]; then\n"
-	"  printf 'Fixture frames: line 3 after next\\n'; exit 0\n"
-	"fi\n"
-	"\"$1\" \"$2\" \"$3\"\n"
-	"result=$?\n"
-	"if [ \"$result\" -ne 0 ]; then printf 'Fixture inferior failed\\n'; fi\n"
-	"exit \"$result\"\n";
 
-/* EN: Write saved source and a GDB stand-in, selecting it via the test process PATH.
- * RU: Записывает исходник и тестовый GDB, выбирая его через PATH процесса теста. */
-static void automatic_prepare(void)
+/* EN: Write saved source and copy external tool fixtures from beside server into the test PATH.
+ * RU: Записывает исходник и копирует инструменты из папки server в тестовый PATH. */
+static void automatic_prepare(const gchar *server)
 {
 	g_assert_true(g_file_set_contents(path, automatic_source, -1, NULL));
+	gchar *tools = g_path_get_dirname(server);
+	gchar *fixture = g_build_filename(tools, "automatic_tools_fixture.py", NULL);
+	gchar *program = NULL;
+	g_assert_true(g_file_get_contents(fixture, &program, NULL, NULL));
 	gchar *directory = g_path_get_dirname(root);
-	gchar *mock = g_build_filename(directory, "gdb", NULL);
-	g_assert_true(g_file_set_contents(mock, automatic_gdb, -1, NULL));
-	g_assert_cmpint(g_chmod(mock, 0700), ==, 0);
+	const gchar *names[] = {"gdb", "perf", "valgrind"};
+	for (guint n = 0; n < G_N_ELEMENTS(names); n++)
+	{
+		gchar *mock = g_build_filename(directory, names[n], NULL);
+		g_assert_true(g_file_set_contents(mock, program, -1, NULL));
+		g_assert_cmpint(g_chmod(mock, 0700), ==, 0);
+		g_free(mock);
+	}
 	gchar *search = g_strconcat(directory, G_SEARCHPATH_SEPARATOR_S, g_getenv("PATH"), NULL);
 	g_setenv("PATH", search, TRUE);
 	g_free(search);
-	g_free(mock);
 	g_free(directory);
+	g_free(program);
+	g_free(fixture);
+	g_free(tools);
 }
 
 /* EN: Fill the automatic dialog, starting a slow run when data is set.
@@ -48,7 +40,7 @@ static gboolean accept_automatic(gpointer data)
 	if (!dialog)
 		return G_SOURCE_CONTINUE;
 	const gchar *names[] = {"cwd", "build", "executable", "arguments", "test", "benchmark"};
-	const gchar *values[] = {"", data ? "sleep 20" : "cc -g source.c -o fixture", "fixture",
+	const gchar *values[] = {"", data ? "sleep 20" : "sleep 0.3; cc -g source.c -o fixture", "fixture",
 		"\"one argument\" 7", "./fixture",
 		"if grep -q 'return 3;' source.c; then sleep 0.02; else sleep 0.20; fi"};
 	for (guint n = 0; n < G_N_ELEMENTS(names); n++)
@@ -58,6 +50,8 @@ static gboolean accept_automatic(gpointer data)
 		g_free(key);
 	}
 	gtk_spin_button_set_value(GTK_SPIN_BUTTON(named(dialog, "insight-ai-automatic-attempts")), 3);
+	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(named(dialog, "insight-ai-automatic-regression")), data == NULL);
+	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(named(dialog, "insight-ai-automatic-profile")), data == NULL);
 	gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
 	return G_SOURCE_REMOVE;
 }
@@ -90,6 +84,23 @@ static gboolean automatic_step(G_GNUC_UNUSED gpointer data)
 		project_send("automatic", "Repair the fixture and optimize the benchmark.");
 	}
 	else if (stage == 1)
+		experiment_click(assistant, "insight-ai-automatic-pause");
+	else if (stage == 2)
+	{
+		GtkWidget *manual = named(assistant, "insight-ai-automatic-manual");
+		if (!gtk_widget_get_sensitive(manual))
+			return G_SOURCE_CONTINUE;
+		experiment_click(assistant, "insight-ai-automatic-manual");
+	}
+	else if (stage == 3)
+	{
+		GtkWidget *manual = top("insight-gdb-saved-check");
+		if (!manual)
+			return G_SOURCE_CONTINUE;
+		gtk_widget_destroy(manual);
+		experiment_click(assistant, "insight-ai-automatic-pause");
+	}
+	else if (stage == 4)
 	{
 		GtkWidget *report = top("insight-ai-automatic-report");
 		if (!report)
@@ -101,8 +112,8 @@ static gboolean automatic_step(G_GNUC_UNUSED gpointer data)
 		for (gint n = 0; n < 4; n++)
 		{
 			g_assert_true(gtk_tree_model_iter_nth_child(model, &row, NULL, n));
-			gchar *gdb, *test, *elapsed, *selected;
-			gtk_tree_model_get(model, &row, 3, &gdb, 4, &test, 5, &elapsed, 6, &selected, -1);
+			gchar *gdb, *test, *elapsed, *selected, *regression;
+			gtk_tree_model_get(model, &row, 3, &gdb, 4, &test, 5, &elapsed, 6, &selected, 7, &regression, -1);
 			g_assert_cmpstr(gdb, ==, n == 1 || n == 2 ? "Passed" : "Failed");
 			g_assert_cmpstr(test, ==, n == 1 || n == 2 ? "Passed" : "Failed");
 			g_assert_cmpstr(selected, ==, n == 2 ? "Selected" : "");
@@ -111,6 +122,9 @@ static gboolean automatic_step(G_GNUC_UNUSED gpointer data)
 			g_free(test);
 			g_free(elapsed);
 			g_free(selected);
+			if (n < 3)
+				g_assert_cmpstr(regression, ==, n == 0 ? "Reproduced" : "Passed");
+			g_free(regression);
 		}
 		GtkTreeSelection *selection = gtk_tree_view_get_selection(table);
 		GtkTreePath *first = gtk_tree_path_new_from_indices(1, -1);
@@ -118,11 +132,28 @@ static gboolean automatic_step(G_GNUC_UNUSED gpointer data)
 		gtk_tree_path_free(first);
 		gchar *output = report_diff_text(report, "insight-ai-automatic-output");
 		g_assert_nonnull(strstr(output, "Fixture frames: line 3 after next"));
-		g_assert_nonnull(strstr(output, "Sample 3"));
+		g_assert_nonnull(strstr(output, "Fixture selected frame 1"));
+		g_assert_nonnull(strstr(output, "Measured runs"));
 		g_free(output);
 		GtkTreePath *preferred = gtk_tree_path_new_from_indices(2, -1);
 		gtk_tree_selection_select_path(selection, preferred);
 		gtk_tree_path_free(preferred);
+		output = report_diff_text(report, "insight-ai-automatic-output");
+		g_assert_nonnull(strstr(output, "Paired reference runs"));
+		g_free(output);
+		GtkTreeView *hotspots = GTK_TREE_VIEW(named(report, "insight-ai-automatic-hotspots"));
+		g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(hotspots), NULL), ==, 2);
+		GtkTreePath *hotspot = gtk_tree_path_new_from_indices(0, -1);
+		gtk_tree_view_row_activated(hotspots, hotspot, gtk_tree_view_get_column(hotspots, 0));
+		gtk_tree_path_free(hotspot);
+		GtkWidget *saved_code = top("insight-ai-automatic-hotspot-source");
+		g_assert_nonnull(saved_code);
+		gtk_widget_destroy(saved_code);
+		experiment_click(report, "insight-ai-automatic-resume");
+		GtkWidget *continued = top("insight-ai-window");
+		g_assert_true(continued != assistant);
+		g_assert_nonnull(g_object_get_data(G_OBJECT(continued), "insight-automatic-resume"));
+		gtk_widget_destroy(continued);
 		experiment_click(report, "insight-ai-automatic-review");
 		GtkWidget *diff = top("insight-ai-experiment-review");
 		g_assert_nonnull(diff);
@@ -148,7 +179,7 @@ static gboolean automatic_step(G_GNUC_UNUSED gpointer data)
 		g_timeout_add(50, accept_automatic, GINT_TO_POINTER(1));
 		project_send("automatic", "Cancel this long build.");
 	}
-	else if (stage == 2)
+	else if (stage == 5)
 		experiment_click(assistant, "insight-ai-stop");
 	else
 	{

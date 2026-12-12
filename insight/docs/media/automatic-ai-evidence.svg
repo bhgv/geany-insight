@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="288" viewBox="0 0 720 288" role="img" aria-labelledby="title description">
+  <title id="title">Regression and paired measurements / Регрессия и парные замеры</title>
+  <desc id="description">Run the same test on the original and candidate revisions, and compare the speed of passing variants.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0 8 4 0 8z" fill="#46617e"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="718" height="286" rx="15" fill="#f3f7fc" stroke="#bccadb"/>
+  <g stroke="#46617e" stroke-width="1.7" fill="none" marker-end="url(#arrow)">
+    <path d="M360 74v20H171v30"/>
+    <path d="M360 74v20h189v30"/>
+    <path d="M549 191v28"/>
+  </g>
+  <g stroke-width="1.4">
+    <rect x="245" y="20" width="230" height="54" rx="9" fill="#e1edfb" stroke="#6385ad"/>
+    <rect x="54" y="125" width="234" height="66" rx="9" fill="#f8e9dc" stroke="#9c674b"/>
+    <rect x="432" y="125" width="234" height="66" rx="9" fill="#e1f1e7" stroke="#5b876c"/>
+    <rect x="432" y="221" width="234" height="47" rx="9" fill="#eee7f9" stroke="#8c75b7"/>
+  </g>
+  <g font-family="sans-serif" fill="#17283c" font-size="16" font-weight="600" text-anchor="middle">
+    <text x="360" y="43">One fixed test<tspan x="360" dy="20" font-size="13" font-weight="400">Один и тот же тест</tspan></text>
+    <text x="171" y="151">Baseline · reproduces<tspan x="171" dy="22" font-size="13" font-weight="400">На исходном коммите есть сбой</tspan></text>
+    <text x="549" y="151">Candidate · passes<tspan x="549" dy="22" font-size="13" font-weight="400">На исправленном коммите тест проходит</tspan></text>
+    <text x="549" y="241">Paired timings<tspan x="549" dy="17" font-size="13" font-weight="400">Парные замеры времени</tspan></text>
+  </g>
+</svg>

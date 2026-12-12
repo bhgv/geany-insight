@@ -8,6 +8,8 @@
 #include "insight-ai-search-results.h"
 #include "insight-ai-workspace.h"
 #include "insight-experiment-git.h"
+#include "insight-experiment-advanced.h"
+#include "insight-ai-change-git.h"
 #include "insight-experiment-run.h"
 #include "insight-ai-experiment.h"
 #include "insight-project-git.h"

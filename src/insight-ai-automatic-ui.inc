@@ -2,6 +2,8 @@
 /* EN: Select the automatic workflow in the assistant and confirm its local run recipe.
  * RU: Выбирает автоматический режим помощника и подтверждает локальные команды. */
 
+#include "insight-ai-automatic-live.inc"
+
 static const gchar automatic_preferences[] = "f9eed1e4-e91d-4695-a2dc-7a864ad8f455";
 
 /* EN: Add the mode selector to bar and default it to the existing review workflow.
@@ -56,6 +58,10 @@ static GtkWidget *automatic_number(GtkGrid *grid, gint row, const gchar *label, 
  * RU: Проверяет относительные пути и аргументы запуска job. Возвращает сообщение либо NULL при успехе. */
 static const gchar *validate_automatic(InsightAiAutomatic *job)
 {
+	if (!g_strcmp0(job->cwd, "."))
+		*job->cwd = '\0';
+	if (g_str_has_prefix(job->executable, "./"))
+		memmove(job->executable, job->executable + 2, strlen(job->executable) - 1);
 	gchar *cwd = insight_experiment_build_directory(job->root, job->cwd);
 	if (!cwd)
 		return "Choose an existing working directory relative to the project.";
@@ -117,6 +123,28 @@ static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job)
 	g_free(test_dir);
 	g_free(build);
 	g_free(test);
+	GtkWidget *language = gtk_combo_box_text_new();
+	gtk_widget_set_name(language, "insight-ai-automatic-language");
+	const gchar *ids[] = {"gdb", "python", "lua", "java", "bash", "ash"};
+	const gchar *languages[] = {"C / C++ (GDB)", "Python", "Lua", "Java", "Bash", "ash"};
+	for (guint n = 0; n < G_N_ELEMENTS(ids); n++)
+		gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(language), ids[n], languages[n]);
+	gchar *last_language = prefs ? g_key_file_get_string(prefs, "recipe", "language", NULL) : NULL;
+	if (!last_language || !gtk_combo_box_set_active_id(GTK_COMBO_BOX(language), last_language))
+		gtk_combo_box_set_active(GTK_COMBO_BOX(language), 0);
+	g_free(last_language);
+	GtkWidget *language_label = gtk_label_new(insight_tr("Debugger"));
+	gtk_label_set_xalign(GTK_LABEL(language_label), 0);
+	gtk_grid_attach(GTK_GRID(grid), language_label, 0, 8, 1, 1);
+	gtk_grid_attach(GTK_GRID(grid), language, 1, 8, 1, 1);
+	GtkWidget *regression = gtk_check_button_new_with_label(insight_tr("Generate and prove a regression test before editing"));
+	gtk_widget_set_name(regression, "insight-ai-automatic-regression");
+	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(regression), prefs && g_key_file_get_boolean(prefs, "recipe", "regression", NULL));
+	gtk_grid_attach(GTK_GRID(grid), regression, 0, 9, 2, 1);
+	GtkWidget *profile = gtk_check_button_new_with_label(insight_tr("Profile CPU and peak allocations (perf / Valgrind)"));
+	gtk_widget_set_name(profile, "insight-ai-automatic-profile");
+	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(profile), prefs && g_key_file_get_boolean(prefs, "recipe", "profile", NULL));
+	gtk_grid_attach(GTK_GRID(grid), profile, 0, 10, 2, 1);
 	gint count = prefs ? g_key_file_get_integer(prefs, "recipe", "attempts", NULL) : 2;
 	gint limit = prefs ? g_key_file_get_integer(prefs, "recipe", "timeout", NULL) : 120;
 	GtkWidget *attempts = automatic_number(GTK_GRID(grid), 6, "Maximum AI attempts", "insight-ai-automatic-attempts",
@@ -145,6 +173,10 @@ static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job)
 			gtk_label_set_text(GTK_LABEL(warning), insight_tr(problem));
 			continue;
 		}
+		g_free(job->language);
+		job->language = g_strdup(gtk_combo_box_get_active_id(GTK_COMBO_BOX(language)));
+		job->regression = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(regression));
+		job->profile = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(profile));
 		job->attempts = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(attempts));
 		job->timeout = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(timeout));
 		if (!prefs)
@@ -153,6 +185,9 @@ static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job)
 			g_key_file_set_string(prefs, "recipe", keys[n], *values[n]);
 		g_key_file_set_integer(prefs, "recipe", "attempts", (gint)job->attempts);
 		g_key_file_set_integer(prefs, "recipe", "timeout", (gint)job->timeout);
+		g_key_file_set_string(prefs, "recipe", "language", job->language);
+		g_key_file_set_boolean(prefs, "recipe", "regression", job->regression);
+		g_key_file_set_boolean(prefs, "recipe", "profile", job->profile);
 		insight_experiment_store(job->directory, "automatic-settings", automatic_preferences, prefs);
 		accepted = TRUE;
 		break;
@@ -172,6 +207,7 @@ static void automatic_done(GObject *object, GAsyncResult *result, G_GNUC_UNUSED 
 	gboolean saved = g_task_propagate_boolean(G_TASK(result), &error);
 	if (!a->closed)
 	{
+		finish_automatic_live(a);
 		a->busy = FALSE;
 		g_clear_object(&a->cancel);
 		controls(a);
@@ -208,7 +244,8 @@ static void start_automatic(Assistant *a, const gchar *question)
 		return;
 	}
 	insight_project_git_flush();
-	job->base = insight_experiment_tip(job->directory, a->workspace_experiment);
+	const gchar *resume = g_object_get_data(G_OBJECT(window), "insight-automatic-resume");
+	job->base = resume ? g_strdup(resume) : insight_experiment_tip(job->directory, a->workspace_experiment);
 	job->id = job->base ? insight_experiment_create_at(job->directory, insight_tr("Automatic AI · baseline"), job->base) : NULL;
 	if (!job->id)
 	{
@@ -219,6 +256,10 @@ static void start_automatic(Assistant *a, const gchar *question)
 	}
 	job->python = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->python)));
 	job->helper = g_build_filename(app->datadir, "insight", "tools", "ai_client.py", NULL);
+	job->debug_helper = g_build_filename(app->datadir, "insight", "tools", "ai_automatic_debug.py", NULL);
+	job->profile_helper = g_build_filename(app->datadir, "insight", "tools", "ai_automatic_profile.py", NULL);
+	job->regression_helper = g_build_filename(app->datadir, "insight", "tools", "ai_automatic_regression.py", NULL);
+	job->control = insight_ai_control_new();
 	job->endpoint = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->endpoint)));
 	job->model = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->model)));
 	job->key = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->key)));
@@ -235,7 +276,35 @@ static void start_automatic(Assistant *a, const gchar *question)
 	GTask *task = g_task_new(window, a->cancel, automatic_done, NULL);
 	g_task_set_check_cancellable(task, FALSE);
 	g_task_set_task_data(task, job, insight_ai_automatic_free);
+	show_automatic_live(a, task);
 	g_task_run_in_thread(task, insight_ai_automatic_worker);
 	g_object_unref(task);
 	g_object_unref(window);
+}
+
+
+static GtkWidget *open_project_assistant(InsightAiSourceMode mode, const gchar *context,
+	const gchar *question, const gchar *origin);
+
+/* EN: Reopen the automatic assistant under parent at commit for project/root and its saved question.
+ * RU: Открывает автоматического помощника под parent на commit для project/root с сохранённым question. */
+void insight_ai_automatic_resume(GtkWidget *parent, const gchar *project, const gchar *root,
+	const gchar *commit, const gchar *question)
+{
+	gchar *current = app->project ? project_get_base_path() : NULL;
+	gboolean matches = app->project && !g_strcmp0(app->project->file_name, project) && !g_strcmp0(current, root);
+	g_free(current);
+	if (!matches || !insight_private_git_object_id(commit))
+	{
+		ui_set_statusbar(TRUE, "%s", insight_tr("Open the original project to continue this automatic run."));
+		return;
+	}
+	GtkWidget *window = open_project_assistant(INSIGHT_AI_EDIT_PROJECT, NULL, question, NULL);
+	if (!window)
+		return;
+	Assistant *a = g_object_get_data(G_OBJECT(window), STATE);
+	gtk_combo_box_set_active_id(GTK_COMBO_BOX(a->run_mode), "automatic");
+	g_object_set_data_full(G_OBJECT(window), "insight-automatic-resume", g_strdup(commit), g_free);
+	gtk_window_set_transient_for(GTK_WINDOW(window), GTK_WINDOW(parent));
+	status(a, "The next run will start from the selected saved revision.");
 }

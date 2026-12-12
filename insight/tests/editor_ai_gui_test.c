@@ -114,7 +114,7 @@ int main(int argc, char **argv)
 	{
 		if (!strcmp(argv[2], "--automatic"))
 		{
-			automatic_prepare();
+			automatic_prepare(argv[1]);
 			scenario = automatic_step;
 		}
 		else if (!strcmp(argv[2], "--replay"))

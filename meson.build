@@ -1031,6 +1031,7 @@ libgeany = shared_library('geany',
 	'src/insight-experiment-preview.c', 'src/insight-experiment-patch.c', 'src/insight-experiment-debug.c',
 	'src/insight-experiment-environment.c', 'src/insight-ai-variants.c',
 	'src/insight-ai-automatic.c', 'src/insight-ai-automatic-run.c', 'src/insight-ai-automatic-report.c',
+	'src/insight-ai-automatic-control.c', 'src/insight-ai-automatic-model.c',
 	'insight/desktop/ai_source_plan.c',
 	'src/insight-directory.c', 'src/insight-directory.h',
 	'insight/desktop/directory_compare.c', 'insight/desktop/directory_compare.h',
@@ -1293,6 +1294,9 @@ install_data('insight/tools/swift_lsp.py', 'insight/tools/swift_lsp_actions.py',
   install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
 install_data('insight/tools/python-debug/io.py', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools' / 'python-debug')
 install_data('insight/tools/python_playground.py', 'insight/tools/shell_debug.py', 'insight/tools/JavaRunner.java',
+  install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
+install_data('insight/tools/ai_automatic_debug.py', 'insight/tools/ai_automatic_scripts.py',
+  'insight/tools/ai_automatic_lua.lua', 'insight/tools/ai_automatic_profile.py', 'insight/tools/ai_automatic_regression.py',
   install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
 
 install_data('insight/docs/relation-results.md', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'docs')

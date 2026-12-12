@@ -114,22 +114,31 @@ class Handler(BaseHTTPRequestHandler):
         if data['model'] == 'automatic':
             messages = data['messages']
             context = json.loads(messages[1]['content'])['console']
-            if len(messages) == 3:
+            if 'Generate only a minimal regression test' in context:
+                path = context.split('Return one Python file at ', 1)[1].split('. Define', 1)[0]
+                answer = {'explanation': 'Reproduce the fixture with the original input.',
+                          'files': [{'path': path, 'text': 'import subprocess\n\ndef check():\n'
+                                     '    assert subprocess.run(["./fixture"]).returncode == 0, "fixture regression"\n'}]}
+            elif len(messages) == 3:
                 answer = {'read': ['source.c']}
             else:
                 source = json.loads(messages[-1]['content'])['requested_sources'][0]['text']
                 if 'return 0;' in source and 'Fixture frames' not in context:
-                    assert 'Fixture inferior failed' in context
+                    assert 'Fixture inferior failed' in context and 'fixture regression' in context
                     assert 'debugger-probe' in messages[0]['content']
                     answer = {'explanation': 'Inspect the failing value.', 'files': [],
                               'action': {'kind': 'debugger-probe', 'at': {'path': 'source.c', 'line': 3},
                                          'step': 'next'}}
+                elif 'return 0;' in source and 'Fixture selected frame 1' not in context:
+                    answer = {'explanation': 'Inspect the caller.', 'files': [],
+                              'action': {'kind': 'debugger-probe', 'thread': 1, 'frame': 1}}
                 else:
                     if 'return 0;' in source:
                         assert 'Fixture frames: line 3 after next' in context
                         old, new = 'return 0;', 'return 2;'
                     elif 'return 2;' in source:
                         assert 'Current benchmark median:' in context
+                        assert 'HOT\tCPU\t44.5%\tscore' in context
                         old, new = 'return 2;', 'return 3;'
                     else:
                         assert 'return 3;' in source

@@ -563,6 +563,8 @@ dist_insighttool_DATA = insight/tools/ai_client.py insight/tools/ai_project_acti
 dist_insighttool_DATA += insight/tools/swift_lsp.py insight/tools/swift_lsp_actions.py \
 	insight/tools/swift_lsp_protocol.py insight/tools/swift_playground_logger.swift
 dist_insighttool_DATA += insight/tools/python_playground.py insight/tools/shell_debug.py insight/tools/JavaRunner.java
+dist_insighttool_DATA += insight/tools/ai_automatic_debug.py insight/tools/ai_automatic_scripts.py \
+	insight/tools/ai_automatic_lua.lua insight/tools/ai_automatic_profile.py insight/tools/ai_automatic_regression.py
 
 insightdoc_DATA += insight/docs/console-ai.md
 dist_insightdocmedia_DATA += insight/docs/media/console-ai.svg
@@ -572,8 +574,8 @@ dist_insightdocmedia_DATA += insight/docs/media/console-ai.jpg insight/docs/medi
 
 insightdoc_DATA += insight/docs/editor-ai.md insight/docs/ai-project-diagrams.md insight/docs/ai-experiments-tutorial.md insight/docs/automatic-ai-tutorial.md
 dist_insightdocmedia_DATA += insight/docs/media/editor-ai.svg
-EXTRA_DIST += insight/tests/ai_edit_session_test.c insight/tests/editor_ai_gui_test.c insight/tests/ai_project_gui.inc insight/tests/ai_placement_gui.inc insight/tests/ai_context_history_gui.inc insight/tests/ai_actions_gui.inc insight/tests/ai_action_report_gui.inc insight/tests/ai_variant_report_gui.inc insight/tests/ai_experiment_gui.inc insight/tests/ai_experiment_transfer_gui.inc insight/tests/ai_report_export_gui.inc insight/tests/ai_experiment_roadmap_gui.inc insight/tests/ai_experiment_replay_gui.inc insight/tests/ai_automatic_gui.inc insight/tests/ai_change_git_test.c
-dist_insightdocmedia_DATA += insight/docs/media/project-ai.svg insight/docs/media/ai-project-diagrams.svg insight/docs/media/project-experiment-workflow.svg insight/docs/media/ai-experiments-tutorial.svg insight/docs/media/ai-experiment-review.jpg insight/docs/media/ai-experiment-graph.jpg insight/docs/media/experiment-merge-rehearsal.svg insight/docs/media/automatic-ai-workflow.svg
+EXTRA_DIST += insight/tests/ai_edit_session_test.c insight/tests/editor_ai_gui_test.c insight/tests/ai_project_gui.inc insight/tests/ai_placement_gui.inc insight/tests/ai_context_history_gui.inc insight/tests/ai_actions_gui.inc insight/tests/ai_action_report_gui.inc insight/tests/ai_variant_report_gui.inc insight/tests/ai_experiment_gui.inc insight/tests/ai_experiment_transfer_gui.inc insight/tests/ai_report_export_gui.inc insight/tests/ai_experiment_roadmap_gui.inc insight/tests/ai_experiment_replay_gui.inc insight/tests/ai_automatic_gui.inc insight/tests/automatic_tools_fixture.py insight/tests/automatic_debug_test.py insight/tests/ai_change_git_test.c
+dist_insightdocmedia_DATA += insight/docs/media/project-ai.svg insight/docs/media/ai-project-diagrams.svg insight/docs/media/project-experiment-workflow.svg insight/docs/media/ai-experiments-tutorial.svg insight/docs/media/ai-experiment-review.jpg insight/docs/media/ai-experiment-graph.jpg insight/docs/media/experiment-merge-rehearsal.svg insight/docs/media/automatic-ai-workflow.svg insight/docs/media/automatic-ai-evidence.svg
 
 dist_insightdocmedia_DATA += insight/docs/media/editor-ai.jpg
 
