@@ -224,8 +224,8 @@ typedef struct
 	gint response;
 } ReportVariantSelection;
 
-/* EN: Select name in combo or fail if the saved variant is missing.
- * RU: Выбирает name в combo или прерывает тест, если вариант отсутствует. */
+/* EN: Select name in combo, accepting backup- as a prefix, or fail if the variant is missing.
+ * RU: Выбирает name в combo, допуская префикс backup-, или прерывает тест, если варианта нет. */
 static void pick_variant(GtkComboBoxText *combo, const gchar *name)
 {
 	GtkTreeModel *model = gtk_combo_box_get_model(GTK_COMBO_BOX(combo));
@@ -234,7 +234,7 @@ static void pick_variant(GtkComboBoxText *combo, const gchar *name)
 	{
 		gtk_combo_box_set_active(GTK_COMBO_BOX(combo), n);
 		gchar *label = gtk_combo_box_text_get_active_text(combo);
-		gboolean found = !g_strcmp0(label, name);
+		gboolean found = !g_strcmp0(label, name) || (!strcmp(name, "backup-") && g_str_has_prefix(label, name));
 		g_free(label);
 		if (found)
 			return;
@@ -384,7 +384,6 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 		gchar *current = sci_get_contents(source->editor->sci, -1);
 		g_assert_cmpstr(current, ==, original);
 		g_free(current);
-		g_free(original);
 		ReportVariantSelection reopen = {NULL, first_variant_name, 1};
 		GtkButton *choose = GTK_BUTTON(named(diff, "insight-variant-compare"));
 		g_timeout_add(50, open_variant_comparison, &reopen);
@@ -406,6 +405,30 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 		g_assert_cmpstr(saved, ==, base);
 		g_free(saved);
 		g_assert_true(document_close(forked));
+
+		ReportVariantSelection apply = {NULL, first_variant_name, 4};
+		g_timeout_add(50, open_variant_comparison, &apply);
+		gtk_button_clicked(choose);
+		current = sci_get_contents(source->editor->sci, -1);
+		g_assert_cmpstr(current, ==, first_text);
+		g_free(current);
+		saved = private_git_object("refs/heads/project-state:files/source.c");
+		g_assert_cmpstr(saved, ==, flow_source);
+		g_free(saved);
+		SEND(source->editor->sci, SCI_UNDO, 0, 0);
+		current = sci_get_contents(source->editor->sci, -1);
+		g_assert_cmpstr(current, ==, original);
+		g_free(current);
+		ReportVariantSelection backup = {NULL, "backup-", 1};
+		g_timeout_add(50, open_variant_comparison, &backup);
+		gtk_button_clicked(choose);
+		GeanyDocument *backup_tab = document_get_current();
+		g_assert_true(backup_tab != source);
+		saved = sci_get_contents(backup_tab->editor->sci, -1);
+		g_assert_cmpstr(saved, ==, original);
+		g_free(saved);
+		g_free(original);
+		g_assert_true(document_close(backup_tab));
 
 		ReportVariantSelection compare = {first_variant_name, second_variant->file_name, GTK_RESPONSE_ACCEPT};
 		g_timeout_add(50, open_variant_comparison, &expand);

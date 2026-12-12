@@ -41,6 +41,8 @@ In **Activity journal**, the newest entries appear first. Use the filter above t
 
 4. Select a saved branch on the right and click **Show branch revisions** to add its latest 100 commits to both selectors. Each revision has a short commit ID and uses the committed text. Select any listed revision on the right and click **Fork from revision** to continue in a new branch.
 
+5. With the original source open, select a version on the right and click **Apply variant to source**. The editor saves the previous buffer, including unsaved edits, in an internal Git branch named `backup-…` before replacing it. **Undo** restores the buffer in one step. Use **Save** on the source tab when you want to write the change to disk.
+
 ## Format source and add comments
 
 1. Open a file and pick **Format source with AI…** or **Add source comments with AI…** from the toolbar's AI menu. The draft includes the current file when it belongs to the project.

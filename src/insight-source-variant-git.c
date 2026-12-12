@@ -37,7 +37,10 @@ GHashTable *insight_variant_git_list(const gchar *directory, const gchar *prefix
 		if (!space || !g_str_has_prefix(lines[n], prefix) || !valid_object(space + 1))
 			continue;
 		*space = '\0';
-		if (g_uuid_string_is_valid(lines[n] + strlen(prefix)))
+		const gchar *name = lines[n] + strlen(prefix);
+		if (g_str_has_prefix(name, "backup-"))
+			name += strlen("backup-");
+		if (g_uuid_string_is_valid(name))
 			g_hash_table_insert(refs, g_strdup(lines[n]), g_strdup(space + 1));
 	}
 	g_strfreev(lines);

@@ -16,7 +16,7 @@
 
 enum { VARIANT_TEXT_LIMIT = 1024 * 1024 };
 static const gchar variant_source_key[] = "insight-variant-source";
-enum { VARIANT_OPEN = 1, VARIANT_REVISIONS, VARIANT_FORK };
+enum { VARIANT_OPEN = 1, VARIANT_REVISIONS, VARIANT_FORK, VARIANT_APPLY };
 
 typedef struct
 {
@@ -41,6 +41,7 @@ typedef struct
 	GtkComboBox *inputs[2];
 	GArray *choices;
 	GHashTable *expanded;
+	gboolean source_editable;
 } VariantCompare;
 
 /* EN: Release the history in data, including its source path and both snapshots.
@@ -84,7 +85,9 @@ static VariantDocument *variant_document(GeanyDocument *doc)
 static gchar *variant_name(const VariantHistory *history, const gchar *ref)
 {
 	gchar *basename = g_path_get_basename(history->path);
-	gchar *name = g_strdup_printf("variant-%.8s-%s", ref + strlen(history->prefix), basename);
+	const gchar *id = ref + strlen(history->prefix);
+	gchar *name = g_str_has_prefix(id, "backup-") ?
+		g_strdup_printf("%.15s-%s", id, basename) : g_strdup_printf("variant-%.8s-%s", id, basename);
 	g_free(basename);
 	return name;
 }
@@ -114,20 +117,22 @@ static void open_variant(const VariantHistory *history, const gchar *ref, const 
 	g_free(name);
 }
 
-/* EN: Create an independent Git branch from parent and text in history, then open its tab.
- * RU: Создаёт отдельную ветку в history из parent и text, затем открывает её вкладку. */
-static void create_variant(const VariantHistory *history, const gchar *parent, const gchar *text)
+/* EN: Create a branch in history from parent and text, opening it if open is TRUE. Return FALSE on Git failure.
+ * RU: Создаёт ветку в history из parent и text и открывает её, если open равно TRUE. Возвращает FALSE при сбое Git. */
+static gboolean create_variant(const VariantHistory *history, const gchar *parent, const gchar *text, gboolean open)
 {
 	gchar *id = g_uuid_string_random();
-	gchar *ref = g_strconcat(history->prefix, id, NULL);
+	gchar *ref = g_strconcat(history->prefix, open ? "" : "backup-", id, NULL);
 	gchar *commit = insight_variant_git_commit(history->directory, ref, parent, NULL, text);
-	if (commit)
+	gboolean saved = commit != NULL;
+	if (saved && open)
 		open_variant(history, ref, commit, text);
-	else
+	if (!saved)
 		ui_set_statusbar(TRUE, "%s", insight_tr("Could not save the variant in project Git."));
 	g_free(commit);
 	g_free(ref);
 	g_free(id);
+	return saved;
 }
 
 /* EN: Fork the snapshot selected by button in data's history into a new private branch.
@@ -136,7 +141,7 @@ static void fork_snapshot(GtkButton *button, gpointer data)
 {
 	const VariantHistory *history = data;
 	guint side = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(button), "insight-variant-side"));
-	create_variant(history, history->parents[side], history->text[side]);
+	create_variant(history, history->parents[side], history->text[side], TRUE);
 }
 
 /* EN: Copy doc's UTF-8 editor text. Return NULL if it contains NUL or exceeds the comparison limit.
@@ -209,6 +214,8 @@ static void choice_changed(G_GNUC_UNUSED GtkComboBox *combo, gpointer data)
 		choice && choice->ref && !g_hash_table_contains(compare->expanded, choice->ref));
 	gtk_dialog_set_response_sensitive(GTK_DIALOG(compare->dialog), VARIANT_FORK,
 		choice && !choice->ref && choice->commit);
+	gtk_dialog_set_response_sensitive(GTK_DIALOG(compare->dialog), VARIANT_APPLY,
+		compare->source_editable && choice && (choice->snapshot || choice->commit));
 }
 
 /* EN: Return choice's live text, snapshot or Git object from history, or NULL if unavailable.
@@ -223,6 +230,32 @@ static gchar *choice_text(const VariantHistory *history, const VariantChoice *ch
 	}
 	return choice->commit ? insight_ai_change_git_show(history->directory, choice->commit, "source") :
 		g_strdup(choice->snapshot);
+}
+
+/* EN: Apply choice to history's open source as one undoable edit after backing up its current text in Git.
+ * RU: Применяет choice к открытому исходнику history одной отменяемой правкой после сохранения буфера в Git. */
+static void apply_variant(const VariantHistory *history, const VariantChoice *choice)
+{
+	GeanyDocument *doc = document_find_by_filename(history->path);
+	gchar *text = choice_text(history, choice);
+	gchar *current = doc && !doc->readonly ? variant_buffer_text(doc) : NULL;
+	if (!current || !text || strlen(text) > VARIANT_TEXT_LIMIT || !g_utf8_validate(text, -1, NULL) ||
+		scintilla_send_message(doc->editor->sci, SCI_GETREADONLY, 0, 0))
+		ui_set_statusbar(TRUE, "%s", insight_tr("Could not apply the variant to the open source."));
+	else if (!strcmp(current, text))
+		ui_set_statusbar(FALSE, "%s", insight_tr("No changes."));
+	else if (create_variant(history, NULL, current, FALSE))
+	{
+		ScintillaObject *sci = doc->editor->sci;
+		sci_start_undo_action(sci);
+		sci_set_text(sci, text);
+		sci_end_undo_action(sci);
+		document_show_tab(doc);
+		gtk_window_present(GTK_WINDOW(main_widgets.window));
+		ui_set_statusbar(FALSE, "%s", insight_tr("Variant applied. Previous text saved in a separate branch."));
+	}
+	g_free(text);
+	g_free(current);
 }
 
 /* EN: Find an editable tab for ref in history's Git database; return zero if it is closed.
@@ -281,7 +314,7 @@ static void compare_variants(GtkButton *button, gpointer data)
 		GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Cancel"), GTK_RESPONSE_CANCEL,
 		insight_tr("Open selected variant"), VARIANT_OPEN,
 		insight_tr("Show branch revisions"), VARIANT_REVISIONS, insight_tr("Fork from revision"), VARIANT_FORK,
-		insight_tr("Compare"), GTK_RESPONSE_ACCEPT, NULL);
+		insight_tr("Apply variant to source"), VARIANT_APPLY, insight_tr("Compare"), GTK_RESPONSE_ACCEPT, NULL);
 	g_object_ref(compare.dialog);
 	gtk_widget_set_name(compare.dialog, "insight-variant-chooser");
 	GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(compare.dialog));
@@ -305,6 +338,7 @@ static void compare_variants(GtkButton *button, gpointer data)
 	}
 
 	GeanyDocument *original = document_find_by_filename(history->path);
+	compare.source_editable = original && !original->readonly;
 	if (original)
 		add_choice(&compare, original->id, NULL, NULL, NULL, insight_tr("Current editor buffer"));
 	if (history->text[0])
@@ -347,6 +381,13 @@ static void compare_variants(GtkButton *button, gpointer data)
 		g_free(left_text);
 		g_free(right_text);
 	}
+	if (response == VARIANT_APPLY)
+	{
+		const VariantChoice *choice = &g_array_index(compare.choices, VariantChoice,
+			gtk_combo_box_get_active(compare.inputs[1]));
+		gtk_widget_hide(compare.dialog);
+		apply_variant(history, choice);
+	}
 	if (response == VARIANT_OPEN || response == VARIANT_FORK)
 	{
 		const VariantChoice *choice = &g_array_index(compare.choices, VariantChoice,
@@ -364,7 +405,7 @@ static void compare_variants(GtkButton *button, gpointer data)
 			if (text && strlen(text) <= VARIANT_TEXT_LIMIT && g_utf8_validate(text, -1, NULL))
 			{
 				if (response == VARIANT_FORK)
-					create_variant(history, choice->commit, text);
+					create_variant(history, choice->commit, text, TRUE);
 				else
 					open_variant(history, choice->ref, choice->commit, text);
 			}
