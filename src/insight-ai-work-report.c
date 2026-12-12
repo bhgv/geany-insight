@@ -6,6 +6,7 @@
 #include "document.h"
 #include "project.h"
 #include "insight-ai-actions.h"
+#include "insight-experiment-run.h"
 #include "insight-ai-changes.h"
 #include "insight-ai-change-git.h"
 #include "insight-diff.h"
@@ -240,8 +241,10 @@ void insight_ai_work_report(const gchar *project, const gchar *start, const gcha
 	view->project = g_strdup(project);
 	view->root = project_get_base_path();
 	view->cancel = g_cancellable_new();
-	view->since = g_strdup_printf("--since=@%" G_GINT64_FORMAT, g_date_time_to_unix(first));
-	view->until = g_strdup_printf("--until=@%" G_GINT64_FORMAT, g_date_time_to_unix(following) - 1);
+	gint64 first_time = g_date_time_to_unix(first);
+	gint64 last_time = g_date_time_to_unix(following) - 1;
+	view->since = g_strdup_printf("--since=@%" G_GINT64_FORMAT, first_time);
+	view->until = g_strdup_printf("--until=@%" G_GINT64_FORMAT, last_time);
 	gchar *from = g_date_time_format(first, "%Y-%m-%d"), *to = g_date_time_format(last, "%Y-%m-%d");
 	view->range = g_strdup_printf("%s — %s", from, to);
 	g_free(from);
@@ -296,6 +299,9 @@ void insight_ai_work_report(const gchar *project, const gchar *start, const gcha
 		gtk_label_new(insight_tr("Files in period")));
 	gtk_notebook_append_page(GTK_NOTEBOOK(view->notebook), report_journal_page(view),
 		gtk_label_new(insight_tr("Activity journal")));
+	gtk_notebook_append_page(GTK_NOTEBOOK(view->notebook),
+		insight_experiment_runs_page(view->directory, first_time, last_time, NULL),
+		gtk_label_new(insight_tr("Experiment checks")));
 	gtk_widget_show_all(window);
 	GTask *task = g_task_new(window, view->cancel, report_ready, NULL);
 	g_task_set_task_data(task, view, NULL);

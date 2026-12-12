@@ -304,7 +304,7 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 		case 1:
 		{
 			GtkWidget *diagram = top("insight-ai-source-graph");
-			g_assert_nonnull(diagram);
+			g_assert_nonnull(named(diagram, "insight-ai-source-graph-evidence"));
 			GtkTreeView *list = GTK_TREE_VIEW(named(diagram, "insight-ai-source-graph-list"));
 			g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(list), NULL), ==, 2);
 			GtkTreePath *helper_row = gtk_tree_path_new_from_indices(1, -1);

@@ -219,6 +219,7 @@ static void compare_journal_ai(GtkWidget *report)
 }
 
 #include "ai_variant_report_gui.inc"
+#include "ai_experiment_gui.inc"
 
 /* EN: Run the report navigation and compare exact private snapshots over successive GUI ticks.
  * report and table are the existing file/day controls, and TRUE completes the report checks.
@@ -234,6 +235,15 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 	GtkTreeView *files = GTK_TREE_VIEW(named(report, "insight-ai-work-report-files"));
 	if (stage == 0)
 	{
+		static gboolean experiment_checked;
+		if (!experiment_checked)
+		{
+			if (!assert_experiment_workflow())
+				return FALSE;
+			experiment_checked = TRUE;
+			experiment_click(report, "insight-experiment-refresh-check");
+			assert_report_has_check(report);
+		}
 		if (!assert_project_search_matches())
 			return FALSE;
 		gchar *removed_row = g_strdup_printf("%s | 0 | 1 | 1", report_temporary_name);

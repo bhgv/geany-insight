@@ -6,5 +6,6 @@
 #include <gtk/gtk.h>
 
 GtkWidget *insight_ai_search_results_new(const gchar *project, const gchar *root);
-void insight_ai_search_results_show(GtkWidget *panel, const gchar *operation);
+void insight_ai_search_results_show(GtkWidget *panel, const gchar *operation, const gchar *question);
+void insight_ai_search_pins_open(void);
 #endif

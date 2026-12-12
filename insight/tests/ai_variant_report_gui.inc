@@ -189,7 +189,7 @@ static gboolean assert_project_search_matches(void)
 	GtkTreeView *list = GTK_TREE_VIEW(named(assistant, "insight-ai-source-search-results"));
 	g_assert_true(gtk_widget_get_mapped(GTK_WIDGET(list)));
 	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(list), NULL), ==, 1);
-	GtkTreePath *first = gtk_tree_path_new_first();
+	GtkTreePath *first = gtk_tree_path_new_from_indices(0, 0, -1);
 	check_search_navigation(list, first, helper, 1);
 
 	gchar *changed = g_strconcat("/* inserted */\r\n", fixture, NULL);
@@ -217,8 +217,17 @@ static gboolean assert_project_search_matches(void)
 	document_set_text_changed(helper, was_changed);
 	g_clear_pointer(&original, g_free);
 	gtk_tree_path_free(first);
+	gtk_button_clicked(GTK_BUTTON(named(assistant, "insight-ai-search-pin")));
 	gtk_widget_destroy(assistant);
 	assistant = NULL;
+	GtkWidget *toolbar = named(window, "insight-ai-main-toolbar");
+	g_signal_emit_by_name(toolbar, "clicked");
+	GtkWidget *menu = g_object_get_data(G_OBJECT(toolbar), "insight-ai-action-menu");
+	gtk_menu_popdown(GTK_MENU(menu));
+	gtk_menu_item_activate(GTK_MENU_ITEM(named(menu, "insight-ai-pinned-searches-menu")));
+	GtkWidget *page = named(window, "insight-pinned-ai-searches");
+	GtkTreeView *pinned = GTK_TREE_VIEW(named(page, "insight-ai-source-search-results"));
+	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(pinned), NULL), ==, 1);
 	return TRUE;
 }
 

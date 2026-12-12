@@ -3,6 +3,7 @@
 /* EN: Editor and project AI assistant integrated with Diff/Merge.
  * RU: Помощник ИИ редактора и проекта в окне Diff/Merge. */
 #include "geany.h"
+#include "insight-experiment-run.h"
 #include "insight-editor-ai.h"
 #include "insight-workbench.h"
 #include "insight-ai.h"
@@ -89,7 +90,8 @@ static gboolean apply_result(const gchar *code,gpointer p,GError **error) {
  now=capture_source(s,error);if(!now) return FALSE;same=!strcmp(now,s->base);g_free(now);if(!same || strlen(code)>INSIGHT_AI_SOURCE_LIMIT) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_WRONG_ETAG,"Opened source differs or Result exceeds 128 KiB. Refresh before applying.");return FALSE; }
  if(strcmp(code,s->base)) {
   const InsightAiVariant *variant=insight_ai_edits_current(s->edits);
-  if(!insight_ai_changes_record(s->path,variant->requirements,s->base,code,error))
+  if(!insight_experiment_ai_record(r->window,d,variant->requirements,s->base,code,error) ||
+     !insight_ai_changes_record(s->path,variant->requirements,s->base,code,error))
    return FALSE;
   SEND(d->editor->sci,SCI_BEGINUNDOACTION,0,0);SEND(d->editor->sci,SCI_SETTARGETRANGE,0,strlen(s->base));SEND(d->editor->sci,SCI_REPLACETARGET,strlen(code),(sptr_t)code);SEND(d->editor->sci,SCI_ENDUNDOACTION,0,0); }return TRUE;
 }
@@ -198,17 +200,17 @@ static void api_controls(Review *r,GtkWidget *box) {
 }
 /* EN: Open a review of doc with optional context and question.
  * RU: Открывает проверку doc с необязательными context и question. */
-static void open_review_for(GeanyDocument *doc,const gchar *context,const gchar *question)
+static GtkWidget *open_review_for(GeanyDocument *doc,const gchar *context,const gchar *question)
 {
  if(!DOC_VALID(doc))
-  return;
+  return NULL;
  GError *error=NULL;
  Source *s=source_new(doc->file_name ? doc->file_name:"untitled",doc,&error);
  if(!s)
  {
   ui_set_statusbar(TRUE,"%s",error->message);
   g_clear_error(&error);
-  return;
+  return NULL;
  }
  Review *r=g_new0(Review,1);r->files=g_ptr_array_new_with_free_func(source_free);g_ptr_array_add(r->files,s);r->prompt_path=insight_ai_history_path("editor-project");r->prompts=insight_ai_prompts_load(r->prompt_path);r->window=insight_diff_review_create(main_widgets.window,s->base,s->base,"Choose a standard task or type a request. Nothing is sent until Send.",apply_result,NULL,r,NULL);insight_diff_review_language(r->window,s->path);gtk_widget_set_name(r->window,"insight-editor-ai-window");g_object_set_data_full(G_OBJECT(r->window),STATE,r,review_free);g_signal_connect(r->window,"destroy",G_CALLBACK(destroyed),r);
  GtkWidget *root=gtk_bin_get_child(GTK_BIN(r->window));r->panel=gtk_box_new(GTK_ORIENTATION_VERTICAL,3);g_object_set_data(G_OBJECT(r->panel),"insight-editor-ai-controls",GINT_TO_POINTER(1));gtk_box_pack_start(GTK_BOX(root),r->panel,FALSE,FALSE,0);gtk_box_reorder_child(GTK_BOX(root),r->panel,1);insight_panel_help_attach(r->panel,"editor-ai.md");
@@ -245,6 +247,7 @@ static void open_review_for(GeanyDocument *doc,const gchar *context,const gchar 
   gtk_text_buffer_place_cursor(buffer,&end);
   gtk_widget_grab_focus(r->prompt);
  }
+ return r->window;
 }
 
 /* EN: Open source review, creating an untitled buffer if the editor is empty.
@@ -262,9 +265,9 @@ static void open_review(G_GNUC_UNUSED GtkWidget *widget,G_GNUC_UNUSED gpointer d
  insight_editor_ai_open();
 }
 
-/* EN: Focus path at line when available and open a review with context and question.
- * RU: При наличии path открывает строку line и запускает проверку с context и question. */
-void insight_editor_ai_open_diagnostics(const gchar *path,gint line,const gchar *context,const gchar *question)
+/* EN: Focus path at line when available and return a review window with context and question.
+ * RU: При наличии path открывает строку line и возвращает окно проверки с context и question. */
+GtkWidget *insight_editor_ai_open_diagnostics(const gchar *path,gint line,const gchar *context,const gchar *question)
 {
  GeanyDocument *doc=document_get_current();
  gchar *native=path ? g_filename_from_utf8(path,-1,NULL,NULL,NULL):NULL;
@@ -283,9 +286,9 @@ void insight_editor_ai_open_diagnostics(const gchar *path,gint line,const gchar 
  if(!DOC_VALID(doc))
  {
   ui_set_statusbar(TRUE,"%s",insight_tr("Open a source file to diagnose these console errors."));
-  return;
+  return NULL;
  }
- open_review_for(doc,context,question);
+ return open_review_for(doc,context,question);
 }
 /* EN: Register the editor AI menu and install its toolbar entry once.
  * RU: Однократно регистрирует меню ИИ редактора и добавляет кнопку на тулбар. */

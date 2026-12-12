@@ -531,6 +531,9 @@ libgeany_la_SOURCES += \
 	insight-ai-project.c insight-ai-project.h insight-ai-workspace.c insight-ai-workspace.h \
 	insight-source-variants.c insight-source-variants.h insight-source-variant-chooser.inc insight-source-variant-git.c insight-source-variant-git.h \
 	insight-ai-actions.c insight-ai-actions.h insight-ai-source-graph.c insight-ai-work-report.c \
+	insight-experiments.c insight-experiments.h insight-experiments-window.inc \
+	insight-experiment-git.c insight-experiment-git.h insight-experiment-run.c insight-experiment-run.h \
+	insight-experiment-audit.c insight-experiment-audit-page.inc \
 	insight-ai-work-report-history.inc insight-ai-work-report-diff.inc insight-ai-work-report-files.inc insight-ai-work-report-journal.inc \
 	insight-ai-diagnostics.c insight-ai-profile-batch.inc \
 	insight-ai.c insight-ai.h insight-ai-search.c insight-ai-search.h insight-ai-search-results.c insight-ai-search-results.h \

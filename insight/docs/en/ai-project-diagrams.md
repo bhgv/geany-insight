@@ -48,6 +48,17 @@ In **Activity journal**, the newest entries appear first. Use the filter above t
 
 7. Type part of a name, date or commit ID in either selector and choose a suggestion. The entry context menu also offers **Search with AI…**. The assistant drafts a request using the available choices. The same command is available in GTK search fields across the editor, including Find, Find in Files and the project search. Project source search can use the project index. Review the query and context before sending it.
 
+## Multi-file experiments
+
+![Experiment branch, working buffers and checks](../media/project-experiment-workflow.svg)
+
+1. Choose **Project → Project experiments… → New experiment…**. The private Git branch starts from the latest saved project snapshot. Open files from its list. Use **New experiment file…** for a relative path in the checkout. Save the tabs and click **Commit saved files**.
+2. **Compare with** selects the working project or another experiment. **Changed files only** lists difference candidates, including unsaved edits. Comparison between two experiments is read-only. **Compare / apply blocks…** opens the selected file in Diff / Merge using the live buffer when present. **Apply selected files** transfers whole text files to working buffers. It backs up existing contents in hidden Git before applying. Removals can be reviewed as diffs. The transfer supports UTF-8 files up to 1 MiB and does not save working buffers to disk.
+3. **Run experiment build…** or **Run experiment tests…** prepares the configured command for review. The command runs on the branch’s committed files in a separate checkout with your normal user permissions. Select a diagnostic to open the experiment file or choose **Review diagnostic with AI…** for a correction. Apply the review, save the experiment file, commit and **Rerun check**.
+4. **Experiment checks** in the project work report includes the committed revision, command, status and output for the chosen dates. A repeated check links to its predecessor. Applied AI edits retain the request and a side-by-side diff in **View applied AI edit**.
+5. In **Source matches**, click **Pin AI search**. Open **Pinned AI searches…** from the main AI menu to revisit results in the message-area notebook. Results are grouped by file and show the matched line, source preview and why the model selected it.
+6. Source diagrams use solid lines for indexed static calls and dashed lines for AI-inferred links. Reads, writes, call sites and conditions can appear as separate node roles. Native call paths and control flow retain their source links and structural branch conditions.
+
 ## Format source and add comments
 
 1. Open a file and pick **Format source with AI…** or **Add source comments with AI…** from the toolbar's AI menu. The draft includes the current file when it belongs to the project.

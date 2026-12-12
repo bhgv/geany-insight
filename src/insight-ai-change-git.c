@@ -7,22 +7,29 @@
 
 static const gchar history_ref[] = "refs/heads/ai-changes";
 
-/* EN: Spawn args in directory/history.git with flags. Isolate all inherited Git paths and settings.
- * RU: Запускает args в directory/history.git с flags без унаследованных путей и настроек Git. */
-GSubprocess *insight_private_git_spawn(const gchar *directory, const gchar *const *args,
-	GSubprocessFlags flags)
+/* EN: Spawn args with flags for directory's private Git or its linked worktree. Isolate Git settings.
+ * RU: Запускает args с flags для закрытого Git directory или его рабочей копии worktree. Изолирует настройки Git. */
+static GSubprocess *private_git_spawn(const gchar *directory, const gchar *worktree,
+	const gchar *const *args, GSubprocessFlags flags)
 {
 	gchar *exe = g_find_program_in_path("git");
 	if (!exe)
 		return NULL;
 	gchar *repo = g_build_filename(directory, "history.git", NULL);
+	gchar *name = worktree ? g_path_get_basename(worktree) : NULL;
+	gchar *admin = name ? g_build_filename(repo, "worktrees", name, NULL) : g_strdup(repo);
 	gchar *no_config = g_build_filename(repo, "no-global-config", NULL);
 	gchar *no_hooks = g_build_filename(repo, "no-hooks", NULL);
 	gchar *hooks = g_strconcat("core.hooksPath=", no_hooks, NULL);
 	GPtrArray *argv = g_ptr_array_new();
-	const gchar *prefix[] = {exe, "--git-dir", repo, "-c", hooks, "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"};
+	const gchar *prefix[] = {exe, "--git-dir", admin, "-c", hooks, "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"};
 	for (guint n = 0; n < G_N_ELEMENTS(prefix); n++)
 		g_ptr_array_add(argv, (gpointer)prefix[n]);
+	if (worktree)
+	{
+		g_ptr_array_add(argv, "--work-tree");
+		g_ptr_array_add(argv, (gpointer)worktree);
+	}
 	for (guint n = 0; args[n]; n++)
 		g_ptr_array_add(argv, (gpointer)args[n]);
 	g_ptr_array_add(argv, NULL);
@@ -32,7 +39,7 @@ GSubprocess *insight_private_git_spawn(const gchar *directory, const gchar *cons
 		if (g_str_has_prefix(environment[n], "GIT_"))
 			g_subprocess_launcher_unsetenv(launcher, environment[n]);
 	g_strfreev(environment);
-	g_subprocess_launcher_set_cwd(launcher, directory);
+	g_subprocess_launcher_set_cwd(launcher, worktree ? worktree : directory);
 	g_subprocess_launcher_setenv(launcher, "GIT_CONFIG_NOSYSTEM", "1", TRUE);
 	g_subprocess_launcher_setenv(launcher, "GIT_CONFIG_GLOBAL", no_config, TRUE);
 	g_subprocess_launcher_setenv(launcher, "GIT_TERMINAL_PROMPT", "0", TRUE);
@@ -44,9 +51,26 @@ GSubprocess *insight_private_git_spawn(const gchar *directory, const gchar *cons
 	g_free(hooks);
 	g_free(no_hooks);
 	g_free(no_config);
+	g_free(admin);
+	g_free(name);
 	g_free(repo);
 	g_free(exe);
 	return process;
+}
+
+/* EN: Spawn args in directory's bare Git with flags.
+ * RU: Запускает args с flags в bare-репозитории directory. */
+GSubprocess *insight_private_git_spawn(const gchar *directory, const gchar *const *args, GSubprocessFlags flags)
+{
+	return private_git_spawn(directory, NULL, args, flags);
+}
+
+/* EN: Spawn args with flags in the isolated worktree of directory's private repository.
+ * RU: Запускает args с flags в отдельной рабочей копии worktree репозитория directory. */
+GSubprocess *insight_private_git_worktree(const gchar *directory, const gchar *worktree,
+	const gchar *const *args, GSubprocessFlags flags)
+{
+	return private_git_spawn(directory, worktree, args, flags);
 }
 
 /* EN: Run args with input against directory/history.git and return owned UTF-8 output on success.

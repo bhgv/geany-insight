@@ -72,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
                 assert 'helper_function' in sources['helper.c']
                 answer = {'explanation': 'Two source locations.',
                           'action': {'kind': 'source-graph', 'title': 'Fixture data flow',
-                                     'nodes': [{'id': 'write', 'label': 'Initialize', 'path': 'source.c', 'line': 1},
+                                     'nodes': [{'id': 'write', 'label': 'Initialize', 'path': 'source.c', 'line': 1, 'role': 'write'},
                                                {'id': 'read', 'label': 'Use', 'path': 'helper.c', 'line': 1}],
                                      'edges': [{'from': 'write', 'to': 'read', 'label': 'When enabled'}]}}
         if data['model'] in ('project-class', 'project-method'):
@@ -95,6 +95,12 @@ class Handler(BaseHTTPRequestHandler):
         if data['model'] == 'project-native-flow':
             answer = {'explanation': 'Opening the native control-flow graph.',
                       'action': {'kind': 'control-flow', 'at': {'path': 'source.c', 'line': 5}}}
+        if data['model'] == 'experiment-fix':
+            content = json.loads(data['messages'][1]['content'])
+            assert 'fixture failure' in content['console']
+            assert 'experiment_a = 9' in content['attached_code']
+            answer = {'explanation': 'Fixed the fixture in the experiment.',
+                      'replacement': 'int experiment_a = 17;\n'}
         if data['model'] == 'project-search-locations':
             messages = data['messages']
             if len(messages) == 3:

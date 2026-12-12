@@ -139,7 +139,7 @@ static void display_answer(Assistant *a) {
  GString *conversation=g_string_new(NULL);gint selected=gtk_combo_box_get_active(GTK_COMBO_BOX(a->turn_list));for(gint i=0;i<=selected && i<(gint)a->turns->len;i++) { AiTurn *turn=g_ptr_array_index(a->turns,i);g_string_append_printf(conversation,"You: %s\nAi: %s\n\n",turn->question,turn->answer->explanation); }if(!conversation->len && a->response) g_string_append(conversation,a->response->explanation);insight_ai_console_transcript(a->answer,conversation->str);g_string_free(conversation,TRUE);gtk_entry_set_text(GTK_ENTRY(a->command),a->response && a->response->command ? a->response->command:"");gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(a->received));
  if(a->response && a->response->files) for(guint i=0;i<a->response->files->len;i++) gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(a->received),((InsightAiFile *)g_ptr_array_index(a->response->files,i))->name);
  gtk_combo_box_set_active(GTK_COMBO_BOX(a->received),0);
- if(a->search_results) insight_ai_search_results_show(a->search_results,a->response ? a->response->operation:NULL);
+ if(a->search_results) insight_ai_search_results_show(a->search_results,a->response ? a->response->operation:NULL,active_question(a));
  controls(a);
 }
 static void turn_selected(GtkComboBox *combo,gpointer data) {
@@ -236,7 +236,7 @@ static void send_question(G_GNUC_UNUSED GtkWidget *widget,gpointer p)
  save_settings(a);
  insight_ai_answer_free(a->response);
  a->response=NULL;
- if(a->search_results) insight_ai_search_results_show(a->search_results,NULL);
+ if(a->search_results) insight_ai_search_results_show(a->search_results,NULL,NULL);
  gtk_combo_box_set_active(GTK_COMBO_BOX(a->turn_list),-1);
  gtk_entry_set_text(GTK_ENTRY(a->command),"");
  a->busy=TRUE;

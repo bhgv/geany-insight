@@ -3,6 +3,8 @@
  * RU: Показывает сгенерированные исходники, создаёт проекты Geany и добавляет меню ИИ на тулбар. */
 
 #include "geany.h"
+#include "insight-experiments.h"
+#include "insight-ai-search-results.h"
 #include "app.h"
 #include "document.h"
 #include "insight-ai.h"
@@ -324,6 +326,10 @@ static void ai_action(G_GNUC_UNUSED GtkWidget *widget, gpointer data)
 		insight_ai_work_report_choose();
 	else if (action == 10 || action == 11)
 		ai_source_preset(action == 11);
+	else if (action == 13)
+		insight_experiments_show();
+	else if (action == 14)
+		insight_ai_search_pins_open();
 	else if (action == 12)
 		insight_help_show(NULL, "ai-project-diagrams.md");
 	else
@@ -342,7 +348,7 @@ static void show_ai_menu(GtkToolButton *button, gpointer data)
 	gtk_widget_set_sensitive(generate, app->project != NULL);
 	gtk_widget_set_sensitive(g_object_get_data(G_OBJECT(menu), "manage-drafts"), app->project != NULL);
 	gtk_widget_set_sensitive(g_object_get_data(G_OBJECT(menu), "ai-changes"), app->project != NULL);
-	const gchar *project_actions[] = {"work-report", "format-project", "comment-project"};
+	const gchar *project_actions[] = {"work-report", "format-project", "comment-project", "experiments", "pinned-searches"};
 	for (guint n = 0; n < G_N_ELEMENTS(project_actions); n++)
 		gtk_widget_set_sensitive(g_object_get_data(G_OBJECT(menu), project_actions[n]), app->project != NULL);
 	gtk_menu_popup_at_widget(menu, GTK_WIDGET(button), GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
@@ -388,6 +394,10 @@ void insight_ai_project_init(void)
 		ai_menu_item(menu, "insight-ai-format-project", "Format source with AI…", 10));
 	g_object_set_data(G_OBJECT(menu), "comment-project",
 		ai_menu_item(menu, "insight-ai-comment-project", "Add source comments with AI…", 11));
+	g_object_set_data(G_OBJECT(menu), "experiments",
+		ai_menu_item(menu, "insight-ai-experiments-menu", "Project experiments…", 13));
+	g_object_set_data(G_OBJECT(menu), "pinned-searches",
+		ai_menu_item(menu, "insight-ai-pinned-searches-menu", "Pinned AI searches…", 14));
 	ai_menu_item(menu, "insight-ai-project-diagrams-help", "AI diagrams and reports tutorial…", 12);
 	g_object_set_data(G_OBJECT(menu), "ai-changes", changes);
 	g_object_set_data(G_OBJECT(menu), "manage-drafts", drafts);
@@ -400,5 +410,8 @@ void insight_ai_project_init(void)
 
 	GtkWidget *project_menu = ui_lookup_widget(main_widgets.window, "menu_project1_menu");
 	if (GTK_IS_MENU_SHELL(project_menu))
+	{
 		ai_menu_item(project_menu, "insight-project-create-with-ai", "Create project with AI…", 3);
+		ai_menu_item(project_menu, "insight-project-experiments-menu", "Project experiments…", 13);
+	}
 }

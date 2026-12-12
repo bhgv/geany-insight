@@ -4180,3 +4180,52 @@ Source matches	Совпадения в исходниках
 Double-click a match to open its source	Дважды щёлкните по совпадению, чтобы открыть исходник
 The search source has changed or is unavailable. Run the search again.	Исходник изменился или недоступен. Повторите поиск.
 Source match moved to line %u.	Совпадение теперь на строке %u.
+Project experiments…	Эксперименты проекта…
+Project experiments	Эксперименты проекта
+Open a project to use experiments.	Откройте проект для работы с экспериментами.
+New experiment…	Новый эксперимент…
+Name the project experiment	Имя эксперимента проекта
+Experiment created from the latest saved project snapshot.	Эксперимент создан из последнего сохранённого снимка проекта.
+Could not create an experiment. Wait for project history to record a snapshot.	Не удалось создать эксперимент. Дождитесь записи снимка в историю проекта.
+Changed files only	Только изменённые файлы
+Open experiment files	Открыть файлы эксперимента
+New experiment file…	Новый файл эксперимента…
+New experiment file (relative path)	Новый файл эксперимента (относительный путь)
+Choose an unused path inside the experiment.	Укажите свободный путь внутри эксперимента.
+Commit saved files	Закоммитить сохранённые файлы
+Saved experiment files recorded in Git.	Сохранённые файлы эксперимента записаны в Git.
+Could not commit the experiment.	Не удалось закоммитить эксперимент.
+Compare / apply blocks…	Сравнить и применить блоки…
+Apply selected files	Применить выбранные файлы
+Select a comparable UTF-8 experiment file (up to 1 MiB).	Выберите файл эксперимента в UTF-8 размером до 1 МиБ.
+File removed in the experiment	Файл удалён в эксперименте
+Left: working project. Right: experiment. Choose blocks in Diff / Merge, then apply Result.	Слева рабочий проект, справа эксперимент. Выберите блоки в сравнении и примените результат.
+Experiment file comparison	Сравнение файла эксперимента
+Selected experiment files applied in editor buffers.	Выбранные файлы перенесены в буферы редактора.
+Select up to 64 available text files. Check current sources and backups before applying.	Выберите до 64 доступных текстовых файлов. Перед применением проверьте исходники и резервные копии.
+Run experiment build…	Собрать эксперимент…
+Run experiment tests…	Запустить тесты эксперимента…
+Command to run in the committed experiment	Команда для запуска на коммите эксперимента
+Select an experiment and open its files. Save edited tabs before committing.	Выберите эксперимент и откройте его файлы. Сохраните изменённые вкладки перед коммитом.
+Experiment build and tests	Сборка и тесты эксперимента
+Running the committed experiment in a separate checkout…	Запуск коммита эксперимента в отдельной рабочей копии…
+Could not save the experiment check.	Не удалось сохранить проверку эксперимента.
+Experiment checks	Проверки экспериментов
+Experiment	Эксперимент
+Review diagnostic with AI…	Разобрать диагностику с ИИ…
+Explain this experiment build error and propose a correction in the selected file.	Объясни ошибку сборки эксперимента и предложи правку в выбранном файле.
+Rerun check	Повторить проверку
+View applied AI edit	Посмотреть применённую правку ИИ
+Pinned AI searches…	Закреплённые поиски ИИ…
+Pinned AI searches	Закреплённые поиски ИИ
+Pin AI search	Закрепить поиск ИИ
+AI search pinned to the project.	Поиск ИИ закреплён в проекте.
+Could not pin the AI search.	Не удалось закрепить поиск ИИ.
+No AI searches are pinned.	Поиски ИИ пока не закреплены.
+Why this matched	Причина совпадения
+Source preview	Фрагмент исходника
+Select a diagram step to open its source.	Выберите шаг диаграммы для перехода к исходнику.
+Solid: indexed static call. Dashed: relationship suggested by AI.	Сплошная линия — статический вызов из индекса. Пунктир — связь, предложенная ИИ.
+Compare with	Сравнить с
+Working project	Рабочий проект
+Compare file…	Сравнить файл…

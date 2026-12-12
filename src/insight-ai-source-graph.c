@@ -18,13 +18,14 @@ enum { NODE_WIDTH = 250, NODE_HEIGHT = 62, COLUMN = 314, ROW = 126, MAX_NODES = 
 
 typedef struct
 {
-	gchar *id, *path, *digest, *label;
+	gchar *id, *path, *digest, *label, *role;
 	guint line, x, y;
 } SourceNode;
 
 typedef struct
 {
 	guint from, to;
+	gboolean indexed;
 	gchar *label;
 } SourceEdge;
 
@@ -43,6 +44,7 @@ static void node_free(gpointer node)
 	g_free(entry->id);
 	g_free(entry->path);
 	g_free(entry->digest);
+	g_free(entry->role);
 	g_free(entry->label);
 	g_free(entry);
 }
@@ -87,6 +89,7 @@ static gboolean load_node(SourceGraph *view, GKeyFile *action, const gchar *grou
 	node->path = g_key_file_get_string(action, group, "path", NULL);
 	node->digest = g_key_file_get_string(action, group, "digest", NULL);
 	node->label = g_key_file_get_string(action, group, "label", NULL);
+	node->role = g_key_file_get_string(action, group, "role", NULL);
 	gint line = g_key_file_get_integer(action, group, "line", NULL);
 	gchar *path = insight_ai_action_path(view->root, node->path);
 	gboolean valid = path && node->id && node_index(view, node->id) == view->nodes->len &&
@@ -118,6 +121,9 @@ static gboolean load_edge(SourceGraph *view, GKeyFile *action, const gchar *grou
 	edge->from = first;
 	edge->to = last;
 	edge->label = g_key_file_get_string(action, group, "label", NULL);
+	gchar *evidence = g_key_file_get_string(action, group, "evidence", NULL);
+	edge->indexed = !g_strcmp0(evidence, "indexed-call");
+	g_free(evidence);
 	g_ptr_array_add(view->edges, edge);
 	return TRUE;
 }
@@ -192,9 +198,13 @@ static void draw_edge(GtkWidget *widget, cairo_t *cr, SourceGraph *view, SourceE
 	}
 	double cx = !back ? (x1 + x2) / 2 : MAX(x1, x2) + 22;
 	double cy = (y1 + y2) / 2;
+	const double dash[] = {5, 4};
+	if (!edge->indexed)
+		cairo_set_dash(cr, dash, G_N_ELEMENTS(dash), 0);
 	cairo_move_to(cr, x1, y1);
 	cairo_curve_to(cr, back ? cx : x1, cy, back ? cx : x2, cy, x2, y2);
 	cairo_stroke(cr);
+	cairo_set_dash(cr, NULL, 0, 0);
 	double dx = back ? 9 : 0, dy = back ? 0 : -9;
 	cairo_move_to(cr, x2, y2);
 	cairo_line_to(cr, x2 + dx + dy / 2, y2 + dy - dx / 2);
@@ -255,7 +265,7 @@ static void open_node(SourceGraph *graph, guint n)
 		editor_goto_pos(doc->editor, sci_get_position_from_line(doc->editor->sci, node->line - 1), TRUE);
 		gtk_window_present(GTK_WINDOW(main_widgets.window));
 	}
-	gtk_label_set_text(GTK_LABEL(graph->status), insight_tr(opened ? "AI-inferred relationships. Select a step to jump to its source." :
+	gtk_label_set_text(GTK_LABEL(graph->status), insight_tr(opened ? "Select a diagram step to open its source." :
 		"The diagram source has changed or is unavailable. Rebuild the diagram."));
 	g_free(native);
 	g_free(digest);
@@ -292,22 +302,34 @@ static void node_activated(G_GNUC_UNUSED GtkTreeView *list, GtkTreePath *path,
 		open_node(graph, indices[0]);
 }
 
+/* EN: Return the localized role corresponding to node.
+ * RU: Возвращает переведённое название роли node. */
+static const gchar *node_role(const SourceNode *node)
+{
+	const gchar *roles[] = {"read", "write", "condition", "call-site", "function"};
+	const gchar *names[] = {"Read", "Write", "Condition", "Call site", "Function"};
+	for (guint n = 0; n < G_N_ELEMENTS(roles); n++)
+		if (!g_strcmp0(node->role, roles[n]))
+			return insight_tr(names[n]);
+	return insight_tr("Step");
+}
+
 /* EN: Return a keyboard-navigable list of view's nodes and their exact source locations.
  * RU: Возвращает список узлов view и точных мест в исходнике для навигации с клавиатуры. */
 static GtkWidget *node_list(SourceGraph *view)
 {
-	GtkListStore *store = gtk_list_store_new(2, G_TYPE_STRING, G_TYPE_STRING);
+	GtkListStore *store = gtk_list_store_new(3, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
 	for (guint n = 0; n < view->nodes->len; n++)
 	{
 		SourceNode *node = view->nodes->pdata[n];
 		gchar *location = g_strdup_printf("%s:%u", node->path, node->line);
 		GtkTreeIter row;
-		gtk_list_store_insert_with_values(store, &row, -1, 0, node->label, 1, location, -1);
+		gtk_list_store_insert_with_values(store, &row, -1, 0, node->label, 1, node_role(node), 2, location, -1);
 		g_free(location);
 	}
 	GtkWidget *list = gtk_tree_view_new_with_model(GTK_TREE_MODEL(store));
 	g_object_unref(store);
-	const gchar *columns[] = {"Step", "Source location"};
+	const gchar *columns[] = {"Step", "Role", "Source location"};
 	for (guint i = 0; i < G_N_ELEMENTS(columns); i++)
 		gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(list), -1, insight_tr(columns[i]),
 			gtk_cell_renderer_text_new(), "text", i, NULL);
@@ -353,8 +375,12 @@ void insight_ai_source_graph(const gchar *project, const gchar *root, GKeyFile *
 	g_object_set_data_full(G_OBJECT(window), "source-graph", view, graph_free);
 	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
 	gtk_container_add(GTK_CONTAINER(window), box);
-	view->status = gtk_label_new(insight_tr("AI-inferred relationships. Select a step to jump to its source."));
+	view->status = gtk_label_new(insight_tr("Select a diagram step to open its source."));
 	gtk_box_pack_start(GTK_BOX(box), view->status, FALSE, FALSE, 6);
+	GtkWidget *legend = gtk_label_new(insight_tr("Solid: indexed static call. Dashed: relationship suggested by AI."));
+	gtk_widget_set_name(legend, "insight-ai-source-graph-evidence");
+	gtk_label_set_line_wrap(GTK_LABEL(legend), TRUE);
+	gtk_box_pack_start(GTK_BOX(box), legend, FALSE, FALSE, 0);
 	GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
 	gtk_box_pack_start(GTK_BOX(box), paned, TRUE, TRUE, 0);
 	GtkWidget *canvas = gtk_drawing_area_new();

@@ -21,9 +21,10 @@ class-inspector: kind, path (C++ or Python source), symbol (qualified class),
 show_data (true for C++ instance fields and static data origins), show_methods (true for method definitions),
 member_filter (optional member name, without parameters; overloads have separate signatures).
 relation-graph: kind, symbol, relation (references, definitions, members, bases or derived).
-source-graph: kind, title, nodes [{id,label,path,line}], edges [{from,to,label}]. Use for variable
-writes/reads, data processing and custom diagrams. Read each node's file first. Distinguish inferred edges.
-search-results: kind, matches [{path,line,label}]. Read each matched file before returning its locations.
+source-graph: kind, title, nodes [{id,label,path,line,role}], edges [{from,to,label}]. Use roles read,
+write, condition, call-site, function or step. Label branch edges with their conditions. Read each node's file
+first. Use existing indexed call sites and definitions when possible. The editor computes edge evidence.
+search-results: kind, matches [{path,line,label}]. Read each file first; label explains why the match is relevant.
 work-report: kind, start and end (YYYY-MM-DD, today or yesterday, inclusive). The editor supplies Git counts.
 When finished return JSON with explanation (include causes and file:line references) and files
 (an array of up to 16 objects with path and complete UTF-8 text). New paths are relative to the project root.
@@ -111,10 +112,30 @@ def search_results(action, workspace, groups):
         result = captured_location(item, workspace, lines)
         key = result['path'], result['line']
         if key not in seen:
-            result.update(search_anchor(lines[result['path']], int(result['line'])))
+            source = lines[result['path']]
+            line = int(result['line'])
+            result.update(search_anchor(source, line))
+            result['preview'] = ''.join(char if ord(char) >= 32 else ' ' for char in source[line - 1][:160])
             groups['match-' + str(len(seen))] = result
             seen.add(key)
     groups['action']['matches'] = str(len(seen))
+
+
+# EN: Index Clang source locations and exact static target identifiers from workspace relation rows.
+# RU: Индексирует позиции Clang и точные ID статических целей по строкам связей workspace.
+def indexed_call_sites(workspace):
+    calls, definitions = {}, {}
+    for row in workspace.relation_rows:
+        fields = row.split('\t')
+        if len(fields) != 6 or not fields[0].isdigit():
+            continue
+        line, path, name, kind, owner, _ = fields
+        location = path, line
+        if kind in ('@clangcall', '@clangvirtual') and owner:
+            calls.setdefault(location, set()).add(owner)
+        elif kind == '@clangdef':
+            definitions.setdefault(location, set()).add(name)
+    return calls, definitions
 
 
 # EN: Normalize diagram nodes and edges, tying their locations to exact workspace reads.
@@ -125,7 +146,9 @@ def source_graph(action, workspace, groups):
     if not isinstance(nodes, list) or not 1 <= len(nodes) <= 48 or not isinstance(edges, list) or len(edges) > 96:
         raise ValueError('A source graph supports up to 48 nodes and 96 edges.')
     ids = set()
+    locations = {}
     lines = {}
+    calls, definitions = indexed_call_sites(workspace)
     for number, item in enumerate(nodes):
         if not isinstance(item, dict):
             raise ValueError('Invalid source graph node.')
@@ -133,15 +156,24 @@ def source_graph(action, workspace, groups):
         if node in ids or not re.fullmatch(r'[A-Za-z0-9_-]+', node):
             raise ValueError('Invalid source graph node ID.')
         ids.add(node)
-        groups['node-' + str(number)] = {'id': node, **captured_location(item, workspace, lines)}
+        location = captured_location(item, workspace, lines)
+        role = item.get('role', 'step')
+        if role not in ('read', 'write', 'condition', 'call-site', 'function', 'step'):
+            raise ValueError('Unsupported graph node role.')
+        locations[node] = location['path'], location['line']
+        groups['node-' + str(number)] = {'id': node, **location, 'role': role}
     for number, item in enumerate(edges):
         if not isinstance(item, dict):
             raise ValueError('Invalid source graph edge.')
         source, target = field(item.get('from'), 32), field(item.get('to'), 32)
         if source not in ids or target not in ids:
             raise ValueError('Diagram edges must refer to existing nodes.')
+        targets = calls.get(locations[source], set())
+        definitions_at_target = definitions.get(locations[target], set())
+        verified = len(targets) == 1 and targets.issubset(definitions_at_target)
         groups['edge-' + str(number)] = {'from': source, 'to': target,
-                                        'label': field(item.get('label', ''), 120, False)}
+                                        'label': field(item.get('label', ''), 120, False),
+                                        'evidence': 'indexed-call' if verified else 'inferred'}
     groups['action'].update(nodes=str(len(nodes)), edges=str(len(edges)))
 
 

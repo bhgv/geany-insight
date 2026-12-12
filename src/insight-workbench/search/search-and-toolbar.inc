@@ -191,13 +191,16 @@ static void ai_relation_rows(GString *output, const InsightIndex *index,
  for(gsize n=0; index && n<insight_index_count(index) && output->len<42000; n++)
  {
   const InsightSymbol *tag=insight_index_at(index,n);
+  gboolean clang_call=!strcmp(tag->kind,"@clangcall") || !strcmp(tag->kind,"@clangvirtual");
+  gboolean clang_definition=!strcmp(tag->kind,"@clangdef");
   if((origin && !strcmp(tag->path,origin))!=preferred || !tag->line ||
-   (tag->kind[0]=='@' && strcmp(tag->kind,"@call")))
+   (tag->kind[0]=='@' && strcmp(tag->kind,"@call") && !clang_call && !clang_definition))
    continue;
   const gchar *path=g_hash_table_lookup(allowed,tag->path);
   if(!path)
    continue;
-  const gchar *fields[]={path,tag->name,tag->kind,tag->scope,tag->kind[0]=='@' ? "" : tag->inheritance};
+  const gchar *fields[]={path,tag->name,tag->kind,tag->scope,
+   clang_call ? tag->type : tag->kind[0]=='@' ? "" : tag->inheritance};
   g_string_append_printf(output,"%lu",tag->line);
   for(guint f=0;f<G_N_ELEMENTS(fields);f++)
   {
