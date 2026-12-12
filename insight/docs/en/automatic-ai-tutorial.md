@@ -356,3 +356,16 @@ Copy the [browser recovery example](../../examples/browser-recovery) into a proj
 ![Timeline from commit through interrupted response and retry](../media/browser-recovery-timeline.svg)
 
 To instrument your own application, acknowledge the matching test-only `x-geany-experiment-fault` token at `GEANY_EXPERIMENT_FAULT_POINT`. Atomically write `{token, point, requestId, source, line}` into `GEANY_EXPERIMENT_FAULT_DIR/reached.json` and suspend that request. The runner stops only its owned server and restarts it with the same database. `restart-at-fault` goes after the browser action that triggers the chosen request. The `recovered` API and database checks run before the browser retries. Each plain-SQL setup or migration file is transactional and supports up to 12 KiB.
+
+## Stop the worker after delivery and prove that retry applies the notification once
+
+Copy [browser-delivery](../../examples/browser-delivery) into a project. With Node.js 24, select Chromium, `index.html`, a 45-second timeout and `750 --dev 'node server-v1.cjs' --scenario delivery.json`.
+
+1. Run the original receiver. It accepts a notification, then Geany stops the worker at `after-send` before the durable sent marker. On restart, the scenario advances the virtual clock through the lease deadline. The old receiver applies two effects for one notification.
+2. Inspect **End-to-end trace**. Follow the original request across `WORKER`, `RECEIVER`, `FAULT`, and restart events. `CLOCK` shows virtual changes, while **Elapsed (ms)** describes the real execution timeline.
+3. Give `effects.id` a primary key in `receiver.cjs` and use `INSERT INTO effects VALUES (?, ?) ON CONFLICT(id) DO NOTHING`. Keep the attempt journal and effect in one transaction. Retry should produce two accepted attempts, one effect and one `sent` job.
+4. Review the retry-limit case. An unavailable receiver produces attempts at virtual times 0, 1 and 3 seconds. No fourth attempt occurs after the job is marked failed. In the mixed-version case, the v1 server submits before and after the migration, while the v2 worker processes both v1 payloads.
+
+![Receiver acknowledgement, worker interruption, lease deadline and one effect](../media/browser-delivery-timeline.svg)
+
+Configure owned component `command` arrays under `experiment.delivery` with optional `version` and a project-relative `directory`. A case can override `receiver`, `worker`, and `server`, and defer migration with `migrateAt: "worker-start"`. Use `start-worker`, `restart-worker-at-fault`, `advance-clock` and `await-delivery`. A `delivery:name` checkpoint can check SQLite and the receiver API with `target: "receiver"`. The clock file contains `{nowMs}`; workers acknowledge a drained tick by writing `{generation, nowMs}` atomically to the configured tick file. The tutorial uses the same portable CLI and TSV report as the previous exercise.

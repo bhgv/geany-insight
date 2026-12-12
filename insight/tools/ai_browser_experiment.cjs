@@ -9,6 +9,7 @@ const {promisify} = require('node:util');
 const {createHash} = require('node:crypto');
 const {FixtureService, validateFault, sourceLocation} = require('./ai_browser_experiment_fault.cjs');
 const {openPostgres} = require('./ai_browser_experiment_pg.cjs');
+const {Delivery, CHECK, componentDirectory, isDeliveryAction, validateDelivery} = require('./ai_browser_experiment_delivery.cjs');
 const {checkStep} = require('./ai_browser_scenarios.cjs');
 const {requestId} = require('./ai_browser_experiment_tabs.cjs');
 const execute = promisify(execFile);
@@ -71,9 +72,9 @@ function validate(plan) {
             if (!Array.isArray(steps) || steps.length < 1 || steps.length > 4 || new Set(steps.map(step => step?.tab)).size !== steps.length)
                 throw new Error('Parallel actions must target separate tabs.');
             for (const step of steps) {
-                if (entry?.parallel && step?.action === 'restart-at-fault')
-                    throw new Error('Put restart-at-fault between groups of browser actions.');
-                validStep(step, tabs);
+                if (entry?.parallel && (step?.action === 'restart-at-fault' || isDeliveryAction(step?.action)))
+                    throw new Error('Put controller actions between groups of browser actions.');
+                if (!isDeliveryAction(step?.action)) validStep(step, tabs);
             }
             actions += steps.length;
         }
@@ -83,9 +84,12 @@ function validate(plan) {
             !entry || !localPath(entry.path) || !Number.isInteger(entry.status) || entry.status < 400 || entry.status > 599) ||
             !Array.isArray(api) || api.length > 16 || api.some(check => !check || !localPath(check.path) ||
                 !Number.isInteger(check.status) || check.status < 100 || check.status > 599 ||
-                (check.phase !== undefined && !['before', 'recovered', 'after'].includes(check.phase))) ||
+                (check.phase !== undefined && (typeof check.phase !== 'string' ||
+                    (!['before', 'recovered', 'after'].includes(check.phase) && !CHECK.test(check.phase)))) ||
+                (check.target !== undefined && (check.target !== 'receiver' || !item.delivery))) ||
             (item.database !== undefined && (!Array.isArray(item.database) || item.database.length > 16)))
             throw new Error('Invalid bounded API, database or allowed HTTP contracts.');
+        validateDelivery(item, experiment.delivery);
     }
     return {header, paths, engine};
 }
@@ -209,9 +213,9 @@ function serverTrace(file, emit) {
         let event;
         try { event = JSON.parse(line); } catch { continue; }
         const id = requestId(event?.requestId);
-        if (!id || !['handler', 'log', 'database'].includes(event.kind)) continue;
+        if (!id || !['handler', 'log', 'database', 'worker', 'receiver'].includes(event.kind)) continue;
         const [source, number] = sourceLocation(event.source, event.line);
-        emit('SERVER', id, event.kind, source, number,
+        emit(['worker', 'receiver'].includes(event.kind) ? event.kind.toUpperCase() : 'SERVER', id, event.kind, source, number,
             [event.event, event.table, event.operation].filter(value => typeof value === 'string').join(' · '), event.at);
     }
 }
@@ -226,26 +230,62 @@ async function runCase(config, item, settings, webRoot, runSession, emit, deadli
     const checks = item.database ?? [];
     let database;
     let service;
+    let delivery;
+
+    /* EN: Coordinate termination of owned components before the CLI or editor runner exits.
+     * RU: Согласованно завершает тестовые процессы перед выходом из CLI или редактора. */
+    async function abortDelivery() {
+        try {
+            if (delivery) await delivery.close();
+        } finally {
+            try {
+                if (service) await service.close();
+            } finally {
+                if (database) await database.close();
+                process.exit(130);
+            }
+        }
+    }
+
     try {
         fs.writeFileSync(seed, JSON.stringify(data.seed), {mode: 0o600});
         database = settings.engine === 'postgresql' ? await openPostgres(folder, data.seed, deadline) :
             await openSQLite(config, folder, seed, checks, deadline);
         emit('DATABASE', '', 'ready', '', 0, `Fresh ${database.name} fixture`);
+        const defer = item.delivery?.migrateAt === 'worker-start';
+        const migrate = async () => await applyScripts(database, data.migrations ?? [], webRoot, 'migration', emit) &&
+            await inspectEnvironment(database, checks, 'migrated', emit);
         if (!await applyScripts(database, data.setup ?? [], webRoot, 'old schema', emit) ||
-            !await inspectEnvironment(database, checks, 'before', emit) ||
-            !await applyScripts(database, data.migrations ?? [], webRoot, 'migration', emit) ||
-            !await inspectEnvironment(database, checks, 'migrated', emit)) return 1;
-        service = new FixtureService(config, webRoot, folder, {...database.env, GEANY_EXPERIMENT_TRACE: trace,
-            GEANY_EXPERIMENT_DIR: folder, GEANY_EXPERIMENT_SEED: seed}, item.fault, emit, deadline);
-        const origin = await service.launch();
-        const verify = async phase => {
+            !await inspectEnvironment(database, checks, 'before', emit) || (!defer && !await migrate())) return 1;
+        let env = {...database.env, GEANY_EXPERIMENT_TRACE: trace, GEANY_EXPERIMENT_DIR: folder, GEANY_EXPERIMENT_SEED: seed};
+        if (item.delivery) {
+            process.once('SIGTERM', abortDelivery);
+            process.once('SIGINT', abortDelivery);
+            delivery = new Delivery(config, item, folder, webRoot, env, emit, deadline);
+            await delivery.perform(() => delivery.open());
+            env = {...delivery.env, GEANY_EXPERIMENT_COMPONENT: 'server',
+                GEANY_EXPERIMENT_COMPONENT_VERSION: item.delivery.server?.version ?? 'default'};
+        }
+        const serverConfig = delivery ? {...config, dev: item.delivery.server?.command ?? config.dev, deliveryOwnsSignals: true} : config;
+        const serverRoot = componentDirectory(webRoot, item.delivery?.server);
+        service = new FixtureService(serverConfig, serverRoot, folder, env, item.fault, emit, deadline);
+        const origin = delivery ? await delivery.perform(() => service.launch()) : await service.launch();
+        if (delivery) emit('SERVICE', '', 'started', '', 0, `server ${env.GEANY_EXPERIMENT_COMPONENT_VERSION} ready`);
+        const verify = async (phase, report = true, until = deadline) => {
+            const output = report ? emit : () => {};
             let passed = true;
             for (const check of item.api ?? [])
-                if ((check.phase ?? 'after') === phase && !await apiCheck(origin, check, emit, deadline)) passed = false;
+                if ((check.phase ?? 'after') === phase &&
+                    !await apiCheck(check.target === 'receiver' ? delivery.origin : origin, check, output, until)) passed = false;
             return passed;
         };
         if (!await verify('before')) return 1;
-        const context = {item, header: settings.header, paths: new Set(settings.paths), emit, service,
+        const context = {item, header: settings.header, paths: new Set(settings.paths), emit, service, isDeliveryAction,
+            deliveryStep: action => delivery.perform(() => delivery.step(action, defer ? migrate : async () => true,
+                async (phase, report, until) => {
+                    const matches = await inspectEnvironment(database, checks, phase, report ? emit : () => {});
+                    return await verify(phase, report, until) && matches;
+                })),
             recovered: async () => await inspectEnvironment(database, checks, 'recovered', emit) && await verify('recovered')};
         const observation = await runSession({...config, case: undefined, journey: context,
             timeout: Math.max(0.1, (deadline - Date.now()) / 1000)}, origin, webRoot);
@@ -254,9 +294,15 @@ async function runCase(config, item, settings, webRoot, runSession, emit, deadli
         if (!await inspectEnvironment(database, checks, 'after', emit) && !status) status = 1;
         return status;
     } finally {
+        process.removeListener('SIGTERM', abortDelivery);
+        process.removeListener('SIGINT', abortDelivery);
         try {
-            if (service) await service.close();
-            serverTrace(trace, emit);
+            try {
+                if (delivery) await delivery.close();
+            } finally {
+                if (service) await service.close();
+                serverTrace(trace, emit);
+            }
         } finally {
             if (database) await database.close();
             fs.rmSync(folder, {recursive: true, force: true, maxRetries: 3});

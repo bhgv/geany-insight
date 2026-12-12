@@ -1281,6 +1281,7 @@ install_data('insight/examples/workbench.lua', install_dir: cdata.get('GEANY_DAT
 install_subdir('insight/examples/lua-bus-devices', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'examples')
 install_subdir('insight/examples/browser-e2e', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'examples')
 install_subdir('insight/examples/browser-recovery', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'examples')
+install_subdir('insight/examples/browser-delivery', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'examples')
 
 install_subdir('insight/locale', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight')
 install_subdir('insight/docs/media', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'docs')
@@ -1307,7 +1308,8 @@ install_data('insight/tools/ai_automatic_debug.py', 'insight/tools/ai_automatic_
   'insight/tools/ai_node_profile.py', 'insight/tools/ai_project_recipe.py', 'insight/tools/ai_browser_observe.cjs',
   'insight/tools/ai_browser_server.cjs', 'insight/tools/ai_browser_scenarios.cjs', 'insight/tools/ai_browser_contracts.cjs',
   'insight/tools/ai_browser_experiment.cjs', 'insight/tools/ai_browser_experiment_tabs.cjs', 'insight/tools/ai_browser_experiment.py',
-  'insight/tools/ai_browser_experiment_fault.cjs', 'insight/tools/ai_browser_experiment_pg.cjs', 'insight/tools/ai_case_matrix.py',
+  'insight/tools/ai_browser_experiment_fault.cjs', 'insight/tools/ai_browser_experiment_pg.cjs',
+  'insight/tools/ai_browser_experiment_delivery.cjs', 'insight/tools/ai_case_matrix.py',
   'insight/tools/ai_node_observe.py', 'insight/tools/ai_node_observe.cjs', 'insight/tools/ai_swift_observe.py',
   install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
 

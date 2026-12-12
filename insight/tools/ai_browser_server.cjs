@@ -36,9 +36,9 @@ async function ready(port, child, deadline) {
     throw new Error('The development server did not answer on its assigned loopback port.');
 }
 
-/* EN: Start argv in cwd at assignedPort or a new loopback port. Apply environment and return the owned handle.
- * RU: Запускает argv в cwd на assignedPort либо новом loopback-порту. Применяет environment и возвращает управление процессом. */
-async function start(argv, cwd, timeout, environment = {}, assignedPort) {
+/* EN: Start argv in cwd at assignedPort or a new loopback port. Apply environment and return the owned handle. ownSignals enables standalone process cleanup.
+ * RU: Запускает argv в cwd на assignedPort либо новом loopback-порту. Применяет environment и возвращает управление процессом. ownSignals включает самостоятельную очистку. */
+async function start(argv, cwd, timeout, environment = {}, assignedPort, ownSignals = true) {
     const port = assignedPort ?? await loopbackPort();
     const origin = 'http://127.0.0.1:' + port;
     const [program, ...args] = argv.map(value => value.replaceAll('{port}', String(port)));
@@ -119,8 +119,10 @@ async function start(argv, cwd, timeout, environment = {}, assignedPort) {
         close().then(() => process.exit(130), () => process.exit(130));
     }
 
-    process.once('SIGTERM', onAbort);
-    process.once('SIGINT', onAbort);
+    if (ownSignals) {
+        process.once('SIGTERM', onAbort);
+        process.once('SIGINT', onAbort);
+    }
     try {
         await ready(port, child, Date.now() + timeout * 1000);
         return {origin, port, alive, close};

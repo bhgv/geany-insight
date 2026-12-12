@@ -29,6 +29,7 @@ on:
       - insight/tools/ai_browser_experiment.py
       - insight/examples/browser-e2e/**
       - insight/examples/browser-recovery/**
+      - insight/examples/browser-delivery/**
       - insight/tools/ai_case_matrix.py
       - insight/tools/ai_reduce_browser_scenario.py
       - insight/tools/ai_automatic_profile.py
@@ -36,6 +37,7 @@ on:
       - insight/tools/ai_node_profile.py
       - insight/tools/ai_project_recipe.py
       - insight/tests/project_language_debug_test.py
+      - insight/tests/browser_delivery_test.py
       - insight/tests/browser_record_fixture.cjs
       - insight/tests/swift_node_debug_test.py
   workflow_dispatch:
@@ -113,6 +115,7 @@ jobs:
           export GEANY_INSIGHT_POSTGRES_BIN=/usr/lib/postgresql/16/bin
           test -x "$GEANY_INSIGHT_POSTGRES_BIN/initdb"
           python3 -I insight/tests/project_language_debug_test.py Projects.test_browser_sqlite_recovery Projects.test_browser_postgres_recovery
+          python3 -I insight/tests/browser_delivery_test.py
           GEANY_BROWSER_RECORD_HEADFUL=1 xvfb-run -a -s "-screen 0 1280x900x24" \
             python3 -I insight/tests/project_language_debug_test.py Projects.test_browser_record
           xvfb-run -a -s "-screen 0 1600x1200x24" meson test -C _debug --no-rebuild --print-errorlogs \

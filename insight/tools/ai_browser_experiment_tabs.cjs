@@ -205,6 +205,13 @@ class Journey {
         for (const entry of this.context.item.steps) {
             if (this.browser.done || this.error) break;
             const position = ++this.count;
+            if (this.context.isDeliveryAction?.(entry.action)) {
+                if (!await this.context.deliveryStep(entry)) {
+                    failed = true;
+                    break;
+                }
+                continue;
+            }
             if (entry.action === 'restart-at-fault') {
                 const stopped = await this.context.service.interrupt(entry.timeoutMs ?? 5000);
                 if (!stopped || !await this.context.recovered()) {

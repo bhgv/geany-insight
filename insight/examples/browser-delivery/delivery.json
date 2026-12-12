@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "experiment": {"seed": {"tables": []}, "setup": ["queue-v1.sql"], "migrations": ["queue-v2.sql"], "tracePaths": ["/orders"], "delivery": {"startMs": 1700000000000, "receiver": {"version": "demo", "command": ["node", "receiver.cjs"]}, "worker": {"version": "v2", "command": ["node", "worker-v2.cjs"]}}},
+  "cases": [
+    {
+      "name": "Worker loses its acknowledgement",
+      "tabs": ["order"],
+      "delivery": {"server": {"version": "v1", "command": ["node", "server-v1.cjs"]}, "migrateAt": "worker-start", "fault": "after-send"},
+      "steps": [
+        {"action": "click", "tab": "order", "selector": "#send"},
+        {"action": "text", "tab": "order", "selector": "#status", "value": "Queued order-42-notice"},
+        {"action": "start-worker"},
+        {"action": "await-delivery", "check": "received-before-stop"},
+        {"action": "restart-worker-at-fault"},
+        {"action": "await-delivery", "check": "after-restart"},
+        {"action": "advance-clock", "milliseconds": 29999},
+        {"action": "await-delivery", "check": "lease-not-expired"},
+        {"action": "advance-clock", "milliseconds": 1},
+        {"action": "await-delivery", "check": "received-once"}
+      ],
+      "api": [
+        {"phase": "delivery:received-before-stop", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 1}], "effects": [{"id": "order-42-notice", "message": "Order order-42"}]}},
+        {"phase": "delivery:after-restart", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 1}], "effects": [{"id": "order-42-notice", "message": "Order order-42"}]}},
+        {"phase": "delivery:lease-not-expired", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 1}], "effects": [{"id": "order-42-notice", "message": "Order order-42"}]}},
+        {"phase": "delivery:received-once", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 1}, {"id": "order-42-notice", "ms": 1700000030000, "accepted": 1}], "effects": [{"id": "order-42-notice", "message": "Order order-42"}]}},
+        {"phase": "after", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 1}, {"id": "order-42-notice", "ms": 1700000030000, "accepted": 1}], "effects": [{"id": "order-42-notice", "message": "Order order-42"}]}}
+      ],
+      "database": [
+        {"table": "jobs", "columns": ["id", "state", "attempt"], "migrated": [["order-42-notice", "pending", 0]], "delivery:received-before-stop": [["order-42-notice", "sending", 1]], "delivery:after-restart": [["order-42-notice", "sending", 1]], "delivery:lease-not-expired": [["order-42-notice", "sending", 1]], "delivery:received-once": [["order-42-notice", "sent", 2]], "after": [["order-42-notice", "sent", 2]]}
+      ]
+    },
+    {
+      "name": "Retry delays and attempt limit",
+      "tabs": ["order"],
+      "delivery": {"server": {"version": "v1", "command": ["node", "server-v1.cjs"]}, "migrateAt": "worker-start", "receiver": {"version": "unavailable", "command": ["node", "receiver.cjs", "99"]}},
+      "steps": [
+        {"action": "click", "tab": "order", "selector": "#send"},
+        {"action": "text", "tab": "order", "selector": "#status", "value": "Queued order-42-notice"},
+        {"action": "start-worker"},
+        {"action": "await-delivery", "check": "first-rejected"},
+        {"action": "advance-clock", "milliseconds": 999},
+        {"action": "await-delivery", "check": "before-first-retry"},
+        {"action": "advance-clock", "milliseconds": 1},
+        {"action": "await-delivery", "check": "second-rejected"},
+        {"action": "advance-clock", "milliseconds": 1999},
+        {"action": "await-delivery", "check": "before-last-retry"},
+        {"action": "advance-clock", "milliseconds": 1},
+        {"action": "await-delivery", "check": "attempt-limit"},
+        {"action": "advance-clock", "milliseconds": 60000},
+        {"action": "await-delivery", "check": "limit-still-holds"}
+      ],
+      "api": [
+        {"phase": "delivery:first-rejected", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 0}], "effects": []}},
+        {"phase": "delivery:before-first-retry", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 0}], "effects": []}},
+        {"phase": "delivery:second-rejected", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 0}, {"id": "order-42-notice", "ms": 1700000001000, "accepted": 0}], "effects": []}},
+        {"phase": "delivery:before-last-retry", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 0}, {"id": "order-42-notice", "ms": 1700000001000, "accepted": 0}], "effects": []}},
+        {"phase": "delivery:attempt-limit", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 0}, {"id": "order-42-notice", "ms": 1700000001000, "accepted": 0}, {"id": "order-42-notice", "ms": 1700000003000, "accepted": 0}], "effects": []}},
+        {"phase": "delivery:limit-still-holds", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 0}, {"id": "order-42-notice", "ms": 1700000001000, "accepted": 0}, {"id": "order-42-notice", "ms": 1700000003000, "accepted": 0}], "effects": []}}
+      ],
+      "database": [
+        {"table": "jobs", "columns": ["id", "state", "attempt"], "migrated": [["order-42-notice", "pending", 0]], "delivery:first-rejected": [["order-42-notice", "pending", 1]], "delivery:before-first-retry": [["order-42-notice", "pending", 1]], "delivery:second-rejected": [["order-42-notice", "pending", 2]], "delivery:before-last-retry": [["order-42-notice", "pending", 2]], "delivery:attempt-limit": [["order-42-notice", "failed", 3]], "delivery:limit-still-holds": [["order-42-notice", "failed", 3]], "after": [["order-42-notice", "failed", 3]]}
+      ]
+    },
+    {
+      "name": "Old server and new worker overlap",
+      "tabs": ["order"],
+      "delivery": {"server": {"version": "v1", "command": ["node", "server-v1.cjs"]}, "migrateAt": "worker-start"},
+      "steps": [
+        {"action": "click", "tab": "order", "selector": "#send"},
+        {"action": "text", "tab": "order", "selector": "#status", "value": "Queued order-42-notice"},
+        {"action": "start-worker"},
+        {"action": "await-delivery", "check": "old-job-delivered"},
+        {"action": "fill", "tab": "order", "selector": "#key", "value": "order-43"},
+        {"action": "click", "tab": "order", "selector": "#send"},
+        {"action": "text", "tab": "order", "selector": "#status", "value": "Queued order-43-notice"},
+        {"action": "await-delivery", "check": "written-after-migration"}
+      ],
+      "api": [
+        {"phase": "delivery:old-job-delivered", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 1}], "effects": [{"id": "order-42-notice", "message": "Order order-42"}]}},
+        {"phase": "delivery:written-after-migration", "target": "receiver", "path": "/state", "status": 200, "json": {"attempts": [{"id": "order-42-notice", "ms": 1700000000000, "accepted": 1}, {"id": "order-43-notice", "ms": 1700000000000, "accepted": 1}], "effects": [{"id": "order-42-notice", "message": "Order order-42"}, {"id": "order-43-notice", "message": "Order order-43"}]}}
+      ],
+      "database": [
+        {"table": "jobs", "columns": ["id", "state", "attempt"], "migrated": [["order-42-notice", "pending", 0]], "delivery:old-job-delivered": [["order-42-notice", "sent", 1]], "after": [["order-42-notice", "sent", 1], ["order-43-notice", "sent", 1]]}
+      ]
+    }
+  ]
+}

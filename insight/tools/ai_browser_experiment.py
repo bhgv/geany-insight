@@ -78,7 +78,8 @@ def seed(database, data):
 # EN: Compare projected SQLite rows read-only against the before/after expectations in checks.
 # RU: Сравнивает колонки SQLite в режиме чтения с ожидаемыми строками до или после из checks.
 def inspect(database, checks, phase):
-    if phase not in ('before', 'migrated', 'recovered', 'after') or not isinstance(checks, list) or len(checks) > 16:
+    phase_valid = phase in ('before', 'migrated', 'recovered', 'after') or re.fullmatch(r'delivery:[A-Za-z][A-Za-z0-9_-]{0,39}', phase)
+    if not phase_valid or not isinstance(checks, list) or len(checks) > 16:
         raise ValueError('Use up to sixteen before/after SQLite assertions.')
     output = []
     connection = sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True, timeout=1)

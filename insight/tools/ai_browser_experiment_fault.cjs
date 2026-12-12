@@ -62,7 +62,7 @@ class FixtureService {
             env.GEANY_EXPERIMENT_FAULT_TOKEN = this.token;
         }
         this.running = await development.start(this.config.dev, this.webRoot,
-            Math.max(0.1, Math.min(25, (this.deadline - Date.now()) / 1000)), env, port);
+            Math.max(0.1, Math.min(25, (this.deadline - Date.now()) / 1000)), env, port, !this.config.deliveryOwnsSignals);
         this.emit('SERVICE', this.target, this.interrupted ? 'restarted' : 'started', '', 0,
             this.interrupted ? 'Server restarted with the same test database' : 'Test server ready');
         return this.running.origin;

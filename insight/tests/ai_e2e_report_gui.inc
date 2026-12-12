@@ -30,7 +30,7 @@ static gboolean trace_fixture_step(gpointer data)
 	GtkTreeIter row;
 	if (fixture->stage == 1)
 	{
-		g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 4);
+		g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 5);
 		g_assert_cmpstr(gtk_tree_view_column_get_title(gtk_tree_view_get_column(table, 0)), ==, "Elapsed (ms)");
 		g_assert_true(gtk_tree_model_get_iter_first(model, &row));
 		gchar *elapsed = NULL;
@@ -42,8 +42,8 @@ static gboolean trace_fixture_step(gpointer data)
 		gtk_dialog_response(GTK_DIALOG(dialog), 1);
 		return G_SOURCE_CONTINUE;
 	}
-	g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 2);
-	g_assert_true(gtk_tree_model_iter_nth_child(model, &row, NULL, 1));
+	g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 3);
+	g_assert_true(gtk_tree_model_iter_nth_child(model, &row, NULL, 2));
 	gtk_tree_selection_select_iter(selection, &row);
 	fixture->stage++;
 	gtk_dialog_response(GTK_DIALOG(dialog), 2);
@@ -58,7 +58,8 @@ static void check_trace_import(void)
 	const gchar *report = "E2E-REPORT\t1\t\tfixture\n"
 		"E2E\tBROWSER\tSubmit\t1\tr1\t200\t\t0\tleft · POST /entries\t12\n"
 		"E2E\tSERVER\tSubmit\t1\tr1\thandler\tsource.ts\t3\tprocess entry\n"
-		"E2E\tSERVER\tSubmit\t2\tr1\tlog\t\t0\tseparate repeat\n"
+		"E2E\tWORKER\tSubmit\t1\tr1\tworker\tsource.ts\t3\tdeliver\t14\n"
+		"E2E\tRECEIVER\tSubmit\t2\tr1\tlog\t\t0\tseparate repeat\n"
 		"E2E\tDATABASE\tSubmit\t1\t\tpass\t\t0\trows 2/2\nE2E-END\t0\n";
 	g_assert_true(g_file_set_contents(file, report, -1, NULL));
 	TraceFixture fixture = {file, 0};
