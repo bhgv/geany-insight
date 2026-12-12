@@ -51,6 +51,8 @@ class Handler(BaseHTTPRequestHandler):
                       'files': [{'path': folder + '/first.c', 'text': 'int ai_target(void) { return 7; }\n'},
                                 {'path': folder + '/second.c', 'text': 'int ai_entry(void) { return ai_target(); }\n'},
                                 {'path': folder + '/tool.lua', 'text': 'local greeting = "hello"\nreturn greeting\n'}]}
+            if data['model'] == 'placement-draft':
+                answer['files'].append({'path': folder + '/temporary.c', 'text': 'int temporary;\n'})
         if data['model'] == 'scaffold':
             answer = {'explanation': 'Prepared two starter sources.',
                       'files': [{'path': 'src/main.c', 'text': 'int main(void) { return 0; }\n'},

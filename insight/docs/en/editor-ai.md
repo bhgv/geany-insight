@@ -27,6 +27,10 @@ Name the languages and filenames you want in the request, for example `src/main.
 
 **Analyze source relationships after applying** opens a native report. It reads unsaved tabs and closed project drafts, looks for cross-file call candidates, and lists base types recorded by the parser. For a project it searches the current project scope. Outside the project it analyzes the generated set. Call matches are lexical candidates. The analysis covers up to 256 source files and 32 MiB of text.
 
+**Manage AI project drafts…** lists the current project's session drafts and previews the selected source. Select several closed drafts to save them in the project without opening tabs. A file conflict rolls back the new files from that save and keeps the drafts available. **Discard drafts** removes selected closed drafts after confirmation. Use **Analyze selected** to check their relationships before saving.
+
+**Analyze open source relationships…** starts the report separately from any AI request. If the active file belongs to the project, the report uses its project scope. Otherwise it uses the named standalone tabs. **Analyze again** rereads the report's source scope, including current unsaved edits.
+
 Project requests support literal search and targeted file reads within the indexed file list. Each request allows up to four model replies, 256 KiB of read source text and 16 proposed files. The single-buffer Diff/Merge workflow is described below.
 
 ![Project request and source review workflow](../media/project-ai.svg)

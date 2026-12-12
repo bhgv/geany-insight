@@ -47,6 +47,7 @@ InsightReportSnapshot *insight_workbench_source_snapshot(GError **);
 GPtrArray *insight_workbench_source_paths(gboolean (*eligible)(const gchar *),guint limit);
 void insight_workbench_manage_project_files(void);
 void insight_workbench_drafts_refresh(void);
+void insight_workbench_drafts_removed(const GPtrArray *paths);
 struct GeanyFiletype;
 gboolean insight_workbench_source_dialect(struct GeanyFiletype *type, InsightCodeDialect *out);
 gboolean insight_workbench_path_in_project(const gchar *path);

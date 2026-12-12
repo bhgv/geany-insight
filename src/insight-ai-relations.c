@@ -2,6 +2,7 @@
 /* EN: Runs native symbol and lexical relationship analysis on reviewed source snapshots.
  * RU: Анализирует символы и лексические связи в снимках просмотренных исходников. */
 #include "geany.h"
+#include "app.h"
 #include "document.h"
 #include "editor.h"
 #include "filetypes.h"
@@ -11,6 +12,7 @@
 #include "insight-index.h"
 #include "insight-workbench.h"
 #include "sciwrappers.h"
+#include "project.h"
 #include "ui_utils.h"
 #include "../insight/desktop/call_scan.h"
 #include <string.h>
@@ -33,6 +35,25 @@ typedef struct
 	gchar *labels[7];
 	gboolean truncated;
 } RelationScan;
+
+typedef struct
+{
+	GPtrArray *paths;
+	gchar *project, *root;
+	GtkTextBuffer *output;
+} ReportContext;
+
+/* EN: Release the source scope and output held by report in data.
+ * RU: Освобождает исходники и буфер отчёта report из data. */
+static void report_free(gpointer data)
+{
+	ReportContext *report = data;
+	g_ptr_array_unref(report->paths);
+	g_free(report->project);
+	g_free(report->root);
+	g_object_unref(report->output);
+	g_free(report);
+}
 
 /* EN: Free the captured source in data.
  * RU: Освобождает снимок исходника из data. */
@@ -256,14 +277,17 @@ static void scan_done(GObject *window, GAsyncResult *result, G_GNUC_UNUSED gpoin
 	{
 		gtk_text_buffer_set_text(scan->output, text, -1);
 		g_object_set_data(window, "insight-ai-analysis-ready", GINT_TO_POINTER(TRUE));
+		gtk_dialog_set_response_sensitive(GTK_DIALOG(window), GTK_RESPONSE_APPLY, TRUE);
 	}
 	g_free(text);
 }
 
-/* EN: Start a native relationship report for paths and, when project is true, the active project scope.
- * RU: Запускает нативный отчёт о связях из paths и, при project, с исходниками текущего проекта. */
-void insight_ai_analyze_sources(const GPtrArray *paths, gboolean project)
+/* EN: Start analysis in dialog, recapturing the paths and project scope in context.
+ * RU: Запускает разбор в dialog, заново читая исходники проекта и пути из context. */
+static void start_report(GtkDialog *dialog, const ReportContext *context)
 {
+	const GPtrArray *paths = context->paths;
+	gboolean project = context->project != NULL;
 	RelationScan *scan = g_new0(RelationScan, 1);
 	scan->sources = g_ptr_array_new_with_free_func(source_free);
 	const gchar *labels[] = {"Cross-file call candidates (lexical)", "No unique cross-file call candidates found.",
@@ -272,12 +296,13 @@ void insight_ai_analyze_sources(const GPtrArray *paths, gboolean project)
 		scan->labels[i] = g_strdup(insight_tr(labels[i]));
 	GHashTable *seen = g_hash_table_new(g_str_hash, g_str_equal);
 	gsize remaining = TOTAL_LIMIT;
-	for (guint n = 0; n < paths->len; n++)
+	for (guint n = 0; n < MIN(paths->len, SOURCE_LIMIT); n++)
 	{
 		const gchar *path = g_ptr_array_index(paths, n);
 		if (g_hash_table_add(seen, (gpointer)path))
 			g_ptr_array_add(scan->sources, capture_source(path, TRUE, &remaining));
 	}
+	scan->truncated = paths->len > SOURCE_LIMIT;
 	GPtrArray *members = project ? insight_workbench_source_paths(NULL, SOURCE_LIMIT + 1) : NULL;
 	for (guint n = 0; members && n < members->len; n++)
 	{
@@ -293,9 +318,55 @@ void insight_ai_analyze_sources(const GPtrArray *paths, gboolean project)
 	}
 	g_hash_table_unref(seen);
 	g_clear_pointer(&members, g_ptr_array_unref);
+	scan->output = g_object_ref(context->output);
+	gtk_text_buffer_set_text(scan->output, insight_tr("Analyzing source relationships…"), -1);
+	gtk_dialog_set_response_sensitive(dialog, GTK_RESPONSE_APPLY, FALSE);
+	g_object_set_data(G_OBJECT(dialog), "insight-ai-analysis-ready", NULL);
+	GCancellable *cancel = g_cancellable_new();
+	g_signal_connect_object(dialog, "destroy", G_CALLBACK(g_cancellable_cancel), cancel, G_CONNECT_SWAPPED);
+	GTask *task = g_task_new(dialog, cancel, scan_done, NULL);
+	g_task_set_task_data(task, scan, scan_free);
+	g_task_run_in_thread(task, scan_run);
+	g_object_unref(task);
+	g_object_unref(cancel);
+}
+
+/* EN: Close dialog or rerun analysis for its original scope in data with freshly captured buffers.
+ * RU: Закрывает dialog или заново разбирает исходную область из data по актуальным буферам. */
+static void report_response(GtkDialog *dialog, gint response, gpointer data)
+{
+	ReportContext *context = data;
+	if (response != GTK_RESPONSE_APPLY)
+	{
+		gtk_widget_destroy(GTK_WIDGET(dialog));
+		return;
+	}
+	if (!g_object_get_data(G_OBJECT(dialog), "insight-ai-analysis-ready"))
+		return;
+	if (context->project)
+	{
+		gchar *root = app->project ? project_get_base_path() : NULL;
+		gboolean same = app->project && !g_strcmp0(context->project, app->project->file_name) &&
+			!g_strcmp0(context->root, root);
+		g_free(root);
+		if (!same)
+		{
+			gtk_text_buffer_set_text(context->output,
+				insight_tr("The project changed. Start a new source analysis."), -1);
+			gtk_dialog_set_response_sensitive(dialog, GTK_RESPONSE_APPLY, FALSE);
+			return;
+		}
+	}
+	start_report(dialog, context);
+}
+
+/* EN: Show a refreshable relationship report for paths and, when project is true, the active project.
+ * RU: Показывает обновляемый разбор связей для paths и, при project, текущего проекта. */
+void insight_ai_analyze_sources(const GPtrArray *paths, gboolean project)
+{
 	GtkWidget *dialog = gtk_dialog_new_with_buttons(insight_tr("Generated source relationships"),
 		GTK_WINDOW(main_widgets.window), GTK_DIALOG_DESTROY_WITH_PARENT,
-		insight_tr("Close"), GTK_RESPONSE_CLOSE, NULL);
+		insight_tr("Analyze again"), GTK_RESPONSE_APPLY, insight_tr("Close"), GTK_RESPONSE_CLOSE, NULL);
 	gtk_widget_set_name(dialog, "insight-ai-source-relations");
 	gtk_window_set_default_size(GTK_WINDOW(dialog), 760, 420);
 	GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
@@ -305,15 +376,49 @@ void insight_ai_analyze_sources(const GPtrArray *paths, gboolean project)
 	gtk_text_view_set_monospace(GTK_TEXT_VIEW(view), TRUE);
 	gtk_container_add(GTK_CONTAINER(scroll), view);
 	gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), scroll, TRUE, TRUE, 0);
-	scan->output = g_object_ref(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)));
-	gtk_text_buffer_set_text(scan->output, insight_tr("Analyzing source relationships…"), -1);
-	GCancellable *cancel = g_cancellable_new();
-	g_signal_connect_object(dialog, "destroy", G_CALLBACK(g_cancellable_cancel), cancel, G_CONNECT_SWAPPED);
-	g_signal_connect_swapped(dialog, "response", G_CALLBACK(gtk_widget_destroy), dialog);
-	GTask *task = g_task_new(dialog, cancel, scan_done, NULL);
-	g_task_set_task_data(task, scan, scan_free);
+	ReportContext *context = g_new0(ReportContext, 1);
+	context->paths = g_ptr_array_new_with_free_func(g_free);
+	for (guint n = 0; n < paths->len; n++)
+		g_ptr_array_add(context->paths, g_strdup(g_ptr_array_index(paths, n)));
+	if (project && app->project)
+	{
+		context->project = g_strdup(app->project->file_name);
+		context->root = project_get_base_path();
+	}
+	context->output = g_object_ref(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)));
+	g_object_set_data_full(G_OBJECT(dialog), "insight-ai-report-context", context, report_free);
+	g_signal_connect(dialog, "response", G_CALLBACK(report_response), context);
 	gtk_widget_show_all(dialog);
-	g_task_run_in_thread(task, scan_run);
-	g_object_unref(task);
-	g_object_unref(cancel);
+	start_report(GTK_DIALOG(dialog), context);
+}
+
+/* EN: Test whether doc is a named buffer in the current project or among its session drafts.
+ * RU: Проверяет, принадлежит ли именованный буфер doc текущему проекту или его черновикам. */
+static gboolean project_document(const GeanyDocument *doc)
+{
+	return DOC_VALID(doc) && doc->file_name && (insight_workbench_path_in_project(doc->file_name) ||
+		insight_ai_drafts_project_has(doc->file_name));
+}
+
+/* EN: Analyze the active buffer's scope, starting with currently open named sources.
+ * RU: Разбирает область активного буфера, начиная с открытых именованных исходников. */
+void insight_ai_analyze_open_sources(void)
+{
+	GeanyDocument *current = document_get_current();
+	gboolean project = project_document(current);
+	GPtrArray *paths = g_ptr_array_new_with_free_func(g_free);
+	if (DOC_VALID(current) && current->file_name)
+		g_ptr_array_add(paths, g_strdup(current->file_name));
+	guint index;
+	foreach_document(index)
+	{
+		GeanyDocument *doc = documents[index];
+		if (doc != current && doc->file_name && project_document(doc) == project)
+			g_ptr_array_add(paths, g_strdup(doc->file_name));
+	}
+	if (paths->len)
+		insight_ai_analyze_sources(paths, project);
+	else
+		ui_set_statusbar(TRUE, "%s", insight_tr("Open a named source file to analyze relationships."));
+	g_ptr_array_unref(paths);
 }

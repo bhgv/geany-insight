@@ -72,6 +72,91 @@ static GeanyDocument *check_placement(const gchar *base, const gchar *leaf, gboo
 	return doc;
 }
 
+/* EN: Approve the fixture's closed-draft removal dialog. data is unused.
+ * RU: Подтверждает удаление тестового закрытого черновика. data не используется. */
+static gboolean discard_fixture(G_GNUC_UNUSED gpointer data)
+{
+	GtkWidget *dialog = top("insight-ai-discard-drafts-confirm");
+	if (!dialog)
+		return G_SOURCE_CONTINUE;
+	gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+	return G_SOURCE_REMOVE;
+}
+
+/* EN: Select two C drafts or a disposable fixture in tree according to temporary.
+ * RU: Выбирает в tree два черновика C либо временный черновик согласно temporary. */
+static void select_manager_rows(GtkTreeView *tree, gboolean temporary)
+{
+	GtkTreeModel *model = gtk_tree_view_get_model(tree);
+	GtkTreeSelection *selection = gtk_tree_view_get_selection(tree);
+	gtk_tree_selection_unselect_all(selection);
+	GtkTreeIter iter;
+	for (gboolean row = gtk_tree_model_get_iter_first(model, &iter); row;
+		row = gtk_tree_model_iter_next(model, &iter))
+	{
+		gchar *name = NULL;
+		gtk_tree_model_get(model, &iter, 0, &name, -1);
+		if (temporary ? g_str_has_suffix(name, "temporary.c") :
+			g_str_has_suffix(name, "first.c") || g_str_has_suffix(name, "second.c"))
+			gtk_tree_selection_select_iter(selection, &iter);
+		g_free(name);
+	}
+}
+
+/* EN: Drive rollback, successful closed saving, and discard in the draft manager. data is unused.
+ * RU: Проверяет откат, сохранение закрытых файлов и удаление в управлении черновиками. data не используется. */
+static gboolean manage_fixture(G_GNUC_UNUSED gpointer data)
+{
+	static guint stage;
+	GtkWidget *dialog = top("insight-ai-draft-manager");
+	if (!dialog)
+		return G_SOURCE_CONTINUE;
+	GtkTreeView *tree = GTK_TREE_VIEW(named(dialog, "insight-ai-draft-list"));
+	GtkTreeModel *model = gtk_tree_view_get_model(tree);
+	const gchar *collision = "drafts/second.c";
+	gchar *filename = g_build_filename(root, collision, NULL);
+	gchar *dir = g_path_get_dirname(filename);
+	if (stage == 0)
+	{
+		g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 4);
+		g_assert_cmpint(g_mkdir_with_parents(dir, 0700), ==, 0);
+		g_assert_true(g_file_set_contents(filename, "external", -1, NULL));
+		select_manager_rows(tree, FALSE);
+		gtk_button_clicked(GTK_BUTTON(named(dialog, "insight-ai-draft-save")));
+	}
+	else if (stage == 1)
+	{
+		check_placement(root, "drafts/first.c", FALSE, FALSE);
+		check_persisted("drafts/first.c", FALSE);
+		gchar *contents = NULL;
+		g_assert_true(g_file_get_contents(filename, &contents, NULL, NULL));
+		g_assert_cmpstr(contents, ==, "external");
+		g_free(contents);
+		g_assert_cmpint(g_remove(filename), ==, 0);
+		select_manager_rows(tree, FALSE);
+		gtk_button_clicked(GTK_BUTTON(named(dialog, "insight-ai-draft-save")));
+	}
+	else if (stage == 2)
+	{
+		g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 2);
+		check_placement(root, "drafts/first.c", TRUE, FALSE);
+		check_placement(root, "drafts/second.c", TRUE, FALSE);
+		check_persisted("drafts/first.c", TRUE);
+		select_manager_rows(tree, TRUE);
+		g_timeout_add(20, discard_fixture, NULL);
+		gtk_button_clicked(GTK_BUTTON(named(dialog, "insight-ai-draft-discard")));
+	}
+	else
+	{
+		g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 1);
+		check_placement(root, "drafts/temporary.c", FALSE, FALSE);
+		gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_CLOSE);
+	}
+	g_free(filename);
+	g_free(dir);
+	return stage++ < 3 ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
+}
+
 /* EN: Drive each placement mode in the actual GTK editor. data is unused.
  * RU: Проверяет режимы размещения в работающем GTK-редакторе. data не используется. */
 static gboolean placement_ai_step(G_GNUC_UNUSED gpointer data)
@@ -106,19 +191,22 @@ static gboolean placement_ai_step(G_GNUC_UNUSED gpointer data)
 		{
 			if (!check_analysis())
 				return G_SOURCE_CONTINUE;
-			const gchar *leaves[] = {"drafts/first.c", "drafts/second.c", "drafts/tool.lua"};
-			for (guint n = 0; n < G_N_ELEMENTS(leaves); n++)
-			{
-				check_placement(root, leaves[n], FALSE, FALSE);
-				gchar *filename = g_build_filename(root, leaves[n], NULL);
-				GeanyDocument *draft = document_open_file(filename, FALSE, NULL, NULL);
-				g_assert_true(DOC_VALID(draft) && draft->changed);
-				g_assert_cmpstr(draft->file_type->name, ==, n == 2 ? "Lua" : "C");
-				g_assert_true(document_save_file(draft, FALSE));
-				check_placement(root, leaves[n], TRUE, TRUE);
-				check_persisted(leaves[n], TRUE);
-				g_free(filename);
-			}
+			GtkWidget *button = named(window, "insight-ai-main-toolbar");
+			g_signal_emit_by_name(button, "clicked");
+			GtkWidget *menu = g_object_get_data(G_OBJECT(button), "insight-ai-action-menu");
+			gtk_menu_popdown(GTK_MENU(menu));
+			g_timeout_add(50, manage_fixture, NULL);
+			gtk_menu_item_activate(GTK_MENU_ITEM(named(menu, "insight-ai-manage-drafts")));
+			const gchar *leaf = "drafts/tool.lua";
+			check_placement(root, leaf, FALSE, FALSE);
+			gchar *filename = g_build_filename(root, leaf, NULL);
+			GeanyDocument *draft = document_open_file(filename, FALSE, NULL, NULL);
+			g_assert_true(DOC_VALID(draft) && draft->changed);
+			g_assert_cmpstr(draft->file_type->name, ==, "Lua");
+			g_assert_true(document_save_file(draft, FALSE));
+			check_placement(root, leaf, TRUE, TRUE);
+			check_persisted(leaf, TRUE);
+			g_free(filename);
 			project_send("placement-saved", "Generate two linked C files and one Lua file.");
 			break;
 		}
@@ -152,6 +240,31 @@ static gboolean placement_ai_step(G_GNUC_UNUSED gpointer data)
 		{
 			if (!check_analysis())
 				return G_SOURCE_CONTINUE;
+			gtk_widget_destroy(review);
+			review = NULL;
+			project_menu_action("insight-ai-analyze-open", "insight-ai-source-relations");
+			break;
+		}
+		case 6:
+		{
+			if (!g_object_get_data(G_OBJECT(review), "insight-ai-analysis-ready"))
+				return G_SOURCE_CONTINUE;
+			gchar *result = text("insight-ai-source-relations-text");
+			g_assert_nonnull(strstr(result, "first.c:1  ai_target"));
+			g_free(result);
+			GeanyDocument *caller = check_placement(outside, "editor/second.c", FALSE, TRUE);
+			sci_set_text(caller->editor->sci, "int ai_entry(void) { return 5; }\n");
+			gtk_dialog_response(GTK_DIALOG(review), GTK_RESPONSE_APPLY);
+			break;
+		}
+		case 7:
+		{
+			if (!g_object_get_data(G_OBJECT(review), "insight-ai-analysis-ready"))
+				return G_SOURCE_CONTINUE;
+			gchar *result = text("insight-ai-source-relations-text");
+			g_assert_nonnull(strstr(result, "No unique cross-file call candidates found."));
+			g_assert_null(strstr(result, "first.c:1  ai_target"));
+			g_free(result);
 			GeanyDocument *draft = check_placement(outside, "editor/first.c", FALSE, TRUE);
 			g_assert_true(document_save_file(draft, FALSE));
 			check_placement(outside, "editor/first.c", TRUE, TRUE);

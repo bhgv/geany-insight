@@ -195,6 +195,29 @@ void insight_workbench_drafts_refresh(void)
  refresh_index();
 }
 
+/* EN: Remove vanished draft paths from the visible project and retire their symbol overlay.
+ * RU: Убирает исчезнувшие пути paths из проекта и обновляет временный индекс символов. */
+void insight_workbench_drafts_removed(const GPtrArray *paths)
+{
+ if(!wb.alive || !wb.workspace_from_project || !wb.files)
+  return;
+ for(guint n=0;n<paths->len;n++)
+ {
+  const gchar *path=g_ptr_array_index(paths,n);
+  gchar *native=utils_get_locale_from_utf8(path);
+  if(!g_file_test(native,G_FILE_TEST_IS_REGULAR))
+  {
+   guint index;
+   if(g_ptr_array_find_with_equal_func(wb.files,path,g_str_equal,&index))
+    g_ptr_array_remove_index(wb.files,index);
+   if(wb.scan_members && g_ptr_array_find_with_equal_func(wb.scan_members,path,g_str_equal,&index))
+    g_ptr_array_remove_index(wb.scan_members,index);
+  }
+  g_free(native);
+ }
+ insight_workbench_drafts_refresh();
+}
+
 /* EN: Return whether path would be included in the active project's membership.
  * RU: Проверяет, входит ли path в состав открытого проекта. */
 gboolean insight_workbench_path_in_project(const gchar *path)

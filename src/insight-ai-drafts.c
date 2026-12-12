@@ -12,7 +12,7 @@
 #include "project.h"
 #include "ui_utils.h"
 #include "utils.h"
-#include "../insight/desktop/ai_client.h"
+#include "../insight/desktop/ai_source_plan.h"
 
 typedef struct
 {
@@ -87,6 +87,13 @@ gboolean insight_ai_drafts_exists(const gchar *path)
 	return FALSE;
 }
 
+/* EN: Test whether path names a draft of the active project.
+ * RU: Проверяет, является ли path черновиком текущего проекта. */
+gboolean insight_ai_drafts_project_has(const gchar *path)
+{
+	return active_draft(path) != NULL;
+}
+
 /* EN: Return owned paths of the active project's drafts.
  * RU: Возвращает выделенный список путей черновиков текущего проекта. */
 GPtrArray *insight_ai_drafts_project_paths(void)
@@ -144,17 +151,13 @@ GeanyDocument *insight_ai_drafts_open(const gchar *path)
 	return doc;
 }
 
-/* EN: Save text of length bytes for doc's original draft destination, creating folders on demand.
- * Return FALSE for unrelated saves. For handled saves, error reports failure and new entries roll back.
- * RU: Сохраняет length байтов text в исходный путь черновика doc, создавая нужные папки.
- * Для обычных сохранений возвращает FALSE. При ошибке заполняет error и удаляет новые записи. */
-gboolean insight_ai_drafts_save_new(GeanyDocument *doc, const gchar *text, gsize length, GError **error)
+/* EN: Write length bytes of text exclusively at path under root; append new entries to created.
+ * Return FALSE and set error on failure. The caller rolls back created entries if needed.
+ * RU: Эксклюзивно записывает length байтов text в path под root и добавляет записи в created.
+ * При ошибке возвращает FALSE и задаёт error. Созданные записи откатывает вызывающий код. */
+static gboolean write_draft(const gchar *root, const gchar *path, const gchar *text, gsize length,
+	GPtrArray *created, GError **error)
 {
-	GObject *editor = G_OBJECT(doc->editor->sci);
-	const gchar *root = g_object_get_data(editor, "insight-ai-draft-root");
-	const gchar *path = g_object_get_data(editor, "insight-ai-draft-path");
-	if (!root || doc->real_path || g_strcmp0(path, doc->file_name))
-		return FALSE;
 	gchar *native_root = g_filename_from_utf8(root, -1, NULL, NULL, NULL);
 	gchar *native_path = g_filename_from_utf8(path, -1, NULL, NULL, NULL);
 	GFile *base = native_root ? g_file_new_for_path(native_root) : NULL;
@@ -162,7 +165,6 @@ gboolean insight_ai_drafts_save_new(GeanyDocument *doc, const gchar *text, gsize
 	gchar *relative = base && dest ? g_file_get_relative_path(base, dest) : NULL;
 	gchar **parts = relative ? g_strsplit_set(relative, "/\\", -1) : NULL;
 	GFile *node = base ? g_object_ref(base) : NULL;
-	GPtrArray *created = g_ptr_array_new_with_free_func(g_object_unref);
 	gboolean ok = parts && g_file_query_file_type(base, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, NULL) == G_FILE_TYPE_DIRECTORY;
 	for (guint n = 0; ok && parts[n + 1]; n++)
 	{
@@ -190,15 +192,9 @@ gboolean insight_ai_drafts_save_new(GeanyDocument *doc, const gchar *text, gsize
 			g_object_unref(stream);
 		}
 	}
-	if (!ok)
-	{
-		for (guint n = created->len; n > 0; n--)
-			g_file_delete(g_ptr_array_index(created, n - 1), NULL, NULL);
-		if (error && !*error)
-			g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_DIRECTORY,
-				insight_tr("The draft destination changed or is unavailable. Use Save As to choose another path."));
-	}
-	g_ptr_array_unref(created);
+	if (!ok && error && !*error)
+		g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_DIRECTORY,
+			"The draft destination changed or is unavailable. Use Save As to choose another path.");
 	g_clear_object(&node);
 	g_strfreev(parts);
 	g_free(relative);
@@ -206,6 +202,82 @@ gboolean insight_ai_drafts_save_new(GeanyDocument *doc, const gchar *text, gsize
 	g_clear_object(&base);
 	g_free(native_path);
 	g_free(native_root);
+	return ok;
+}
+
+/* EN: Handle a first save of doc at its unchanged draft path. text and length supply bytes.
+ * Returns whether the request was handled. error distinguishes success and failure.
+ * RU: Выполняет первое сохранение doc по прежнему пути. text и length задают содержимое.
+ * Возвращает признак обработки. error указывает на сбой. */
+gboolean insight_ai_drafts_save_new(GeanyDocument *doc, const gchar *text, gsize length, GError **error)
+{
+	GObject *editor = G_OBJECT(doc->editor->sci);
+	const gchar *root = g_object_get_data(editor, "insight-ai-draft-root");
+	const gchar *path = g_object_get_data(editor, "insight-ai-draft-path");
+	if (!root || doc->real_path || g_strcmp0(path, doc->file_name))
+		return FALSE;
+	GPtrArray *created = g_ptr_array_new_with_free_func(g_object_unref);
+	if (!write_draft(root, path, text, length, created, error))
+		insight_ai_sources_rollback(created);
+	g_ptr_array_unref(created);
+	return TRUE;
+}
+
+/* EN: Check that every requested path is still an unopened draft of the active project.
+ * Return FALSE with error if any file changed scope or has an open tab.
+ * RU: Проверяет, что paths по-прежнему закрытые черновики текущего проекта.
+ * Возвращает FALSE с error при смене проекта или открытой вкладке. */
+static gboolean closed_drafts(const GPtrArray *paths, GError **error)
+{
+	for (guint n = 0; n < paths->len; n++)
+	{
+		const gchar *path = g_ptr_array_index(paths, n);
+		if (!active_draft(path) || document_find_by_filename(path))
+		{
+			g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_BUSY,
+				"Select closed drafts from the current project.");
+			return FALSE;
+		}
+	}
+	return paths->len > 0;
+}
+
+/* EN: Persist closed drafts at paths as one batch. Retain the drafts and roll back new files if error occurs.
+ * RU: Сохраняет закрытые черновики paths одним пакетом. При error сохраняет черновики и откатывает файлы. */
+gboolean insight_ai_drafts_publish(const GPtrArray *paths, GError **error)
+{
+	if (!closed_drafts(paths, error))
+		return FALSE;
+	GPtrArray *created = g_ptr_array_new_with_free_func(g_object_unref);
+	gboolean ok = TRUE;
+	for (guint n = 0; ok && n < paths->len; n++)
+	{
+		const gchar *path = g_ptr_array_index(paths, n);
+		const Draft *draft = active_draft(path);
+		gsize size;
+		const gchar *text = g_bytes_get_data(draft->contents, &size);
+		ok = write_draft(draft->root, path, text ? text : "", size, created, error);
+	}
+	if (ok)
+		ok = insight_workbench_add_ai_sources(paths, error);
+	if (ok)
+		for (guint n = 0; n < paths->len; n++)
+			g_hash_table_remove(drafts, g_ptr_array_index(paths, n));
+	else
+		insight_ai_sources_rollback(created);
+	g_ptr_array_unref(created);
+	return ok;
+}
+
+/* EN: Drop closed drafts at paths and remove them from the workspace overlay. Validate all before removal.
+ * RU: Удаляет закрытые черновики paths и их временные записи проекта. Сначала проверяет весь набор. */
+gboolean insight_ai_drafts_discard(const GPtrArray *paths, GError **error)
+{
+	if (!closed_drafts(paths, error))
+		return FALSE;
+	for (guint n = 0; n < paths->len; n++)
+		g_hash_table_remove(drafts, g_ptr_array_index(paths, n));
+	insight_workbench_drafts_removed(paths);
 	return TRUE;
 }
 

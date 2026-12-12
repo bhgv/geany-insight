@@ -4043,3 +4043,18 @@ The session can hold at most 128 generated project drafts. Save some drafts firs
 Some generated project drafts are only in memory. Quit and discard them?	Часть сгенерированных черновиков находится только в памяти. Выйти и сбросить их?
 The draft destination changed or is unavailable. Use Save As to choose another path.	Путь черновика изменился или недоступен. Выберите другой путь через «Сохранить как».
 Declared base types	Объявленные базовые типы
+Manage AI project drafts…	Управление черновиками ИИ…
+AI project drafts	Черновики ИИ в проекте
+Save closed drafts	Сохранить закрытые черновики
+Analyze selected	Разобрать связи выбранных файлов
+Discard drafts	Удалить черновики
+Discard the selected drafts from memory?	Удалить выбранные черновики из памяти?
+In memory	В памяти
+Select closed drafts from the current project.	Выберите закрытые черновики текущего проекта.
+Select drafts to open, save or analyze. Use the editor to save open drafts.	Выберите черновики, чтобы открыть или сохранить их либо разобрать связи. Открытые черновики сохраняются из редактора.
+Selected drafts saved to the project.	Выбранные черновики сохранены в проекте.
+Selected drafts discarded.	Выбранные черновики удалены.
+Analyze open source relationships…	Разобрать связи открытых исходников…
+Analyze again	Разобрать повторно
+The project changed. Start a new source analysis.	Проект изменился. Запустите новый разбор исходников.
+Open a named source file to analyze relationships.	Откройте именованный исходник для разбора связей.

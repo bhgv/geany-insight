@@ -25,6 +25,7 @@ typedef struct
 gboolean insight_ai_apply_sources(GFile *root, const GPtrArray *files,
 	const InsightAiPlacement *placement, gboolean *opened, guint *save_failures, GError **error);
 void insight_ai_analyze_sources(const GPtrArray *paths, gboolean project);
+void insight_ai_analyze_open_sources(void);
 void insight_ai_project_init(void);
 gboolean insight_ai_project_review(GtkWindow *parent, InsightAiSourceMode mode,
 	const gchar *project_file, const gchar *project_root, const GPtrArray *files,
