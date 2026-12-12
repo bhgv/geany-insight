@@ -116,6 +116,15 @@ static void assert_report_journal(GtkWidget *report)
 	g_assert_true(gtk_widget_get_mapped(GTK_WIDGET(list)));
 	GtkTreeModel *model = gtk_tree_view_get_model(list);
 	GtkTreeIter row;
+	GtkComboBox *filter = GTK_COMBO_BOX(named(report, "insight-ai-work-report-journal-filter"));
+	gtk_combo_box_set_active(filter, 4);
+	g_assert_true(gtk_tree_model_get_iter_first(model, &row));
+	g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 1);
+	gchar *filtered;
+	gtk_tree_model_get(model, &row, 1, &filtered, -1);
+	g_assert_cmpstr(filtered, ==, "AI change");
+	g_free(filtered);
+	gtk_combo_box_set_active(filter, 0);
 	GtkTreePath *removal = NULL;
 	gboolean saw_save = FALSE, saw_add = FALSE;
 	guint ai_changes = 0;

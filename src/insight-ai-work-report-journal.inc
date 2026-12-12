@@ -116,11 +116,16 @@ static void journal_file_activate(GtkTreeView *list, GtkTreePath *path,
  * RU: Заполняет журнал view по снимку истории за выбранный период отчёта. */
 static void show_report_journal(WorkReport *view)
 {
-	g_ptr_array_sort(view->events, compare_events);
+	gtk_list_store_clear(view->journal_table);
+	gint filter = gtk_combo_box_get_active(GTK_COMBO_BOX(view->journal_filter));
 	for (guint n = 0; n < view->events->len; n++)
 	{
 		const ReportEvent *event = view->events->pdata[n];
 		if (!event->day || !(event->ai || event->counts[SAVED] || event->counts[ADDED] || event->counts[REMOVED]))
+			continue;
+		if (filter == AI_BATCHES + 1 && !event->ai)
+			continue;
+		if (filter > 0 && filter <= AI_BATCHES && (event->ai || !event->counts[filter - 1]))
 			continue;
 		gchar *stamp = journal_time(event);
 		gtk_list_store_insert_with_values(view->journal_table, NULL, -1, 0, stamp,
@@ -128,6 +133,15 @@ static void show_report_journal(WorkReport *view)
 			2, event->counts[SAVED], 3, event->counts[ADDED], 4, event->counts[REMOVED], 5, event, -1);
 		g_free(stamp);
 	}
+}
+
+/* EN: Refresh the rows in data when combo changes after history has loaded.
+ * RU: Обновляет строки отчёта data при смене фильтра combo после загрузки истории. */
+static void journal_filter_changed(G_GNUC_UNUSED GtkComboBox *combo, gpointer data)
+{
+	WorkReport *view = data;
+	if (view->rows)
+		show_report_journal(view);
 }
 
 /* EN: Build a scroll container for list with the given minimum row area height.
@@ -145,6 +159,14 @@ static GtkWidget *journal_scroll(GtkWidget *list, gint height)
 static GtkWidget *report_journal_page(WorkReport *view)
 {
 	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+	view->journal_filter = gtk_combo_box_text_new();
+	gtk_widget_set_name(view->journal_filter, "insight-ai-work-report-journal-filter");
+	const gchar *filters[] = {"All activities", "Files changed", "Files added", "Files removed", "AI batches applied"};
+	for (guint n = 0; n < G_N_ELEMENTS(filters); n++)
+		gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(view->journal_filter), insight_tr(filters[n]));
+	gtk_combo_box_set_active(GTK_COMBO_BOX(view->journal_filter), 0);
+	g_signal_connect(view->journal_filter, "changed", G_CALLBACK(journal_filter_changed), view);
+	gtk_box_pack_start(GTK_BOX(box), view->journal_filter, FALSE, FALSE, 0);
 	GtkWidget *pane = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
 	gtk_box_pack_start(GTK_BOX(box), pane, TRUE, TRUE, 0);
 

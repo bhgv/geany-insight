@@ -65,7 +65,7 @@ typedef struct
 	GtkWidget *window, *file_list, *compare_period, *compare_latest;
 	GCancellable *cancel;
 	GPtrArray *rows, *events;
-	GtkWidget *journal_list, *journal_files, *journal_ai, *journal_status, *journal_hint;
+	GtkWidget *journal_list, *journal_files, *journal_ai, *journal_status, *journal_hint, *journal_filter;
 } WorkReport;
 
 /* EN: Parse text as an ISO date or a relative day in now's local time zone.
@@ -201,6 +201,7 @@ static void report_ready(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gp
 		message = "No local project activity was recorded for these dates.";
 	gtk_label_set_text(GTK_LABEL(view->status), insight_tr(message));
 	show_report_files(view, NULL);
+	g_ptr_array_sort(view->events, compare_events);
 	show_report_journal(view);
 	gtk_widget_set_size_request(view->chart, 480, MAX(120, 69 + (gint)view->rows->len * 34));
 	gtk_widget_queue_draw(view->chart);
