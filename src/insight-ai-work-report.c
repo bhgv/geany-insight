@@ -3,6 +3,8 @@
  * RU: Сводит закрытую Git-историю проекта в таблицу и диаграмму по дням. */
 #include "geany.h"
 #include "app.h"
+#include "document.h"
+#include "project.h"
 #include "insight-ai-actions.h"
 #include "insight-ai-change-git.h"
 #include "insight-i18n.h"
@@ -11,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { SAVED, ADDED, REMOVED, AI_BATCHES, SERIES_COUNT, COMMIT_LIMIT = 500 };
+enum { SAVED, ADDED, REMOVED, AI_BATCHES, SERIES_COUNT, COMMIT_LIMIT = 500, FILE_DETAIL_LIMIT = 50000 };
 static const gchar *series_names[] = {"Files changed", "Files added", "Files removed", "AI batches applied"};
 static const double colors[][3] = {
 	{0.12, 0.39, 0.64}, {0.17, 0.53, 0.35}, {0.66, 0.27, 0.20}, {0.41, 0.29, 0.60}
@@ -20,17 +22,21 @@ static const double colors[][3] = {
 typedef struct
 {
 	gchar *date;
+	GHashTable *files;
 	guint counts[SERIES_COUNT];
 } ReportDay;
 
 typedef struct
 {
-	gchar *directory, *since, *until;
-	GHashTable *days;
+	gchar *directory, *since, *until, *project, *root;
+	GHashTable *days, *files;
+	guint file_details;
+	gboolean limited_details;
 	gboolean truncated;
 	gboolean closed;
-	GtkWidget *status, *chart;
-	GtkListStore *table;
+	GtkWidget *status, *chart, *notebook, *file_scope, *file_status;
+	GtkListStore *table, *file_table;
+	GCancellable *cancel;
 	GPtrArray *rows;
 } WorkReport;
 
@@ -64,121 +70,8 @@ static GDateTime *report_date(const gchar *text, GDateTime *now)
 	return start;
 }
 
-/* EN: Free day and the shared date key owned by day.
- * RU: Освобождает day и принадлежащий ему ключ даты. */
-static void day_free(gpointer day)
-{
-	ReportDay *row = day;
-	g_free(row->date);
-	g_free(row);
-}
-
-/* EN: Release report after its window and worker finish.
- * RU: Освобождает report после закрытия окна и завершения фоновой задачи. */
-static void report_free(gpointer report)
-{
-	WorkReport *view = report;
-	g_clear_object(&view->table);
-	g_clear_pointer(&view->rows, g_ptr_array_unref);
-	g_hash_table_unref(view->days);
-	g_free(view->directory);
-	g_free(view->since);
-	g_free(view->until);
-	g_free(view);
-}
-
-/* EN: Return or create the day in view corresponding to a Git commit timestamp.
- * RU: Возвращает или создаёт день view по времени коммита Git. */
-static ReportDay *report_day(WorkReport *view, const gchar *timestamp)
-{
-	GDateTime *time = g_date_time_new_from_unix_local(g_ascii_strtoll(timestamp, NULL, 10));
-	if (!time)
-		return NULL;
-	gchar *date = g_date_time_format(time, "%Y-%m-%d");
-	g_date_time_unref(time);
-	ReportDay *day = g_hash_table_lookup(view->days, date);
-	if (day)
-	{
-		g_free(date);
-		return day;
-	}
-	day = g_new0(ReportDay, 1);
-	day->date = date;
-	g_hash_table_insert(view->days, date, day);
-	return day;
-}
-
-/* EN: Count file operations or AI batches from rev in view. Return FALSE if Git fails.
- * RU: Считает операции с файлами или правки ИИ из rev для view. Возвращает FALSE при сбое Git. */
-static gboolean read_commits(WorkReport *view, const gchar *rev, gboolean ai)
-{
-	const gchar *args[] = {"log", "--max-count=501", "--format=%ct", "--no-renames", "--root",
-		view->since, view->until, rev, ai ? NULL : "--name-status", NULL};
-	gchar *output = insight_private_git_run(view->directory, args, NULL);
-	if (!output)
-		return FALSE;
-	gchar **lines = g_strsplit(output, "\n", -1);
-	ReportDay *day = NULL;
-	guint commits = 0;
-	for (guint n = 0; lines[n]; n++)
-	{
-		const gchar *line = lines[n];
-		if (g_ascii_isdigit(line[0]))
-		{
-			if (++commits > COMMIT_LIMIT)
-			{
-				view->truncated = TRUE;
-				break;
-			}
-			day = report_day(view, line);
-			if (day && ai)
-				day->counts[AI_BATCHES]++;
-		}
-		else if (day && !ai && *line && line[1] == '\t')
-		{
-			const gchar *path = line + 2;
-			if (*path == '"')
-				path++;
-			if (g_str_has_prefix(path, "files/") || g_str_has_prefix(path, "other/"))
-			{
-				switch (line[0])
-				{
-					case 'A': day->counts[ADDED]++; break;
-					case 'D': day->counts[REMOVED]++; break;
-					case 'M': day->counts[SAVED]++; break;
-				}
-			}
-		}
-	}
-	g_strfreev(lines);
-	g_free(output);
-	return TRUE;
-}
-
-/* EN: Read private refs and commits for data on the GTask worker. object and cancel are unused.
- * RU: Читает закрытые ветки и коммиты для data в задаче GTask. object и cancel не используются. */
-static void report_worker(GTask *task, G_GNUC_UNUSED gpointer object, gpointer data,
-	G_GNUC_UNUSED GCancellable *cancel)
-{
-	WorkReport *view = data;
-	const gchar *args[] = {"for-each-ref", "--format=%(objectname) %(refname)",
-		"refs/heads/project-state", "refs/heads/ai-changes", NULL};
-	gchar *refs = insight_private_git_run(view->directory, args, NULL);
-	gboolean ok = refs != NULL;
-	gchar **lines = refs ? g_strsplit(refs, "\n", -1) : NULL;
-	for (guint n = 0; ok && lines[n] && *lines[n]; n++)
-	{
-		gchar **fields = g_strsplit(lines[n], " ", 2);
-		if (!g_strcmp0(fields[1], "refs/heads/project-state"))
-			ok = read_commits(view, fields[0], FALSE);
-		else if (!g_strcmp0(fields[1], "refs/heads/ai-changes"))
-			ok = read_commits(view, fields[0], TRUE);
-		g_strfreev(fields);
-	}
-	g_strfreev(lines);
-	g_free(refs);
-	g_task_return_boolean(task, ok);
-}
+#include "insight-ai-work-report-history.inc"
+#include "insight-ai-work-report-files.inc"
 
 /* EN: Compare pointers left and right by date for g_ptr_array_sort.
  * RU: Сравнивает указатели left и right по дате для g_ptr_array_sort. */
@@ -277,6 +170,7 @@ static void report_ready(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gp
 	else if (!view->rows->len)
 		message = "No local project activity was recorded for these dates.";
 	gtk_label_set_text(GTK_LABEL(view->status), insight_tr(message));
+	show_report_files(view, NULL);
 	gtk_widget_set_size_request(view->chart, 480, MAX(120, 69 + (gint)view->rows->len * 34));
 	gtk_widget_queue_draw(view->chart);
 }
@@ -285,7 +179,9 @@ static void report_ready(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gp
  * RU: Защищает дочерние элементы закрытого window от фонового callback. data — его отчёт. */
 static void report_closed(G_GNUC_UNUSED GtkWidget *window, gpointer data)
 {
-	((WorkReport *)data)->closed = TRUE;
+	WorkReport *view = data;
+	view->closed = TRUE;
+	g_cancellable_cancel(view->cancel);
 }
 
 /* EN: Open the report window for project, with inclusive start and end in local calendar dates.
@@ -306,6 +202,9 @@ void insight_ai_work_report(const gchar *project, const gchar *start, const gcha
 	}
 	WorkReport *view = g_new0(WorkReport, 1);
 	view->directory = insight_project_db_history_path(app->configdir, project);
+	view->project = g_strdup(project);
+	view->root = project_get_base_path();
+	view->cancel = g_cancellable_new();
 	view->since = g_strdup_printf("--since=@%" G_GINT64_FORMAT, g_date_time_to_unix(first));
 	view->until = g_strdup_printf("--until=@%" G_GINT64_FORMAT, g_date_time_to_unix(following) - 1);
 	gchar *from = g_date_time_format(first, "%Y-%m-%d"), *to = g_date_time_format(last, "%Y-%m-%d");
@@ -316,6 +215,7 @@ void insight_ai_work_report(const gchar *project, const gchar *start, const gcha
 	g_date_time_unref(last);
 	g_date_time_unref(following);
 	view->days = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, day_free);
+	view->files = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 
 	GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
 	gtk_widget_set_name(window, "insight-ai-work-report");
@@ -333,11 +233,15 @@ void insight_ai_work_report(const gchar *project, const gchar *start, const gcha
 	gtk_widget_set_name(view->status, "insight-ai-work-report-status");
 	gtk_label_set_line_wrap(GTK_LABEL(view->status), TRUE);
 	gtk_box_pack_start(GTK_BOX(box), view->status, FALSE, FALSE, 0);
+	view->notebook = gtk_notebook_new();
+	gtk_box_pack_start(GTK_BOX(box), view->notebook, TRUE, TRUE, 0);
 	GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
-	gtk_box_pack_start(GTK_BOX(box), paned, TRUE, TRUE, 0);
+	gtk_notebook_append_page(GTK_NOTEBOOK(view->notebook), paned, gtk_label_new(insight_tr("Daily overview")));
 	view->table = gtk_list_store_new(5, G_TYPE_STRING, G_TYPE_UINT, G_TYPE_UINT, G_TYPE_UINT, G_TYPE_UINT);
 	GtkWidget *table = gtk_tree_view_new_with_model(GTK_TREE_MODEL(view->table));
 	gtk_widget_set_name(table, "insight-ai-work-report-table");
+	gtk_widget_set_tooltip_text(table, insight_tr("Double-click a date to view its files"));
+	g_signal_connect(table, "row-activated", G_CALLBACK(report_day_activated), view);
 	for (guint n = 0; n <= SERIES_COUNT; n++)
 		gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(table), -1,
 			insight_tr(n ? series_names[n - 1] : "Date"), gtk_cell_renderer_text_new(), "text", n, NULL);
@@ -351,8 +255,10 @@ void insight_ai_work_report(const gchar *project, const gchar *start, const gcha
 	GtkWidget *chart_scroll = gtk_scrolled_window_new(NULL, NULL);
 	gtk_container_add(GTK_CONTAINER(chart_scroll), view->chart);
 	gtk_paned_pack2(GTK_PANED(paned), chart_scroll, TRUE, FALSE);
+	gtk_notebook_append_page(GTK_NOTEBOOK(view->notebook), report_file_page(view),
+		gtk_label_new(insight_tr("Files in period")));
 	gtk_widget_show_all(window);
-	GTask *task = g_task_new(window, NULL, report_ready, NULL);
+	GTask *task = g_task_new(window, view->cancel, report_ready, NULL);
 	g_task_set_task_data(task, view, NULL);
 	g_task_run_in_thread(task, report_worker);
 	g_object_unref(task);

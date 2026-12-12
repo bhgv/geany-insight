@@ -22,10 +22,10 @@
  * Возвращает путь UTF-8 файла проекта или черновика. */
 gchar *insight_ai_action_path(const gchar *root, const gchar *relative)
 {
-	if (!root || !relative || strlen(relative) > 512 || !g_utf8_validate(relative, -1, NULL))
+	if (!root || !relative || strlen(relative) > 8192 || !g_utf8_validate(relative, -1, NULL))
 		return NULL;
 	gchar **parts = g_strsplit(relative, "/", -1);
-	gboolean valid = g_strv_length(parts) <= 16;
+	gboolean valid = TRUE;
 	for (guint n = 0; valid && parts[n]; n++)
 		valid = insight_ai_source_component_valid(parts[n]);
 	gchar *path = valid ? g_build_filename(root, relative, NULL) : NULL;

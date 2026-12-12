@@ -54,6 +54,8 @@ static const gchar *method_owner = "class_base.Core";
 static const guint friend_count = 0;
 #endif
 
+#include "ai_action_report_gui.inc"
+
 /* EN: Write the class fixture into the temporary project root for the active parser backend.
  * RU: Записывает тестовые классы во временный root проекта для активного анализатора. */
 static void ai_actions_prepare_sources(void)
@@ -64,6 +66,9 @@ static void ai_actions_prepare_sources(void)
 	g_assert_true(g_file_set_contents(base_path, class_base_text, -1, NULL));
 	g_free(origin_path);
 	g_free(base_path);
+	gchar *temporary = g_build_filename(root, report_temporary_name, NULL);
+	g_assert_true(g_file_set_contents(temporary, "int transient_value;\n", -1, NULL));
+	g_free(temporary);
 #ifdef HAVE_CLANG_CPP
 	gchar *implementation = g_build_filename(root, definition_path, NULL);
 	gchar *unrelated = g_build_filename(root, "unrelated.cpp", NULL);
@@ -346,6 +351,8 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 			if (!batch)
 				return G_SOURCE_CONTINUE;
 			g_free(batch);
+			if (!remove_report_fixture())
+				return G_SOURCE_CONTINUE;
 			project_send("project-report", "Show today's work report with a chart.");
 			break;
 		}
@@ -363,6 +370,8 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 			if (phase == 6)
 			{
 				g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 0);
+				GtkTreeView *file_list = GTK_TREE_VIEW(named(report, "insight-ai-work-report-files"));
+				g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(file_list), NULL), ==, 0);
 				g_assert_true(g_str_has_prefix(gtk_label_get_text(GTK_LABEL(status)), "No local project activity"));
 				gtk_widget_destroy(report);
 				project_send("project-class", "Inspect Engine and show where the static counter or reset is defined.");
@@ -376,6 +385,7 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 			g_assert_cmpuint(modified, ==, 1);
 			g_assert_cmpuint(added, >=, 1);
 			g_assert_cmpuint(ai_batches, ==, 1);
+			assert_report_files(report, table);
 			gtk_widget_destroy(report);
 			project_send("project-empty-report", "Show work on 2001-01-01.");
 			break;

@@ -27,6 +27,8 @@ Ask the project assistant **Show today's work report with a table and chart**, o
 
 The range includes both dates in the editor's local time zone. The table shows file changes, additions, removals and applied AI batches per day. The chart stacks the file operations and gives AI batches their own bar. Counts come from the project's internal Git history. The initial snapshots count as additions. Saving identical contents produces no file delta. The report reads up to 500 records per history branch in the selected period and labels a truncated result. See the [project database guide](project-database.md) and [project AI changes](editor-ai.md) for the recorded snapshots and diffs.
 
+**Files in period** shows changes, additions and removals for each path. Double-click a day in **Daily overview** to filter the file list to that date. **Show all dates** restores the whole interval. Double-click a file to open its current version when it is still in the active project. Files removed during the period remain in the table. Private history entries stored without a path are grouped under **Other project entries**. The report retains up to 50,000 file and day/file summaries combined.
+
 ## Format source and add comments
 
 1. Open a file and pick **Format source with AI…** or **Add source comments with AI…** from the toolbar's AI menu. The draft includes the current file when it belongs to the project.

@@ -530,6 +530,7 @@ libgeany_la_SOURCES += \
 	insight-ai-changes.c insight-ai-changes.h insight-ai-change-git.c insight-ai-change-git.h insight-ai-editor-popup.c \
 	insight-ai-project.c insight-ai-project.h insight-ai-workspace.c insight-ai-workspace.h \
 	insight-ai-actions.c insight-ai-actions.h insight-ai-source-graph.c insight-ai-work-report.c \
+	insight-ai-work-report-history.inc insight-ai-work-report-files.inc \
 	insight-ai-diagnostics.c insight-ai-profile-batch.inc \
 	insight-ai.c insight-ai.h \
 	insight-html-export.c insight-html-export.h \

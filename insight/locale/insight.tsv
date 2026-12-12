@@ -4117,3 +4117,16 @@ Multiple project definitions	Несколько определений в про
 The definition is outside the current project scope. Refresh the inspector.	Определение вне текущей области проекта. Обновите инспектор.
 Open descendants graph	Открыть граф потомков
 Open the inspected source in a project to view its descendants.	Откройте исследованный исходник в проекте, чтобы посмотреть его потомков.
+Daily overview	Сводка по дням
+Files in period	Файлы за период
+All dates in report	Все даты отчёта
+Other project entries	Другие записи проекта
+The file list reached its detail limit.	Достигнут предел строк в подробном списке файлов.
+No file operations were recorded for these dates.	За эти даты нет записей об операциях с файлами.
+Show all dates	Показать все даты
+Project file	Файл проекта
+Changes	Изменения
+Additions	Добавления
+Removals	Удаления
+This file is unavailable in the current project.	Этот файл недоступен в текущем проекте.
+Double-click a date to view its files	Дважды щёлкните по дате, чтобы посмотреть файлы за этот день
