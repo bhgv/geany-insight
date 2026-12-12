@@ -103,17 +103,29 @@ static void variants_menu_update(G_GNUC_UNUSED GObject *object, G_GNUC_UNUSED co
 	gtk_widget_set_sensitive(GTK_WIDGET(item), source_has_project(doc));
 }
 
-/* EN: Open variants of the active editor source. item and data are unused.
- * RU: Открывает варианты активного исходника. item и data не используются. */
-static void open_source_variants(G_GNUC_UNUSED GtkMenuItem *item, G_GNUC_UNUSED gpointer data)
+/* EN: Compare or fork the active editor source depending on data. item is unused.
+ * RU: Сравнивает или создаёт вариант активного исходника по data. item не используется. */
+static void open_source_variants(G_GNUC_UNUSED GtkMenuItem *item, gpointer data)
 {
 	GeanyDocument *doc = document_get_current();
 	if (source_has_project(doc))
 	{
 		gchar *directory = insight_project_db_history_path(app->configdir, app->project->file_name);
-		insight_source_variants_show(directory, doc->file_name);
+		insight_source_variants_from_editor(directory, doc, GPOINTER_TO_INT(data));
 		g_free(directory);
 	}
+}
+
+/* EN: Install a context command with label and widget name. fork chooses between branching and comparison.
+ * RU: Добавляет контекстную команду с подписью label и именем name. fork задаёт ветвление или сравнение. */
+static void append_variant_command(const gchar *label, const gchar *name, gboolean fork)
+{
+	GtkWidget *item = insight_ai_menu_item(label);
+	gtk_widget_set_name(item, name);
+	g_signal_connect_object(geany_object, "update-editor-menu", G_CALLBACK(variants_menu_update), item, 0);
+	g_signal_connect(item, "activate", G_CALLBACK(open_source_variants), GINT_TO_POINTER(fork));
+	gtk_menu_shell_append(GTK_MENU_SHELL(main_widgets.editor_menu), item);
+	gtk_widget_show(item);
 }
 
 /* EN: Install source-assistant and variant commands in the native editor context menu.
@@ -128,10 +140,6 @@ void insight_ai_editor_popup_init(void)
 	gtk_menu_shell_append(GTK_MENU_SHELL(main_widgets.editor_menu), item);
 	gtk_widget_show_all(item);
 
-	GtkWidget *variants = insight_ai_menu_item("Compare variants…");
-	gtk_widget_set_name(variants, "insight-source-variants-popup");
-	g_signal_connect_object(geany_object, "update-editor-menu", G_CALLBACK(variants_menu_update), variants, 0);
-	g_signal_connect(variants, "activate", G_CALLBACK(open_source_variants), NULL);
-	gtk_menu_shell_append(GTK_MENU_SHELL(main_widgets.editor_menu), variants);
-	gtk_widget_show(variants);
+	append_variant_command("Create variant from editor buffer", "insight-source-fork-popup", TRUE);
+	append_variant_command("Compare variants…", "insight-source-variants-popup", FALSE);
 }

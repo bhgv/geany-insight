@@ -439,14 +439,24 @@ static void compare_variants(GtkButton *button, gpointer data)
 	show_variants(gtk_widget_get_toplevel(GTK_WIDGET(button)), data);
 }
 
-/* EN: Open stored branches for the source path in directory directly from the editor.
- * RU: Открывает из редактора сохранённые ветки исходника path в directory. */
-void insight_source_variants_show(const gchar *directory, const gchar *path)
+/* EN: Open doc's stored branches in directory, or create one from its live text when fork is TRUE.
+ * RU: Открывает ветки doc из directory или создаёт ветку из текущего текста, если fork равно TRUE. */
+void insight_source_variants_from_editor(const gchar *directory, GeanyDocument *doc, gboolean fork)
 {
-	gchar *canonical = g_canonicalize_filename(path, NULL);
+	gchar *canonical = g_canonicalize_filename(doc->file_name, NULL);
 	gchar *prefix = insight_variant_git_prefix(canonical);
 	VariantHistory history = {.directory = g_strdup(directory), .path = canonical, .prefix = prefix};
-	show_variants(main_widgets.window, &history);
+	if (fork)
+	{
+		gchar *text = variant_buffer_text(doc);
+		if (text)
+			create_variant(&history, NULL, text, TRUE);
+		else
+			ui_set_statusbar(TRUE, "%s", insight_tr("Could not save the variant in project Git."));
+		g_free(text);
+	}
+	else
+		show_variants(main_widgets.window, &history);
 	g_free(history.directory);
 	g_free(prefix);
 	g_free(canonical);

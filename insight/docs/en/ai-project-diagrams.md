@@ -36,6 +36,7 @@ In **Activity journal**, the newest entries appear first. Use the filter above t
 ## Try a different change from an older version
 
 1. Open a file comparison from the work report or from AI change history. Use **Fork left into editor** or **Fork right into editor** to create a separate internal Git branch and open it in a tab named `variant-…`.
+   To start from the current buffer, choose **Create variant from editor buffer** in the project source tab’s context menu. This includes unsaved text.
 2. Edit the new tab independently. Each fork starts from the selected snapshot. **Save** commits the editor contents to that branch in the project's hidden Git. The original source remains in place. **Save As** exports the variant to a separate file.
 3. Choose **Compare variants…** in the project source tab’s context menu or in a historical comparison for that source. Select a saved branch on the right and click **Open selected variant** to continue editing it after closing the tab or restarting. To compare, choose the left and right versions and click **Compare**. The list includes available snapshots, saved branches and the current source buffer when open. For an open branch, comparison uses the latest editor text, including unsaved edits.
 

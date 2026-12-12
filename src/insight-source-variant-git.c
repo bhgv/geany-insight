@@ -3,6 +3,7 @@
  * RU: Сохраняет снимки вариантов без рабочей копии и атомарно обновляет вершины отдельных веток. */
 #include "insight-source-variant-git.h"
 #include "insight-ai-change-git.h"
+#include <glib/gstdio.h>
 #include <string.h>
 
 /* EN: Validate a full Git object ID in value. Missing values are invalid.
@@ -86,7 +87,7 @@ gchar *insight_variant_git_commit(const gchar *directory, const gchar *ref, cons
 	const gchar *expected, const gchar *text)
 {
 	if ((parent && !valid_object(parent)) || (expected && !valid_object(expected)) ||
-		!insight_private_git_ensure(directory))
+		g_mkdir_with_parents(directory, 0700) != 0 || !insight_private_git_ensure(directory))
 		return NULL;
 
 	const gchar *hash_args[] = {"hash-object", "-w", "--stdin", NULL};

@@ -430,8 +430,17 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 		saved = sci_get_contents(backup_tab->editor->sci, -1);
 		g_assert_cmpstr(saved, ==, original);
 		g_free(saved);
-		g_free(original);
 		g_assert_true(document_close(backup_tab));
+		g_assert_true(document_open_file(path, FALSE, NULL, NULL) == source);
+		GtkWidget *fork_buffer = named(editor_menu, "insight-source-fork-popup");
+		gtk_menu_item_activate(GTK_MENU_ITEM(fork_buffer));
+		GeanyDocument *buffer_variant = document_get_current();
+		g_assert_true(buffer_variant != source && !buffer_variant->changed);
+		saved = sci_get_contents(buffer_variant->editor->sci, -1);
+		g_assert_cmpstr(saved, ==, original);
+		g_free(saved);
+		g_free(original);
+		g_assert_true(document_close(buffer_variant));
 
 		ReportVariantSelection compare = {first_variant_name, second_variant->file_name, GTK_RESPONSE_ACCEPT};
 		g_timeout_add(50, open_variant_comparison, &expand);
