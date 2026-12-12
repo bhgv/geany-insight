@@ -35,6 +35,8 @@ typedef struct {
     guint origin_id, caret;
     gboolean python, busy, closed, setting, dirty;
     guint64 serial;
+    guint retry_source;
+    gint64 retry_until;
     GCancellable *cancel;
 } ClassView;
 typedef struct {
@@ -62,15 +64,16 @@ static void class_controls(ClassView *view)
 {
     if (view->closed)
         return;
-    gtk_widget_set_sensitive(view->inspect, !view->busy);
-    gtk_widget_set_sensitive(view->stop, view->busy);
-    gboolean target = !view->busy && !view->dirty && view->selected && view->selected->path;
+    gboolean pending = view->busy || view->retry_source;
+    gtk_widget_set_sensitive(view->inspect, !pending);
+    gtk_widget_set_sensitive(view->stop, pending);
+    gboolean target = !pending && !view->dirty && view->selected && view->selected->path;
     gtk_widget_set_sensitive(view->open, target);
     gboolean type = target && (!strcmp(view->selected->state, "Selected class") ||
         !strcmp(view->selected->state, "Base class") || !strcmp(view->selected->state, "MRO entry") ||
         !strcmp(view->selected->state, "Friend class"));
     gtk_widget_set_sensitive(view->drill, type);
-    g_object_set_data(G_OBJECT(view->window), "insight-class-inspector-busy", GINT_TO_POINTER(view->busy));
+    g_object_set_data(G_OBJECT(view->window), "insight-class-inspector-busy", GINT_TO_POINTER(pending));
 }
 
 /* EN: Free owned view data after asynchronous references to its window have completed.
@@ -87,6 +90,20 @@ static void class_view_free(gpointer data)
     g_free(view);
 }
 
+/* EN: Remove view's automatic retry and cancel any running worker.
+ * RU: Снимает автоматический повтор view и отменяет запущенный анализ. */
+static void class_cancel(ClassView *view)
+{
+    if (view->retry_source)
+    {
+        g_source_remove(view->retry_source);
+        view->retry_source = 0;
+    }
+    view->retry_until = 0;
+    if (view->cancel)
+        g_cancellable_cancel(view->cancel);
+}
+
 /* EN: Mark window's view closed and cancel analysis; data is unused and retained jobs never touch destroyed child widgets.
  * RU: Отмечает view окна window закрытым и отменяет анализ; data не используется, оставшиеся задачи не обращаются к уничтоженным виджетам. */
 static void class_destroyed(GtkWidget *window, gpointer data)
@@ -94,8 +111,7 @@ static void class_destroyed(GtkWidget *window, gpointer data)
     (void)data;
     ClassView *view = g_object_get_data(G_OBJECT(window), CLASS_STATE);
     view->closed = TRUE;
-    if (view->cancel)
-        g_cancellable_cancel(view->cancel);
+    class_cancel(view);
 }
 
 /* EN: Invalidate view on class-query edits; editable is unused and pending results are cancelled/discarded.
@@ -106,8 +122,7 @@ static void class_changed(GtkEditable *editable, gpointer data)
     ClassView *view = data;
     view->dirty = TRUE;
     view->serial++;
-    if (view->cancel)
-        g_cancellable_cancel(view->cancel);
+    class_cancel(view);
     class_status(view, "Enter a class name or leave it empty for the captured caret, then Inspect / Refresh.");
     class_controls(view);
 }
@@ -120,8 +135,7 @@ static void class_stop(GtkWidget *widget, gpointer data)
     ClassView *view = data;
     view->dirty = TRUE;
     view->serial++;
-    if (view->cancel)
-        g_cancellable_cancel(view->cancel);
+    class_cancel(view);
     class_status(view, "Class inspection cancelled. Sources are unchanged.");
     class_controls(view);
 }

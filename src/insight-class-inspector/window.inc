@@ -158,6 +158,7 @@ void insight_class_inspector_query(GeanyDocument *doc, const gchar *query)
     if (query && *query)
     {
         gtk_entry_set_text(GTK_ENTRY(view->query), query);
+        view->retry_until = g_get_monotonic_time() + 10 * G_TIME_SPAN_SECOND;
         class_inspect(NULL, view);
     }
 }

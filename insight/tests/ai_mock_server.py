@@ -75,6 +75,11 @@ class Handler(BaseHTTPRequestHandler):
                                      'nodes': [{'id': 'write', 'label': 'Initialize', 'path': 'source.c', 'line': 1},
                                                {'id': 'read', 'label': 'Use', 'path': 'helper.c', 'line': 1}],
                                      'edges': [{'from': 'write', 'to': 'read', 'label': 'When enabled'}]}}
+        if data['model'] == 'project-class':
+            files = json.loads(data['messages'][2]['content'])['project_files']
+            origin = next(path for path in files if path.startswith('class_origin.'))
+            answer = {'explanation': 'Opening the native class inspector.',
+                      'action': {'kind': 'class-inspector', 'path': origin, 'symbol': 'Engine'}}
         if data['model'] == 'project-format':
             messages = data['messages']
             if len(messages) == 3:

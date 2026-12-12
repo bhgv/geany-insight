@@ -16,6 +16,8 @@ Open a project, let its source index finish, and choose **AI Assistant → Edit 
 
 The [call and relation tutorials](relations-calls.md) show how to open caller/callee trees and language-specific analyses directly from the editor. [Source routes](source-routes.md) also explains how to place and link bookmarks manually and save that route with the project.
 
+If project indexing is running when the class inspector opens, the assistant request waits briefly and retries automatically. **Stop** cancels the wait.
+
 ## Report on local project work
 
 Ask the project assistant **Show today's work report with a table and chart**, or **Show work from 2026-12-01 through 2026-12-12**. You can also pick **AI Assistant → Project work report…** and enter both dates without a model connection.

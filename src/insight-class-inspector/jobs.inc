@@ -108,13 +108,23 @@ static void class_done(GObject *object, GAsyncResult *result, gpointer data)
     class_controls(view);
 }
 
+/* EN: Retry the active class query in view once its indexing wait timer fires.
+ * RU: Повторяет активный запрос класса из view после ожидания индексации. */
+static gboolean class_retry(gpointer data)
+{
+    ClassView *view = data;
+    view->retry_source = 0;
+    class_inspect(NULL, view);
+    return G_SOURCE_REMOVE;
+}
+
 /* EN: Capture and asynchronously inspect view's query; widget is unused, failures leave every source and previous report untouched.
  * RU: Захватывает и асинхронно исследует запрос view; widget не используется, ошибки сохраняют все исходники и предыдущий отчёт. */
 static void class_inspect(GtkWidget *widget, gpointer data)
 {
     (void)widget;
     ClassView *view = data;
-    if (view->busy)
+    if (view->closed || view->busy || view->retry_source)
         return;
     view->dirty = TRUE;
     ClassJob *job = g_new0(ClassJob, 1);
@@ -123,12 +133,23 @@ static void class_inspect(GtkWidget *widget, gpointer data)
     GError *error = NULL;
     if (!class_capture(view, job, &error))
     {
-        class_status(view, error ? error->message : "Cannot capture the class source scope");
+        if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_BUSY) && g_get_monotonic_time() < view->retry_until)
+        {
+            view->retry_source = g_timeout_add(200, class_retry, view);
+            class_status(view, "Waiting for project indexing before inspecting the class…");
+        }
+        else
+        {
+            view->retry_until = 0;
+            class_status(view, error ? error->message : "Cannot capture the class source scope");
+        }
         g_clear_error(&error);
         class_job_free(job);
+        g_clear_error(&error);
         class_controls(view);
         return;
     }
+    view->retry_until = 0;
     job->serial = ++view->serial;
     view->busy = TRUE;
     view->cancel = g_cancellable_new();

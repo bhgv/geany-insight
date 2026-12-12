@@ -11,6 +11,92 @@ static const gchar *flow_source =
 	"    return 0;\n"
 	"}\n";
 
+#ifdef HAVE_CLANG_CPP
+static const gchar *class_path = "class_origin.cpp";
+static const gchar *class_base_path = "class_base.hpp";
+static const gchar *class_origin_text =
+	"#include \"class_base.hpp\"\n"
+	"struct Engine : Core {};\n";
+static const gchar *class_base_text =
+	"class Monitor;\n"
+	"struct Core {\n"
+	"    int reset() { return 1; }\n"
+	"    friend class Monitor;\n"
+	"};\n";
+static const gchar *method_owner = "Core";
+static const guint friend_count = 1;
+#else
+static const gchar *class_path = "class_origin.py";
+static const gchar *class_base_path = "class_base.py";
+static const gchar *class_origin_text =
+	"from class_base import Core\n"
+	"class Engine(Core):\n"
+	"    pass\n";
+static const gchar *class_base_text =
+	"class Core:\n"
+	"    def reset(self):\n"
+	"        return 1\n";
+static const gchar *method_owner = "class_base.Core";
+static const guint friend_count = 0;
+#endif
+
+/* EN: Write the class fixture into the temporary project root for the active parser backend.
+ * RU: Записывает тестовые классы во временный root проекта для активного анализатора. */
+static void ai_actions_prepare_sources(void)
+{
+	gchar *origin_path = g_build_filename(root, class_path, NULL);
+	gchar *base_path = g_build_filename(root, class_base_path, NULL);
+	g_assert_true(g_file_set_contents(origin_path, class_origin_text, -1, NULL));
+	g_assert_true(g_file_set_contents(base_path, class_base_text, -1, NULL));
+	g_free(origin_path);
+	g_free(base_path);
+}
+
+/* EN: Check the inspected class, member owner and exact source jump in inspector for this fixture.
+ * RU: Проверяет класс, владельца метода и точный переход в исходник из inspector на тестовых файлах. */
+static void assert_ai_class_result(GtkWidget *inspector)
+{
+	GtkEntry *query = GTK_ENTRY(named(inspector, "insight-class-inspector-query"));
+	g_assert_cmpstr(gtk_entry_get_text(query), ==, "Engine");
+	GtkTreeView *friends = GTK_TREE_VIEW(named(inspector, "insight-class-inspector-friends"));
+	GtkTreeModel *friend_model = gtk_tree_view_get_model(friends);
+	g_assert_cmpint(gtk_tree_model_iter_n_children(friend_model, NULL), ==, friend_count);
+	GtkTreeView *methods = GTK_TREE_VIEW(named(inspector, "insight-class-inspector-methods"));
+	GtkNotebook *tabs = GTK_NOTEBOOK(named(inspector, "insight-class-inspector-tabs"));
+	gtk_notebook_set_current_page(tabs, gtk_notebook_page_num(tabs, gtk_widget_get_parent(GTK_WIDGET(methods))));
+	GtkTreeModel *model = gtk_tree_view_get_model(methods);
+	GtkTreeIter row;
+	GString *candidates = g_string_new(NULL);
+	gboolean found = gtk_tree_model_get_iter_first(model, &row);
+	while (found)
+	{
+		gchar *name, *owner;
+		gtk_tree_model_get(model, &row, 0, &name, 1, &owner, -1);
+		gboolean match = !g_strcmp0(name, "reset") && !g_strcmp0(owner, method_owner);
+		g_string_append_printf(candidates, "%s from %s; ", name, owner);
+		g_free(name);
+		g_free(owner);
+		if (match)
+			break;
+		found = gtk_tree_model_iter_next(model, &row);
+	}
+	if (!found)
+		g_error("Missing reset from %s. Candidates: %s. Inspector: %s", method_owner, candidates->str,
+			gtk_label_get_text(GTK_LABEL(named(inspector, "insight-class-inspector-status"))));
+	g_string_free(candidates, TRUE);
+	GtkTreePath *target = gtk_tree_model_get_path(model, &row);
+	gtk_tree_view_set_cursor(methods, target, NULL, FALSE);
+	gtk_tree_path_free(target);
+	GtkWidget *open = named(inspector, "insight-class-inspector-open");
+	g_assert_true(gtk_widget_get_sensitive(open));
+	gtk_button_clicked(GTK_BUTTON(open));
+	GeanyDocument *destination = document_get_current();
+	g_assert_true(g_str_has_suffix(destination->file_name, class_base_path));
+	gchar *selected = sci_get_selection_contents(destination->editor->sci);
+	g_assert_cmpstr(selected, ==, "reset");
+	g_free(selected);
+}
+
 /* EN: Drive typed assistant actions in the running fixture. data is unused.
  * RU: Проверяет типизированные действия ИИ в запущенном редакторе. data не используется. */
 static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
@@ -106,8 +192,8 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 				g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 0);
 				g_assert_true(g_str_has_prefix(gtk_label_get_text(GTK_LABEL(status)), "No local project activity"));
 				gtk_widget_destroy(report);
-				gtk_widget_destroy(review);
-				return finish_context_history();
+				project_send("project-class", "Inspect Engine and show who defines reset.");
+				break;
 			}
 			GtkTreeIter row;
 			g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 1);
@@ -120,6 +206,17 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 			gtk_widget_destroy(report);
 			project_send("project-empty-report", "Show work on 2001-01-01.");
 			break;
+		}
+		case 7:
+		{
+			GtkWidget *inspector = top("insight-class-inspector-window");
+			g_assert_nonnull(inspector);
+			if (g_object_get_data(G_OBJECT(inspector), "insight-class-inspector-busy"))
+				return G_SOURCE_CONTINUE;
+			assert_ai_class_result(inspector);
+			gtk_widget_destroy(inspector);
+			gtk_widget_destroy(review);
+			return finish_context_history();
 		}
 	}
 	phase++;

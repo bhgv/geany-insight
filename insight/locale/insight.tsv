@@ -4103,3 +4103,4 @@ Add concise comments about intent and non-obvious behavior. Preserve the program
 Format the source using the project's existing style and preserve behavior.	Отформатируй исходник по принятому в проекте стилю и сохрани поведение программы.
 Project analysis ready.	Анализ проекта готов.
 Date	Дата
+Waiting for project indexing before inspecting the class…	Ожидание индексации проекта перед анализом класса…
