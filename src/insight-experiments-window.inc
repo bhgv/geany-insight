@@ -348,20 +348,6 @@ static void commit_experiment(G_GNUC_UNUSED GtkWidget *button, gpointer data)
 	g_free(id);
 }
 
-/* EN: Expand project directory placeholders in command to the experiment's working directory.
- * RU: Подставляет в command рабочий каталог эксперимента вместо обозначений каталога проекта. */
-static gchar *experiment_command(const gchar *command)
-{
-	gchar **paths = g_strsplit(command ? command : "", "%p", -1);
-	gchar *project = g_strjoinv(".", paths);
-	g_strfreev(paths);
-	paths = g_strsplit(project, "%d", -1);
-	gchar *expanded = g_strjoinv(".", paths);
-	g_strfreev(paths);
-	g_free(project);
-	return expanded;
-}
-
 /* EN: Confirm a configured build or test command and start it on data's committed experiment.
  * RU: Подтверждает настроенную команду сборки или тестов и запускает её на коммите эксперимента data. */
 static void run_experiment(GtkWidget *button, gpointer data)
@@ -374,16 +360,12 @@ static void run_experiment(GtkWidget *button, gpointer data)
 		return;
 	}
 	guint slot = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(button), "experiment-command-slot"));
-	const gchar *configured = build_get_current_menu_item(GEANY_GBG_NON_FT, slot, GEANY_BC_COMMAND);
-	const gchar *working = build_get_current_menu_item(GEANY_GBG_NON_FT, slot, GEANY_BC_WORKING_DIR);
-	gchar *expanded_working = experiment_command(working);
-	gchar *cwd = g_canonicalize_filename(*expanded_working ? expanded_working : ".", view->root);
-	gchar *subdir = insight_ai_workspace_relative(view->root, cwd);
-	g_free(cwd);
-	g_free(expanded_working);
-	gchar *expanded = experiment_command(configured);
-	gchar *command = experiment_entry(view, "Command to run in the committed experiment",
-		*expanded ? expanded : slot == 0 ? "make" : "make test");
+	gchar *subdir = NULL;
+	gchar *expanded = insight_experiment_configured_command(slot, view->root, &subdir);
+	gchar *command = expanded ? experiment_entry(view, "Command to run in the committed experiment",
+		*expanded ? expanded : slot == 0 ? "make" : "make test") : NULL;
+	if (!expanded)
+		gtk_label_set_text(GTK_LABEL(view->status), insight_tr("The configured build directory is outside the project."));
 	if (command && *command)
 		insight_experiment_run_start(view->window, view->directory, id, command, subdir, NULL);
 	g_free(command);
@@ -487,6 +469,11 @@ void insight_experiments_show(void)
 	g_object_set_data(G_OBJECT(test), "experiment-command-slot", GUINT_TO_POINTER(1));
 	experiment_button(bar, "insight-experiment-merge", "Merge experiment…", G_CALLBACK(merge_experiment), view);
 	experiment_button(bar, "insight-experiment-restore", "Restore experiment transfer…", G_CALLBACK(restore_experiment), view);
+	GtkWidget *workflow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+	gtk_box_pack_start(GTK_BOX(box), workflow, FALSE, FALSE, 0);
+	experiment_button(workflow, "insight-experiment-ai-review", "AI experiment review", G_CALLBACK(show_experiment_ai), view);
+	experiment_button(workflow, "insight-experiment-graph-button", "Compare committed graphs…",
+		G_CALLBACK(compare_experiment_graphs), view);
 	view->status = gtk_label_new(insight_tr("Select an experiment and open its files. Save edited tabs before committing."));
 	gtk_label_set_line_wrap(GTK_LABEL(view->status), TRUE);
 	gtk_widget_set_name(view->status, "insight-experiment-status");

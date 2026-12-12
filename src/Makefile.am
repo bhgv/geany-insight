@@ -537,6 +537,10 @@ libgeany_la_SOURCES += \
 	insight-experiment-transfer.c insight-experiment-transfer.h insight-experiment-transfer-data.h \
 	insight-experiment-transfer-disk.c insight-experiment-transfer-store.c insight-experiment-merge-plan.c \
 	insight-project-git-transfer.inc \
+	insight-ai-experiment.c insight-ai-experiment.h insight-ai-experiment-apply.c insight-ai-experiment-launch.inc insight-ai-response.inc \
+	insight-ai-rollback.c insight-ai-rollback.h insight-experiment-regression.c \
+	insight-experiment-graph.c insight-experiment-graph.h insight-experiment-graph-data.h \
+	insight-experiment-graph-snapshot.c insight-experiment-graph-index.c insight-experiment-graph-impact.c \
 	insight-ai-work-report-history.inc insight-ai-work-report-diff.inc insight-ai-work-report-files.inc insight-ai-work-report-journal.inc insight-ai-work-report-export.inc \
 	insight-ai-diagnostics.c insight-ai-profile-batch.inc \
 	insight-ai.c insight-ai.h insight-ai-launch-search.inc insight-ai-search-repeat.inc insight-ai-search.c insight-ai-search.h insight-ai-search-results.c insight-ai-search-results.h \

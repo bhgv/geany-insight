@@ -330,6 +330,10 @@ static void ai_action(G_GNUC_UNUSED GtkWidget *widget, gpointer data)
 		insight_experiments_show();
 	else if (action == 14)
 		insight_ai_search_pins_open();
+	else if (action == 15)
+		insight_ai_open_experiment();
+	else if (action == 16)
+		insight_help_show(NULL, "ai-experiments-tutorial.md");
 	else if (action == 12)
 		insight_help_show(NULL, "ai-project-diagrams.md");
 	else
@@ -348,7 +352,7 @@ static void show_ai_menu(GtkToolButton *button, gpointer data)
 	gtk_widget_set_sensitive(generate, app->project != NULL);
 	gtk_widget_set_sensitive(g_object_get_data(G_OBJECT(menu), "manage-drafts"), app->project != NULL);
 	gtk_widget_set_sensitive(g_object_get_data(G_OBJECT(menu), "ai-changes"), app->project != NULL);
-	const gchar *project_actions[] = {"work-report", "format-project", "comment-project", "experiments", "pinned-searches"};
+	const gchar *project_actions[] = {"work-report", "format-project", "comment-project", "experiments", "pinned-searches", "ai-experiment"};
 	for (guint n = 0; n < G_N_ELEMENTS(project_actions); n++)
 		gtk_widget_set_sensitive(g_object_get_data(G_OBJECT(menu), project_actions[n]), app->project != NULL);
 	gtk_menu_popup_at_widget(menu, GTK_WIDGET(button), GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
@@ -394,6 +398,9 @@ void insight_ai_project_init(void)
 		ai_menu_item(menu, "insight-ai-format-project", "Format source with AI…", 10));
 	g_object_set_data(G_OBJECT(menu), "comment-project",
 		ai_menu_item(menu, "insight-ai-comment-project", "Add source comments with AI…", 11));
+	g_object_set_data(G_OBJECT(menu), "ai-experiment",
+		ai_menu_item(menu, "insight-ai-experiment-menu", "AI in an experiment…", 15));
+	ai_menu_item(menu, "insight-ai-experiment-tutorial", "AI and experiments tutorial…", 16);
 	g_object_set_data(G_OBJECT(menu), "experiments",
 		ai_menu_item(menu, "insight-ai-experiments-menu", "Project experiments…", 13));
 	g_object_set_data(G_OBJECT(menu), "pinned-searches",

@@ -4,7 +4,9 @@
 #include "geany.h"
 #include "app.h"
 #include "insight-ai-change-git.h"
+#include "insight-ai-changes.h"
 #include "insight-experiment-git.h"
+#include "insight-experiment-graph.h"
 #include "insight-experiment-transfer.h"
 #include "insight-experiment-transfer-data.h"
 #include "insight-i18n.h"
@@ -249,6 +251,99 @@ static GPtrArray *transfer_selection(GPtrArray *plan)
 	return files;
 }
 
+/* EN: Stage the actual transferred AI edit with its request from experiment/tip in directory.
+ * project/root identify the destination. files hold the merged texts; return NULL with error on failure.
+ * RU: Подготавливает фактически переносимую правку ИИ с запросом из experiment/tip в directory.
+ * project/root задают назначение, files содержит итог слияния. При сбое возвращает NULL с error. */
+static GFile *stage_transferred_ai(const gchar *project, const gchar *root, const gchar *directory,
+	const gchar *experiment, const gchar *tip, GPtrArray *files, GError **error)
+{
+	GKeyFile *workflow = insight_experiment_load(directory, "ai-experiments", experiment);
+	if (!workflow)
+		return NULL;
+	gchar *commit = g_key_file_get_string(workflow, "workflow", "commit", NULL);
+	gchar *request = g_key_file_get_string(workflow, "workflow", "request", NULL);
+	GFile *pending = NULL;
+	if (request && !g_strcmp0(commit, tip))
+	{
+		GKeyFile *batch = g_key_file_new();
+		for (guint n = 0; n < files->len; n++)
+		{
+			TransferFile *file = files->pdata[n];
+			gchar *path = g_build_filename(root, file->relative, NULL);
+			insight_ai_changes_add(batch, path, file->before.text ? file->before.text : "",
+				file->after.text ? file->after.text : "", !file->before.text);
+			g_free(path);
+		}
+		if (g_key_file_has_group(batch, "change"))
+			pending = insight_ai_changes_stage(project, request, batch, error);
+		g_key_file_unref(batch);
+	}
+	g_free(commit);
+	g_free(request);
+	g_key_file_unref(workflow);
+	return pending;
+}
+
+/* EN: Show plan under parent using title/summary and apply its selected files in project/root.
+ * Save base/tip provenance in directory before writing. experiment enables impact review; return whether applied.
+ * RU: Показывает plan в parent с title/summary и применяет выбранные файлы в project/root.
+ * До записи сохраняет base/tip в directory. experiment включает оценку влияния. Возвращает результат применения. */
+gboolean insight_transfer_review(GtkWidget *parent, const gchar *project, const gchar *root,
+	const gchar *directory, const gchar *title, const gchar *summary, const gchar *base, const gchar *tip,
+	const gchar *experiment, GPtrArray *plan)
+{
+	GtkWidget *dialog = gtk_dialog_new_with_buttons(insight_tr(title), GTK_WINDOW(parent),
+		GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Cancel"), GTK_RESPONSE_CANCEL,
+		insight_tr("Transfer to disk"), GTK_RESPONSE_ACCEPT, NULL);
+	gtk_widget_set_name(dialog, "insight-experiment-merge-dialog");
+	if (experiment)
+		gtk_dialog_add_button(GTK_DIALOG(dialog), insight_tr("Review impact…"), GTK_RESPONSE_HELP);
+	gtk_window_set_default_size(GTK_WINDOW(dialog), 800, 480);
+	GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+	gtk_box_pack_start(GTK_BOX(box), gtk_label_new(summary), FALSE, FALSE, 6);
+	gtk_box_pack_start(GTK_BOX(box),
+		gtk_label_new(insight_tr("Double-click a file to preview it or resolve conflicting blocks.")), FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(box), transfer_scroll(merge_table(plan, dialog), 220), TRUE, TRUE, 0);
+	GtkWidget *notice = gtk_label_new("");
+	gtk_label_set_line_wrap(GTK_LABEL(notice), TRUE);
+	gtk_box_pack_start(GTK_BOX(box), notice, FALSE, FALSE, 6);
+	gtk_widget_show_all(dialog);
+	gboolean applied = FALSE;
+	gint response;
+	while ((response = gtk_dialog_run(GTK_DIALOG(dialog))) != GTK_RESPONSE_CANCEL && transfer_current(project, root))
+	{
+		if (response == GTK_RESPONSE_HELP && experiment)
+		{
+			insight_experiment_graph_show(dialog, directory, base, tip, experiment, root, TRUE);
+			continue;
+		}
+		if (response != GTK_RESPONSE_ACCEPT)
+			break;
+		GPtrArray *files = transfer_selection(plan);
+		GError *error = NULL;
+		GFile *pending = files->len ? stage_transferred_ai(project, root, directory, experiment, tip, files, &error) : NULL;
+		gchar *id = files->len && !error ? insight_transfer_save(directory, base, tip, files) : NULL;
+		if (id && insight_transfer_files(root, files, FALSE, &error))
+		{
+			insight_transfer_publish(files, root, FALSE);
+			ui_set_statusbar(FALSE, "%s", insight_tr("Changes transferred. A restore point is available."));
+			applied = TRUE;
+		}
+		else
+			gtk_label_set_text(GTK_LABEL(notice), error ? error->message : insight_tr(files->len ?
+				"Could not save the transfer restore point." : "Select mergeable files within the 32 MiB transfer limit."));
+		insight_ai_changes_finish(pending, applied);
+		g_free(id);
+		g_clear_error(&error);
+		g_ptr_array_unref(files);
+		if (applied)
+			break;
+	}
+	gtk_widget_destroy(dialog);
+	return applied;
+}
+
 /* EN: Review the committed experiment from directory against the active project and root under parent.
  * The file batch is explicitly written to disk and its full restore point is saved before any write.
  * RU: Показывает коммит experiment из directory относительно активных project и root в окне parent.
@@ -264,36 +359,8 @@ void insight_experiment_transfer_show(GtkWidget *parent, const gchar *project, c
 	GPtrArray *plan = base ? insight_transfer_plan(directory, root, base, tip) : NULL;
 	if (plan && plan->len)
 	{
-		GtkWidget *dialog = gtk_dialog_new_with_buttons(insight_tr("Merge experiment…"), GTK_WINDOW(parent),
-			GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Cancel"), GTK_RESPONSE_CANCEL,
-			insight_tr("Transfer to disk"), GTK_RESPONSE_ACCEPT, NULL);
-		gtk_widget_set_name(dialog, "insight-experiment-merge-dialog");
-		gtk_window_set_default_size(GTK_WINDOW(dialog), 800, 480);
-		GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
 		gchar *summary = g_strdup_printf(insight_tr("Common ancestor %.12s · Experiment %.12s"), base, tip);
-		gtk_box_pack_start(GTK_BOX(box), gtk_label_new(summary), FALSE, FALSE, 6);
-		gtk_box_pack_start(GTK_BOX(box),
-			gtk_label_new(insight_tr("Double-click a file to preview it or resolve conflicting blocks.")), FALSE, FALSE, 0);
-		gtk_box_pack_start(GTK_BOX(box), transfer_scroll(merge_table(plan, dialog), 220), TRUE, TRUE, 0);
-		gtk_widget_show_all(dialog);
-		if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT && transfer_current(project, root))
-		{
-			GPtrArray *files = transfer_selection(plan);
-			GError *error = NULL;
-			gchar *id = files->len ? insight_transfer_save(directory, base, tip, files) : NULL;
-			if (id && insight_transfer_files(root, files, FALSE, &error))
-			{
-				insight_transfer_publish(files, root, FALSE);
-				ui_set_statusbar(FALSE, "%s", insight_tr("Experiment merged. A restore point is available."));
-			}
-			else
-				ui_set_statusbar(TRUE, "%s", error ? error->message : insight_tr(files->len ?
-					"Could not save the transfer restore point." : "Select mergeable files within the 32 MiB transfer limit."));
-			g_free(id);
-			g_clear_error(&error);
-			g_ptr_array_unref(files);
-		}
-		gtk_widget_destroy(dialog);
+		insight_transfer_review(parent, project, root, directory, "Merge experiment…", summary, base, tip, experiment, plan);
 		g_free(summary);
 	}
 	else

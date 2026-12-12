@@ -373,4 +373,16 @@ static void open_correction(G_GNUC_UNUSED GtkButton *button, gpointer data)
 
 static GtkWidget *audit_scroll(GtkWidget *child, gint height);
 #include "insight-experiment-check-diff.inc"
+/* EN: Find the first failing revision from the check selected in data. button is unused.
+ * RU: Ищет первый сбой для проверки, выбранной в data. button не используется. */
+static void locate_regression(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	AuditView *view = data;
+	gchar *id = selected_check(view);
+	g_object_ref(view->page);
+	insight_experiment_regression_start(gtk_widget_get_toplevel(view->page), view->directory, id);
+	g_free(id);
+	g_object_unref(view->page);
+}
+
 #include "insight-experiment-audit-page.inc"

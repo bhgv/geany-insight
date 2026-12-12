@@ -27,6 +27,8 @@ void insight_ai_open_search(GtkWidget *parent, gboolean project, const gchar *or
   return;
  Assistant *a = g_object_get_data(G_OBJECT(window), STATE);
  a->search_only = TRUE;
+ if(a->to_experiment)
+  gtk_widget_hide(a->to_experiment);
  gtk_widget_set_name(window, "insight-ai-search-window");
  insight_ai_console_set_prompt(a->question, question);
  gtk_widget_hide(a->review);
@@ -50,21 +52,22 @@ void insight_ai_open_search_repeat(const gchar *question, const gchar *baseline,
 		return;
 	Assistant *a = g_object_get_data(G_OBJECT(window), STATE);
 	a->search_only = TRUE;
+	gtk_widget_hide(a->to_experiment);
 	gtk_widget_set_name(window, "insight-ai-search-window");
 	if (experiment)
 	{
-		a->search_directory = insight_project_db_history_path(app->configdir, a->project_file);
-		gchar *tree = insight_experiment_worktree(a->search_directory, experiment, FALSE);
+		a->workspace_directory = insight_project_db_history_path(app->configdir, a->project_file);
+		gchar *tree = insight_experiment_worktree(a->workspace_directory, experiment, FALSE);
 		if (!tree)
 		{
 			gtk_widget_destroy(window);
 			return;
 		}
-		a->search_root = g_build_filename(tree, "files", NULL);
-		a->search_experiment = g_strdup(experiment);
+		a->workspace_root = g_build_filename(tree, "files", NULL);
+		a->workspace_experiment = g_strdup(experiment);
 		g_free(tree);
 	}
-	insight_ai_search_results_scope(a->search_results, a->search_root ? a->search_root : a->project_root,
+	insight_ai_search_results_scope(a->search_results, a->workspace_root ? a->workspace_root : a->project_root,
 		experiment, baseline);
 	gtk_widget_hide(a->review);
 	gtk_widget_hide(a->file_save);

@@ -1,5 +1,7 @@
 # Project AI diagrams, reports and source editing
 
+[AI and experiments tutorial](ai-experiments-tutorial.md)
+
 Open a project, let its source index finish, and choose **AI Assistant → Edit project files with AI…** on the main toolbar. If you already have a symbol selected, right-click it and choose **Open in AI Assistant…**. Enter starts a new line. Ctrl+Enter sends the request with its editor context.
 
 ![Project AI requests and their destinations](../media/ai-project-diagrams.svg)

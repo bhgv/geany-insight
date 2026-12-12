@@ -115,7 +115,7 @@ gboolean insight_private_git_ensure(const gchar *directory)
 
 /* EN: Recognize a full hexadecimal Git object id in text.
  * RU: Проверяет полный шестнадцатеричный идентификатор объекта Git в text. */
-static gboolean object_id(const gchar *text)
+gboolean insight_private_git_object_id(const gchar *text)
 {
 	return text && (strlen(text) == 40 || strlen(text) == 64) &&
 		strspn(text, "0123456789abcdef") == strlen(text);
@@ -159,6 +159,8 @@ static gboolean import_files(GString *stream, GKeyFile *batch)
 		if (ok)
 		{
 			g_key_file_set_string(metadata, group, "path", path);
+			if (g_key_file_get_boolean(batch, group, "created", NULL))
+				g_key_file_set_boolean(metadata, group, "created", TRUE);
 			g_string_append_printf(stream, "M 100644 inline before/%d\n", n);
 			import_data(stream, before);
 			g_string_append_printf(stream, "M 100644 inline after/%d\n", n);
@@ -198,7 +200,7 @@ gboolean insight_ai_change_git_store(const gchar *directory, GKeyFile *batch)
 	import_data(stream, message);
 	g_free(message);
 	g_free(request);
-	if (object_id(parent))
+	if (insight_private_git_object_id(parent))
 		g_string_append_printf(stream, "from %s\n", parent);
 	g_free(parent);
 	const gchar *save[] = {"fast-import", "--quiet", NULL};
@@ -222,7 +224,7 @@ gchar *insight_ai_change_git_log(const gchar *directory)
  * RU: Возвращает снимок entry или сведения из commit в directory либо NULL при недоступности. */
 gchar *insight_ai_change_git_show(const gchar *directory, const gchar *commit, const gchar *entry)
 {
-	if (!object_id(commit))
+	if (!insight_private_git_object_id(commit))
 		return NULL;
 	gchar *object = g_strdup_printf("%s:%s", commit, entry);
 	const gchar *args[] = {"show", object, NULL};

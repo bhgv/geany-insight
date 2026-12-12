@@ -4,6 +4,7 @@
 #include "geany.h"
 #include "app.h"
 #include "insight-ai-changes.h"
+#include "insight-ai-rollback.h"
 #include "insight-ai-change-git.h"
 #include "insight-ai-drafts.h"
 #include "insight-diff.h"
@@ -33,6 +34,8 @@ void insight_ai_changes_add(GKeyFile *batch, const gchar *path, const gchar *bef
 	g_key_file_set_string(batch, group, "path", path);
 	g_key_file_set_string(batch, group, "before", before);
 	g_key_file_set_string(batch, group, "after", after);
+	if (created)
+		g_key_file_set_boolean(batch, group, "created", TRUE);
 	g_key_file_set_integer(batch, "change", "files", count + 1);
 	g_free(group);
 }
@@ -288,6 +291,13 @@ static gchar *record_snapshot(const ChangeBrowser *browser, const gchar *group, 
 	return text;
 }
 
+/* EN: Read the selected snapshot group/side from history browser data for inverse review.
+ * RU: Читает снимок group/side из выбранной записи истории data для обратного просмотра. */
+static gchar *inverse_snapshot(gpointer data, const gchar *group, const gchar *side)
+{
+	return record_snapshot(data, group, side);
+}
+
 /* EN: Open the archived file group in browser under parent. Return FALSE if snapshots are missing.
  * RU: Открывает снимки файла group из browser в окне parent. Возвращает FALSE при отсутствии снимков. */
 static gboolean compare_change_file(GtkWidget *parent, const ChangeBrowser *browser, const gchar *group)
@@ -337,6 +347,7 @@ static void change_selected(GtkComboBox *combo, gpointer data)
 	}
 	gtk_combo_box_set_active(GTK_COMBO_BOX(browser->files), 0);
 	gtk_dialog_set_response_sensitive(GTK_DIALOG(browser->dialog), GTK_RESPONSE_ACCEPT, count > 0);
+	gtk_dialog_set_response_sensitive(GTK_DIALOG(browser->dialog), GTK_RESPONSE_APPLY, count > 0);
 }
 
 /* EN: Show owned records from directory in a dialog attached to parent, preselect file_index if nonnegative, and compare the selected file.
@@ -346,7 +357,8 @@ static void show_change_records(GtkWidget *parent, gchar *directory, GPtrArray *
 	ChangeBrowser browser = {.directory = directory, .records = records};
 	browser.dialog = gtk_dialog_new_with_buttons(insight_tr("AI project changes"), GTK_WINDOW(parent),
 		GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Close"), GTK_RESPONSE_CLOSE,
-		insight_tr("Compare applied change"), GTK_RESPONSE_ACCEPT, NULL);
+		insight_tr("Compare applied change"), GTK_RESPONSE_ACCEPT,
+		insight_tr("Reverse selected AI changes…"), GTK_RESPONSE_APPLY, NULL);
 	gtk_widget_set_name(browser.dialog, "insight-ai-change-history");
 	gtk_window_set_default_size(GTK_WINDOW(browser.dialog), 660, 350);
 	GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(browser.dialog));
@@ -388,6 +400,7 @@ static void show_change_records(GtkWidget *parent, gchar *directory, GPtrArray *
 	{
 		gtk_text_buffer_set_text(browser.request, insight_tr("This project has no applied AI changes."), -1);
 		gtk_dialog_set_response_sensitive(GTK_DIALOG(browser.dialog), GTK_RESPONSE_ACCEPT, FALSE);
+		gtk_dialog_set_response_sensitive(GTK_DIALOG(browser.dialog), GTK_RESPONSE_APPLY, FALSE);
 	}
 	gtk_widget_show_all(browser.dialog);
 	gint response = gtk_dialog_run(GTK_DIALOG(browser.dialog));
@@ -399,6 +412,9 @@ static void show_change_records(GtkWidget *parent, gchar *directory, GPtrArray *
 			compare_change_file(parent, &browser, group);
 		}
 	}
+	else if (response == GTK_RESPONSE_APPLY && browser.record)
+		insight_ai_rollback_show(browser.dialog, browser.directory,
+			browser.selected->git ? browser.selected->identifier : NULL, browser.record, inverse_snapshot, &browser);
 	g_signal_handlers_disconnect_by_data(changes, &browser);
 	gtk_widget_destroy(browser.dialog);
 	g_clear_pointer(&browser.record, g_key_file_unref);

@@ -3,6 +3,9 @@
  * RU: Выполняет выбранные команды в отдельных рабочих копиях закрытого Git и хранит записи сборок. */
 #include "geany.h"
 #include "app.h"
+#include "build.h"
+#include "insight-ai-workspace.h"
+#include "insight-ai-change-git.h"
 #include "insight-experiment-git.h"
 #include "insight-experiment-run.h"
 #include "insight-i18n.h"
@@ -135,11 +138,10 @@ static gchar *build_directory(const gchar *files, const gchar *subdir)
 	return cwd;
 }
 
-/* EN: Run data for task, persisting its exact branch revision and output. object is unused.
- * RU: Выполняет data для task, сохраняя точную версию ветки и вывод. object не используется. */
-static void run_worker(GTask *task, G_GNUC_UNUSED gpointer object, gpointer data, GCancellable *cancel)
+/* EN: Execute and record run in its private detached checkout, allowing cancel to stop the command.
+ * RU: Выполняет и записывает run в отдельной копии, cancel останавливает команду. */
+static void execute_run(ExperimentRun *run, GCancellable *cancel)
 {
-	ExperimentRun *run = data;
 	gchar *tree = insight_experiment_worktree(run->directory, run->id, TRUE);
 	gchar *files = g_build_filename(tree, "files", NULL);
 	gchar *cwd = NULL;
@@ -174,7 +176,69 @@ static void run_worker(GTask *task, G_GNUC_UNUSED gpointer object, gpointer data
 	g_free(files);
 	g_free(cwd);
 	g_free(tree);
+}
+
+/* EN: Run command/subdir at commit of experiment id in directory, linking previous if given.
+ * cancel stops work. The returned status, record id and output belong to the caller.
+ * RU: Запускает command/subdir на commit эксперимента id в directory со ссылкой previous, если она задана.
+ * cancel останавливает запуск. Результат с ID, статусом и выводом принадлежит вызывающему. */
+InsightExperimentCheck insight_experiment_execute(const gchar *directory, const gchar *id, const gchar *commit,
+	const gchar *command, const gchar *subdir, const gchar *previous, GCancellable *cancel)
+{
+	ExperimentRun run = {.directory = (gchar *)directory, .experiment = (gchar *)id,
+		.tip = (gchar *)commit, .command = (gchar *)command, .subdir = (gchar *)(subdir ? subdir : ""),
+		.previous = (gchar *)previous, .id = g_uuid_string_random()};
+	execute_run(&run, cancel);
+	InsightExperimentCheck result = {run.id, run.log, run.status, run.recorded};
+	return result;
+}
+
+/* EN: Release the ID and output owned by check.
+ * RU: Освобождает ID и вывод из check. */
+void insight_experiment_check_clear(InsightExperimentCheck *check)
+{
+	g_free(check->id);
+	g_free(check->output);
+	*check = (InsightExperimentCheck){0};
+}
+
+/* EN: Execute data for task. object is unused; cancel stops its subprocess.
+ * RU: Выполняет data для task. object не используется, cancel останавливает процесс. */
+static void run_worker(GTask *task, G_GNUC_UNUSED gpointer object, gpointer data, GCancellable *cancel)
+{
+	ExperimentRun *run = data;
+	execute_run(run, cancel);
 	g_task_return_boolean(task, run->recorded);
+}
+
+/* EN: Expand configured project placeholders in value to paths inside a check checkout.
+ * RU: Заменяет подстановки проекта в value на пути внутри копии для проверки. */
+static gchar *expand_project_paths(const gchar *value)
+{
+	gchar **parts = g_strsplit(value ? value : "", "%p", -1);
+	gchar *project = g_strjoinv(".", parts);
+	g_strfreev(parts);
+	parts = g_strsplit(project, "%d", -1);
+	gchar *expanded = g_strjoinv(".", parts);
+	g_strfreev(parts);
+	g_free(project);
+	return expanded;
+}
+
+/* EN: Resolve the configured build slot for root. Return an allocated command and subdir.
+ * An absolute working directory outside root is unavailable.
+ * RU: Возвращает выделенную команду слота slot и subdir для root.
+ * Абсолютный рабочий каталог за пределами root отклоняется. */
+gchar *insight_experiment_configured_command(guint slot, const gchar *root, gchar **subdir)
+{
+	const gchar *command = build_get_current_menu_item(GEANY_GBG_NON_FT, slot, GEANY_BC_COMMAND);
+	const gchar *working = build_get_current_menu_item(GEANY_GBG_NON_FT, slot, GEANY_BC_WORKING_DIR);
+	gchar *expanded = expand_project_paths(working);
+	gchar *cwd = g_canonicalize_filename(*expanded ? expanded : ".", root);
+	*subdir = g_strcmp0(cwd, root) ? insight_ai_workspace_relative(root, cwd) : g_strdup("");
+	g_free(cwd);
+	g_free(expanded);
+	return *subdir ? expand_project_paths(command) : NULL;
 }
 
 /* EN: Replace object's progress view with the completed run from result. data is unused.
@@ -211,24 +275,20 @@ static void run_closed(GtkWidget *window, gpointer data)
 	g_cancellable_cancel(data);
 }
 
-/* EN: Run command in the committed experiment id under directory, relative to working_directory.
+/* EN: Run command at exact commit of experiment id in directory, relative to working_directory.
  * parent owns the view; previous identifies the check being rerun if present.
- * RU: Запускает command в сохранённом эксперименте id из directory с каталогом working_directory.
+ * RU: Запускает command на точном commit эксперимента id в directory из working_directory.
  * parent владеет окном, previous указывает проверку для повторного запуска. */
-void insight_experiment_run_start(GtkWidget *parent, const gchar *directory, const gchar *id, const gchar *command,
-	const gchar *working_directory, const gchar *previous)
+void insight_experiment_run_commit_start(GtkWidget *parent, const gchar *directory, const gchar *id,
+	const gchar *commit, const gchar *command, const gchar *working_directory, const gchar *previous)
 {
-	gchar *tip = insight_experiment_tip(directory, id);
-	if (!tip || !command || !*command)
-	{
-		g_free(tip);
+	if (!insight_private_git_object_id(commit) || !insight_experiment_id_valid(id) || !command || !*command)
 		return;
-	}
 	ExperimentRun *run = g_new0(ExperimentRun, 1);
 	run->directory = g_strdup(directory);
 	run->id = g_uuid_string_random();
 	run->experiment = g_strdup(id);
-	run->tip = tip;
+	run->tip = g_strdup(commit);
 	run->command = g_strdup(command);
 	run->subdir = g_strdup(working_directory ? working_directory : "");
 	run->previous = g_strdup(previous);
@@ -249,4 +309,17 @@ void insight_experiment_run_start(GtkWidget *parent, const gchar *directory, con
 	gtk_widget_show_all(window);
 	g_task_run_in_thread(task, run_worker);
 	g_object_unref(task);
+}
+
+
+/* EN: Run command at experiment id's current tip in directory under parent/subdirectory working_directory.
+ * previous links the check being rerun.
+ * RU: Запускает command на вершине id из directory в окне parent и папке working_directory.
+ * previous связывает запуск с предыдущей проверкой. */
+void insight_experiment_run_start(GtkWidget *parent, const gchar *directory, const gchar *id, const gchar *command,
+	const gchar *working_directory, const gchar *previous)
+{
+	gchar *tip = insight_experiment_tip(directory, id);
+	insight_experiment_run_commit_start(parent, directory, id, tip, command, working_directory, previous);
+	g_free(tip);
 }

@@ -10,6 +10,7 @@ GSubprocess *insight_private_git_spawn(const gchar *directory, const gchar *cons
 GSubprocess *insight_private_git_worktree(const gchar *directory, const gchar *worktree,
 	const gchar *const *args, GSubprocessFlags flags);
 gchar *insight_private_git_run(const gchar *directory, const gchar *const *args, const gchar *input);
+gboolean insight_private_git_object_id(const gchar *text);
 gboolean insight_private_git_ensure(const gchar *directory);
 
 gboolean insight_ai_change_git_store(const gchar *directory, GKeyFile *batch);

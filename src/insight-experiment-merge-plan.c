@@ -32,7 +32,7 @@ void insight_transfer_file_free(gpointer data)
 
 /* EN: Free a preview change data, including both endpoints of a rename.
  * RU: Освобождает правку data, включая обе стороны переименования. */
-static void free_change(gpointer data)
+void insight_transfer_change_free(gpointer data)
 {
 	TransferChange *change = data;
 	insight_transfer_file_free(change->primary);
@@ -69,7 +69,7 @@ static gboolean read_blob(const gchar *directory, const gchar *object, const gch
  * Return NULL on I/O or Git failure.
  * RU: Сливает ours, base и theirs через Git в directory. Возвращает текст UTF-8, отмечает конфликты.
  * При ошибке ввода-вывода или Git возвращает NULL. */
-static gchar *merge_text(const gchar *directory, const gchar *ours, const gchar *base,
+gchar *insight_transfer_merge_text(const gchar *directory, const gchar *ours, const gchar *base,
 	const gchar *theirs, gboolean *conflict)
 {
 	if (!strcmp(ours, base) || !strcmp(ours, theirs))
@@ -147,12 +147,12 @@ static void plan_change(TransferChange *change, const gchar *directory, const gc
 		}
 		else if (!base.text)
 		{
-			to->after.text = merge_text(directory, from->before.text, "", theirs.text, &change->conflict);
+			to->after.text = insight_transfer_merge_text(directory, from->before.text, "", theirs.text, &change->conflict);
 			change->unavailable = !to->after.text;
 		}
 		else
 		{
-			to->after.text = merge_text(directory, from->before.text, base.text, theirs.text, &change->conflict);
+			to->after.text = insight_transfer_merge_text(directory, from->before.text, base.text, theirs.text, &change->conflict);
 			change->unavailable = !to->after.text;
 		}
 	}
@@ -190,7 +190,7 @@ GPtrArray *insight_transfer_plan(const gchar *directory, const gchar *root, cons
 		gsize size;
 		const gchar *cursor = g_bytes_get_data(output, &size);
 		const gchar *end = size ? cursor + size : cursor;
-		plan = g_ptr_array_new_with_free_func(free_change);
+		plan = g_ptr_array_new_with_free_func(insight_transfer_change_free);
 		while (size && cursor < end)
 		{
 			const gchar *header = next_token(&cursor, end);

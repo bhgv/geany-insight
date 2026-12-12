@@ -6,6 +6,20 @@
 #include "document.h"
 #include <gio/gio.h>
 
+typedef struct
+{
+	gchar *id, *output;
+	gint status;
+	gboolean recorded;
+} InsightExperimentCheck;
+
+InsightExperimentCheck insight_experiment_execute(const gchar *directory, const gchar *id, const gchar *commit,
+	const gchar *command, const gchar *subdir, const gchar *previous, GCancellable *cancel);
+void insight_experiment_check_clear(InsightExperimentCheck *check);
+gchar *insight_experiment_configured_command(guint slot, const gchar *root, gchar **subdir);
+void insight_experiment_regression_start(GtkWidget *parent, const gchar *directory, const gchar *bad_id);
+void insight_experiment_run_commit_start(GtkWidget *parent, const gchar *directory, const gchar *id, const gchar *commit,
+	const gchar *command, const gchar *working_directory, const gchar *previous);
 void insight_experiment_run_start(GtkWidget *parent, const gchar *directory, const gchar *id, const gchar *command,
 	const gchar *working_directory, const gchar *previous);
 GtkWidget *insight_experiment_runs_page(const gchar *directory, gint64 first, gint64 last, const gchar *experiment);

@@ -6,10 +6,13 @@
 #include "build.h"
 #include "document.h"
 #include "insight-ai-drafts.h"
+#include "insight-ai-experiment.h"
 #include "insight-ai-search.h"
 #include "insight-ai-workspace.h"
 #include "insight-diff.h"
 #include "insight-experiment-git.h"
+#include "insight-experiment-graph.h"
+#include "insight-project-git.h"
 #include "insight-experiment-run.h"
 #include "insight-experiment-transfer.h"
 #include "insight-experiments.h"
@@ -238,6 +241,32 @@ static void restore_experiment(G_GNUC_UNUSED GtkButton *button, gpointer data)
 	g_object_ref(view->window);
 	insight_experiment_transfer_restore(view->window, view->project, view->root, view->directory);
 	g_object_unref(view->window);
+}
+
+/* EN: Reopen the selected branch's AI workflow from view. button is unused.
+ * RU: Открывает сохранённый сценарий ИИ выбранной ветки view. button не используется. */
+static void show_experiment_ai(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	ExperimentView *view = data;
+	const gchar *id = gtk_combo_box_get_active_id(GTK_COMBO_BOX(view->branches));
+	insight_ai_experiment_show(view->window, view->project, view->root, view->directory, id, FALSE);
+}
+
+/* EN: Compare the selected committed branch of data with its chosen peer. button is unused.
+ * RU: Сравнивает коммит выбранной ветки data с выбранной базой. button не используется. */
+static void compare_experiment_graphs(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	ExperimentView *view = data;
+	const gchar *id = gtk_combo_box_get_active_id(GTK_COMBO_BOX(view->branches));
+	const gchar *peer = gtk_combo_box_get_active_id(GTK_COMBO_BOX(view->against));
+	if (!id || !current_project(view->project, view->root))
+		return;
+	insight_project_git_flush();
+	gchar *left = insight_experiment_tip(view->directory, insight_experiment_id_valid(peer) ? peer : NULL);
+	gchar *right = insight_experiment_tip(view->directory, id);
+	insight_experiment_graph_show(view->window, view->directory, left, right, id, view->root, FALSE);
+	g_free(left);
+	g_free(right);
 }
 
 #include "insight-experiments-window.inc"

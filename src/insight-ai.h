@@ -19,6 +19,7 @@ void insight_ai_lookup(const gchar *,const gchar *,const gchar *);
 GtkWidget *insight_ai_open(const gchar *,const gchar *,GtkWidget *,InsightAiInsert,gpointer);
 void insight_ai_open_source_generator(InsightAiSourceMode mode);
 void insight_ai_editor_popup_init(void);
+void insight_ai_open_experiment(void);
 void insight_ai_open_project_selection(const gchar *origin, const gchar *context, const gchar *question);
 void insight_ai_open_source_diagnostics(const gchar *context, const gchar *question);
 void insight_ai_open_console_errors(const gchar *text, const gchar *directory);

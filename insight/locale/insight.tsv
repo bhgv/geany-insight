@@ -4280,3 +4280,70 @@ Include original AI requests	Включить исходные запросы к
 Include AI source excerpts	Включить фрагменты исходников до и после правок ИИ
 AI changes	Изменения ИИ
 Work report exported.	Отчёт о работе экспортирован.
+AI in an experiment…	ИИ в эксперименте…
+Continue in an AI experiment…	Продолжить в эксперименте ИИ…
+AI and experiments tutorial…	Практикум по ИИ и экспериментам…
+AI experiment	Эксперимент ИИ
+AI experiment review	Просмотр эксперимента ИИ
+The assistant uses the saved project snapshot.	Помощник использует сохранённый снимок проекта.
+Run the commands below after saving the AI changes	Запустить перечисленные команды после сохранения правок ИИ
+Generated changes will be saved in the experiment when the answer arrives.	После получения ответа правки будут сохранены в эксперименте.
+The AI returned no source changes for the experiment.	ИИ не предложил изменений исходников для эксперимента.
+Reopen the original project to continue the AI experiment.	Чтобы продолжить эксперимент ИИ, откройте исходный проект.
+The AI experiment changed since the request began.	Эксперимент ИИ изменился с момента отправки запроса.
+Could not save the AI experiment request.	Не удалось сохранить запрос эксперимента ИИ.
+Could not commit the AI experiment.	Не удалось создать коммит эксперимента ИИ.
+Could not commit or completely restore the AI experiment.	Не удалось сохранить коммит и полностью восстановить файлы эксперимента ИИ.
+The branch was saved, but its AI review record could not be finalized.	Ветка сохранена. Запись просмотра ИИ завершить не удалось.
+This branch has no saved AI experiment review.	Для этой ветки нет сохранённого просмотра эксперимента ИИ.
+The AI changes are saved in the experiment.	Правки ИИ сохранены в эксперименте.
+No build or test command is configured for this project.	Для проекта не настроена команда сборки или проверки.
+AI response	Ответ ИИ
+Configured checks passed.	Настроенные проверки пройдены.
+Review the failed or stopped checks before transferring.	Перед переносом просмотрите неудачные или остановленные проверки.
+Running the configured checks for this commit…	Выполняются настроенные проверки этого коммита…
+Run configured build and tests	Запустить настроенную сборку и тесты
+The experiment tip changed. Review it in Project experiments.	Вершина ветки изменилась. Откройте её в экспериментах проекта.
+The configured build directory is outside the project.	Настроенная рабочая папка сборки находится за пределами проекта.
+Compare committed graphs…	Сравнить графы коммитов…
+Review impact…	Оценить влияние…
+Review impact	Оценка влияния
+Find first failing revision…	Найти первый сбой…
+First failing revision %.12s	Первый сбой в коммите %.12s
+Could not classify revision %.12s	Не удалось проверить коммит %.12s
+Choose a passing ancestor within 128 commits on the first-parent history.	Выберите удачный коммит из 128 ближайших первых родителей.
+The stored failure did not reproduce.	Сохранённый сбой не воспроизвёлся.
+Replaying the check in commit order…	Проверки выполняются по порядку коммитов…
+Replay check	Повторить проверки по истории
+Choose the last passing check	Выберите последний удачный запуск
+No passing ancestor used this command within 128 commits.	Среди 128 ближайших предков нет успешного запуска этой команды.
+Select a failed check to locate its first failing revision.	Выберите неудачную проверку для поиска первого сбоя.
+Reverse selected AI changes…	Отменить выбранные правки ИИ…
+Preview inverse merge	Просмотр обратного слияния
+After the AI change	После правки ИИ
+Before the AI change	До правки ИИ
+Entire file	Весь файл
+Block %u · Line %u	Блок %u · Строка %u
+File or block	Файл или блок
+Reverse	Отменить
+Selected AI blocks reversed against the current saved project.	Выбранные обратные блоки совмещены с сохранённым кодом проекта.
+Select at least one file or block to reverse.	Отметьте хотя бы один файл или блок для отмены.
+No reversible source blocks from this entry belong to the active project.	В этой записи нет доступных для отмены блоков текущего проекта.
+Changes transferred. A restore point is available.	Изменения перенесены. Создана точка восстановления.
+Graph differences	Изменения графа
+All relationships	Все связи
+Dependency	Зависимость
+Variable write	Запись переменной
+Changed function	Изменённая функция
+Related caller	Связанный вызов
+Related test	Связанный тест
+Current revision	Текущая версия
+Baseline revision	Исходная версия
+Run configured tests	Запустить настроенные тесты
+Run configured build	Запустить настроенную сборку
+Could not read the selected Git snapshots.	Не удалось прочитать выбранные снимки Git.
+%u relationship changes · %u impact locations	Изменения связей: %u · Затронутые места: %u
+Lexical calls, literal dependencies and assignment sites.	Лексические вызовы, буквальные зависимости и места присваивания.
+ Some sources or locations exceed the analysis limits.	 Часть исходников или строк превышает лимит анализа.
+Save both revisions before comparing their graphs.	Сохраните обе версии перед сравнением графов.
+Reading committed sources for comparison…	Чтение исходников из коммитов…

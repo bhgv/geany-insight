@@ -7,6 +7,9 @@
 #include "insight-ai-search-results.h"
 #include "insight-ai-workspace.h"
 #include "insight-experiment-git.h"
+#include "insight-experiment-run.h"
+#include "insight-ai-experiment.h"
+#include "insight-project-git.h"
 #include "../insight/desktop/project_db.h"
 #include "insight-ai-changes.h"
 #include "insight-ai-actions.h"
@@ -35,9 +38,12 @@
 #define STATE "insight-ai-state"
 typedef struct { GtkWidget *window,*provider,*endpoint,*model,*key,*python,*context,*question,*answer,*command,*status,*send,*stop,*attach,*review,*insert;GtkWidget *owner;InsightAiInsert insert_cb;gpointer insert_data;gchar *base,*location;guint document;GString *history;InsightAiAnswer *response;GCancellable *cancel;gboolean busy,closed;GtkWidget *container,*attachments,*received,*turn_list,*file_add,*file_clear,*file_save;GPtrArray *files,*turns;InsightAiProfiles *profiles;GtkWidget *prompt_tools,*prompt_list,*frequent[4],*options,*prompt_page;gboolean prompt_sync;GPtrArray *prompts;gchar *prompt_path,*scope;
  InsightAiSourceMode source_mode;
- gboolean search_only;
+ gboolean search_only, ai_experiment, experiment_checks;
+ GtkWidget *to_experiment;
+ gchar *experiment_base;
+ GKeyFile *experiment_settings;
  GtkWidget *search_results;
- gchar *project_file, *project_root, *search_experiment, *search_root, *search_directory;
+ gchar *project_file, *project_root, *workspace_experiment, *workspace_root, *workspace_directory;
 } Assistant;
 typedef struct { gchar *endpoint,*model,*key,*python,*helper,*question,*context,*base,*history,*location,*attachments,*workspace;InsightAiAnswer *answer;gboolean source_files; } Request;
 typedef struct { GtkWidget *assistant;guint id;gchar *base,*location,*question; } Edit;
@@ -46,6 +52,8 @@ typedef InsightAiPrompt Prompt;
 static GList *terminal_assistants;
 static gboolean prompt_record(Assistant *,const gchar *);
 static const gchar *active_question(Assistant *);
+static void commit_ai_experiment(Assistant *a);
+static void continue_in_experiment(GtkButton *button, gpointer data);
 static GtkWindow *assistant_parent(Assistant *a) { return a->container ? GTK_WINDOW(gtk_widget_get_toplevel(a->container)):GTK_WINDOW(a->window); }
 static gchar *text(GtkWidget *view) { GtkTextBuffer *b=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));GtkTextIter a,z;gtk_text_buffer_get_bounds(b,&a,&z);return gtk_text_buffer_get_text(b,&a,&z,TRUE); }
 static void set_text(GtkWidget *view,const gchar *s) { gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)),s ? s:"",-1); }
@@ -91,9 +99,11 @@ static void assistant_free(gpointer p)
  g_free(a->location);
  g_free(a->project_file);
  g_free(a->project_root);
- g_free(a->search_experiment);
- g_free(a->search_root);
- g_free(a->search_directory);
+ g_free(a->workspace_experiment);
+ g_free(a->workspace_root);
+ g_free(a->workspace_directory);
+ g_free(a->experiment_base);
+ g_clear_pointer(&a->experiment_settings,g_key_file_unref);
  g_string_free(a->history,TRUE);
  g_ptr_array_unref(a->files);
  g_ptr_array_unref(a->turns);
@@ -177,11 +187,8 @@ static void save_received(GtkWidget *widget,gpointer data) {
 }
 static void answer_in_help(GtkWidget *,gpointer);
 static void move_widget(GtkWidget *widget,GtkWidget *box) { g_object_ref(widget);gtk_container_remove(GTK_CONTAINER(gtk_widget_get_parent(widget)),widget);gtk_box_pack_start(GTK_BOX(box),widget,FALSE,FALSE,0);g_object_unref(widget); }
-/* EN: Display the reply delivered in result for object. data is unused.
- * RU: Показывает ответ result для object. data не используется. */
-static void done(GObject *object,GAsyncResult *result,gpointer data) { (void)data;Assistant *a=g_object_get_data(object,STATE);Request *r=g_task_get_task_data(G_TASK(result));GError *e=NULL;gboolean ok=g_task_propagate_boolean(G_TASK(result),&e);if(a->closed) { g_clear_error(&e);return; }a->busy=FALSE;g_clear_object(&a->cancel);if(!ok) { gchar *draft=insight_ai_console_prompt(a->question);if(!*draft) insight_ai_console_set_prompt(a->question,r->question);g_free(draft);status(a,e->message);g_clear_error(&e);controls(a);return; }insight_ai_answer_free(a->response);a->response=r->answer;r->answer=NULL;AiTurn *turn=g_new0(AiTurn,1);turn->question=g_strdup(r->question);turn->answer=answer_copy(a->response);if(a->turns->len>=32) { gtk_combo_box_text_remove(GTK_COMBO_BOX_TEXT(a->turn_list),0);g_ptr_array_remove_index(a->turns,0); }g_ptr_array_add(a->turns,turn);gchar *short_question=g_utf8_substring(r->question,0,MIN((glong)80,g_utf8_strlen(r->question,-1)));gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(a->turn_list),short_question);g_free(short_question);gtk_combo_box_set_active(GTK_COMBO_BOX(a->turn_list),a->turns->len-1);display_answer(a);if(!g_strcmp0(a->scope,"program-help")) insight_help_answer(r->question,a->response->explanation);g_string_append_printf(a->history,"\nUSER: %s\nASSISTANT: %s\n",r->question,a->response->explanation);if(a->history->len>65536) g_string_truncate(a->history,0);status(a,a->source_mode ? (a->response->files && a->response->files->len ?
-  "Source files ready for review." : a->response->operation ? "Project analysis ready." : "The assistant returned an explanation without generated files.") :
-  "Answer ready. Review commands and code changes before using them.");controls(a);if(!a->search_only && a->response->operation && *a->response->operation) insight_ai_project_action(a->project_file,a->project_root,a->response->operation); }
+#include "insight-ai-response.inc"
+
 static void save_settings(Assistant *a) { insight_ai_profiles_save_current(a->profiles); GKeyFile *k=g_key_file_new();g_key_file_set_integer(k,"assistant","provider",gtk_combo_box_get_active(GTK_COMBO_BOX(a->provider)));g_key_file_set_string(k,"assistant","endpoint",gtk_entry_get_text(GTK_ENTRY(a->endpoint)));g_key_file_set_string(k,"assistant","model",gtk_entry_get_text(GTK_ENTRY(a->model)));g_key_file_set_string(k,"assistant","python",gtk_entry_get_text(GTK_ENTRY(a->python)));gsize n;gchar *data=g_key_file_to_data(k,&n,NULL),*path=settings_path();GFile *file=g_file_new_for_path(path);g_file_replace_contents(file,data,n,NULL,FALSE,G_FILE_CREATE_PRIVATE,NULL,NULL,NULL);g_object_unref(file);g_free(data);g_free(path);g_key_file_unref(k); }
 /* EN: Send the assistant from p's visible prompt and selected context. widget is unused.
  * RU: Отправляет запрос видимый в помощнике из p и выбранный контекст. widget не используется. */
@@ -228,8 +235,8 @@ static void send_question(G_GNUC_UNUSED GtkWidget *widget,gpointer p)
    r->location=insight_ai_workspace_relative(a->project_root,a->location);
   }
   if(same)
-   r->workspace = a->search_experiment ?
-    insight_ai_workspace_experiment(a->search_root,a->search_directory,a->search_experiment,&error) :
+   r->workspace = a->workspace_experiment ?
+    insight_ai_workspace_experiment(a->workspace_root,a->workspace_directory,a->workspace_experiment,&error) :
     insight_ai_workspace_capture(a->project_root,a->location,&error);
   if(!r->workspace)
   {
@@ -322,6 +329,11 @@ static void review_generated_sources(G_GNUC_UNUSED GtkWidget *widget,gpointer da
  Assistant *a=data;
  if(a->search_only || a->closed || a->busy || !a->response || !a->response->files || !a->response->files->len)
   return;
+ if(a->ai_experiment)
+ {
+  commit_ai_experiment(a);
+  return;
+ }
  GtkWidget *window=g_object_ref(a->window);
  GPtrArray *files=g_ptr_array_ref(a->response->files);
  gboolean opened=FALSE;
@@ -381,6 +393,11 @@ static GtkWidget *open_project_assistant(InsightAiSourceMode mode,const gchar *c
   "Describe the project or the new files, then review the reply before creating them.");
  if(mode==INSIGHT_AI_EDIT_PROJECT)
  {
+  a->to_experiment = gtk_button_new_with_label(insight_tr("Continue in an AI experiment…"));
+  gtk_widget_set_name(a->to_experiment, "insight-ai-continue-experiment");
+  gtk_box_pack_start(GTK_BOX(gtk_widget_get_parent(a->send)), a->to_experiment, FALSE, FALSE, 0);
+  g_signal_connect(a->to_experiment, "clicked", G_CALLBACK(continue_in_experiment), a);
+  gtk_widget_show(a->to_experiment);
   GtkWidget *console = gtk_widget_get_parent(a->answer);
   GtkWidget *box = gtk_widget_get_parent(console);
   gint position = 0;
@@ -471,3 +488,4 @@ GtkWidget *insight_ai_tools_menu(void)
 }
 
 #include "insight-ai-launch-search.inc"
+#include "insight-ai-experiment-launch.inc"

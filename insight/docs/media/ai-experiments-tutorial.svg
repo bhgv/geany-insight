@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="276" viewBox="0 0 760 276" role="img">
+  <title>AI experiments in private Git / Эксперименты ИИ в закрытом Git</title>
+  <rect width="760" height="276" rx="14" fill="#eff3f7"/>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <path d="M1 1L6 3.5L1 6" fill="none" stroke="#326082" stroke-width="1.2"/>
+    </marker>
+  </defs>
+  <g fill="#fff" stroke="#aac1d2" stroke-width="1.5">
+    <rect x="22" y="33" width="205" height="75" rx="10"/>
+    <rect x="276" y="33" width="205" height="75" rx="10"/>
+    <rect x="533" y="33" width="205" height="75" rx="10"/>
+    <rect x="276" y="173" width="205" height="75" rx="10"/>
+    <rect x="533" y="173" width="205" height="75" rx="10"/>
+  </g>
+  <g fill="none" stroke="#326082" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M228 70h40"/>
+    <path d="M482 70h43"/>
+    <path d="M634 109v55"/>
+    <path d="M379 109v55"/>
+    <path d="M482 210h43"/>
+  </g>
+  <g font-family="sans-serif" font-size="16" fill="#17344c" text-anchor="middle">
+    <text x="124" y="63">Request or diagnostic</text>
+    <text x="124" y="87">Запрос или ошибка</text>
+    <text x="378" y="63">Private experiment</text>
+    <text x="378" y="87">Закрытая ветка</text>
+    <text x="635" y="63">Checks at the commit</text>
+    <text x="635" y="87">Проверки коммита</text>
+    <text x="378" y="203">Diff and impact</text>
+    <text x="378" y="227">Дифф и влияние</text>
+    <text x="635" y="203">Transfer and restore</text>
+    <text x="635" y="227">Перенос и откат</text>
+  </g>
+</svg>

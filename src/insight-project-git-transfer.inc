@@ -41,7 +41,7 @@ static GPtrArray *copy_transfer(const GPtrArray *files, gboolean restore)
  * RU: Записывает все записи job в один закрытый коммит Git и возвращает результат. */
 static gboolean save_transfer(StateJob *job)
 {
-	StateImport state = start_import(job, job->restore ? "Restore experiment transfer\n" : "Merge experiment changes\n");
+	StateImport state = start_import(job, job->restore ? "Restore experiment transfer\n" : "Apply reviewed project transfer\n");
 	for (guint n = 0; n < job->transfer->len; n++)
 	{
 		TransferEntry *entry = job->transfer->pdata[n];

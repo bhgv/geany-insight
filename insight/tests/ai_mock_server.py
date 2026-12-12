@@ -95,6 +95,20 @@ class Handler(BaseHTTPRequestHandler):
         if data['model'] == 'project-native-flow':
             answer = {'explanation': 'Opening the native control-flow graph.',
                       'action': {'kind': 'control-flow', 'at': {'path': 'source.c', 'line': 5}}}
+        if data['model'] in ('roadmap-repair', 'roadmap-working'):
+            messages = data['messages']
+            initial = json.loads(messages[1]['content'])
+            if data['model'] == 'roadmap-repair':
+                assert 'score needs repair' in initial['console']
+            if len(messages) == 3:
+                answer = {'read': ['source.c']}
+            else:
+                source = json.loads(messages[-1]['content'])['requested_sources'][0]['text']
+                assert 'return helper_function();' in source
+                changed = source.replace('old.h', 'new.h').replace('    return helper_function();',
+                                          '    int value = 2;\n    return value;').replace('    return 7;', '    return 42;')
+                answer = {'explanation': 'Updated the two independent functions.',
+                          'files': [{'path': 'source.c', 'text': changed}]}
         if data['model'] == 'experiment-fix':
             content = json.loads(data['messages'][1]['content'])
             assert 'fixture failure' in content['console']

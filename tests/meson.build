@@ -863,6 +863,9 @@ test('Insight AI editor popup and durable change history GUI', editor_ai_test,
 test('Insight AI source diagrams and local work reports GUI', editor_ai_test,
  args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--actions'], timeout: 60, is_parallel: false)
 
+test('Insight isolated AI experiment, regression, graphs and selected inverse GUI', editor_ai_test,
+ args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--roadmap'], timeout: 65, is_parallel: false)
+
 replace_files_test = executable('test_insight_replace_files', '../insight/tests/replace_files_test.c', '../insight/desktop/replace_files.c', '../insight/desktop/source_mask.c', include_directories: include_directories('../insight/desktop'), dependencies: deps, c_args: ['-UNDEBUG'])
 test('Insight bounded Replace Files plans', replace_files_test, timeout: 35)
 replace_files_gui_test = executable('test_insight_replace_files_gui', '../insight/tests/replace_files_gui_test.c', dependencies: test_deps)
