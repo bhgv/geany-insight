@@ -15,14 +15,25 @@ static const gchar *flow_source =
 static const gchar *class_path = "class_origin.cpp";
 static const gchar *class_base_path = "class_base.hpp";
 static const gchar *definition_path = "class_impl.cpp";
-static const gchar *definition_text = "#include \"class_base.hpp\"\nint Core::counter = 7;\n";
+static const gchar *definition_text =
+	"#include \"class_base.hpp\"\n"
+	"int Core::counter = 7;\n"
+	"int Core::reset(int value) { return value; }\n"
+	"int Core::dispatch(int value) { return value; }\n";
+static const gchar *other_definition_path = "class_other.cpp";
+static const gchar *other_definition_text =
+	"#include \"class_base.hpp\"\n"
+	"int Core::reset(double value) const { return static_cast<int>(value); }\n";
 static const gchar *class_origin_text =
 	"#include \"class_base.hpp\"\n"
-	"struct Engine : Core {};\n";
+	"struct Engine : Core { int dispatch(int value) override { return value + 1; } };\n";
 static const gchar *class_base_text =
 	"class Monitor;\n"
 	"struct Core {\n"
 	"    int reset() { return 1; }\n"
+	"    int reset(int value);\n"
+	"    int reset(double value) const;\n"
+	"    virtual int dispatch(int value);\n"
 	"    int timeout;\n"
 	"    int retries;\n"
 	"    static int counter;\n"
@@ -63,6 +74,9 @@ static void ai_actions_prepare_sources(void)
 		"struct Other { static int counter; };\nint Other::counter = 1;\n", -1, NULL));
 	g_free(implementation);
 	g_free(unrelated);
+	gchar *other_definition = g_build_filename(root, other_definition_path, NULL);
+	g_assert_true(g_file_set_contents(other_definition, other_definition_text, -1, NULL));
+	g_free(other_definition);
 #endif
 }
 
@@ -111,10 +125,14 @@ static void assert_ai_class_result(GtkWidget *inspector)
 	gboolean found = gtk_tree_model_get_iter_first(model, &row);
 	while (found)
 	{
-		gchar *name, *owner;
-		gtk_tree_model_get(model, &row, 0, &name, 1, &owner, -1);
+		gchar *name, *owner, *type;
+		gtk_tree_model_get(model, &row, 0, &name, 1, &owner, 2, &type, -1);
 		gboolean match = !g_strcmp0(name, "reset") && !g_strcmp0(owner, method_owner);
-		g_string_append_printf(candidates, "%s from %s; ", name, owner);
+#ifdef HAVE_CLANG_CPP
+		match = match && (!g_strcmp0(type, "int ()") || !g_strcmp0(type, "int (void)"));
+#endif
+		g_string_append_printf(candidates, "%s %s from %s; ", type, name, owner);
+		g_free(type);
 		g_free(name);
 		g_free(owner);
 		if (match)
@@ -169,6 +187,57 @@ static void assert_ai_duplicate_definition(GtkWidget *inspector)
 	gtk_tree_path_free(target);
 	g_assert_true(g_str_has_suffix(document_get_current()->file_name, class_base_path));
 }
+
+/* EN: Activate item named name with type in tree and check its destination path, line and token.
+ * RU: Открывает строку name с типом type в tree и проверяет path, line и token перехода. */
+static void expect_method_source(GtkTreeView *tree, const gchar *name, const gchar *type,
+	const gchar *path, gint line, const gchar *token)
+{
+	GtkTreeModel *model = gtk_tree_view_get_model(tree);
+	GtkTreeIter row;
+	for (gboolean has_row = gtk_tree_model_get_iter_first(model, &row); has_row;
+		has_row = gtk_tree_model_iter_next(model, &row))
+	{
+		gchar *symbol, *signature;
+		gtk_tree_model_get(model, &row, 0, &symbol, 2, &signature, -1);
+		gboolean match = !g_strcmp0(symbol, name) && !g_strcmp0(signature, type);
+		g_free(symbol);
+		g_free(signature);
+		if (!match)
+			continue;
+
+		GtkTreePath *target = gtk_tree_model_get_path(model, &row);
+		gtk_tree_view_row_activated(tree, target, gtk_tree_view_get_column(tree, 0));
+		gtk_tree_path_free(target);
+		GeanyDocument *destination = document_get_current();
+		g_assert_true(g_str_has_suffix(destination->file_name, path));
+		g_assert_cmpint(sci_get_current_line(destination->editor->sci), ==, line);
+		gchar *selection = sci_get_selection_contents(destination->editor->sci);
+		g_assert_cmpstr(selection, ==, token);
+		g_free(selection);
+		return;
+	}
+	g_error("Missing class member %s with type %s", name, type);
+}
+
+/* EN: Verify inspector opens the requested method list and navigates to distinct overload and override sources.
+ * RU: Проверяет вкладку методов inspector и переходы к разным исходникам перегрузок и переопределений. */
+static void assert_ai_method_definitions(GtkWidget *inspector)
+{
+	GtkTreeView *methods = GTK_TREE_VIEW(named(inspector, "insight-class-inspector-methods"));
+	GtkNotebook *tabs = GTK_NOTEBOOK(named(inspector, "insight-class-inspector-tabs"));
+	gint methods_page = gtk_notebook_page_num(tabs, gtk_widget_get_parent(GTK_WIDGET(methods)));
+	g_assert_cmpint(gtk_notebook_get_current_page(tabs), ==, methods_page);
+	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(methods), NULL), ==, 3);
+	expect_method_source(methods, "reset", "int (int)", definition_path, 2, "reset");
+	expect_method_source(methods, "reset", "int (double) const", other_definition_path, 1, "reset");
+
+	gtk_entry_set_text(GTK_ENTRY(named(inspector, "insight-class-inspector-filter")), "");
+	GtkTreeView *chains = GTK_TREE_VIEW(named(inspector, "insight-class-inspector-chains"));
+	gtk_notebook_set_current_page(tabs, gtk_notebook_page_num(tabs, gtk_widget_get_parent(GTK_WIDGET(chains))));
+	expect_method_source(chains, "Core::dispatch", "int (int)", definition_path, 3, "dispatch");
+}
+
 #endif
 
 /* EN: Drive typed assistant actions in the running fixture. data is unused.
@@ -291,7 +360,7 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 			gtk_widget_destroy(inspector);
 #ifdef HAVE_CLANG_CPP
 			gchar *duplicate = g_build_filename(root, "class_duplicate.cpp", NULL);
-			g_assert_true(g_file_set_contents(duplicate, definition_text, -1, NULL));
+			g_assert_true(g_file_set_contents(duplicate, "#include \"class_base.hpp\"\nint Core::counter = 9;\n", -1, NULL));
 			g_free(duplicate);
 			break;
 #else
@@ -316,6 +385,17 @@ static gboolean ai_actions_step(G_GNUC_UNUSED gpointer data)
 			if (g_object_get_data(G_OBJECT(inspector), "insight-class-inspector-busy"))
 				return G_SOURCE_CONTINUE;
 			assert_ai_duplicate_definition(inspector);
+			gtk_widget_destroy(inspector);
+			project_send("project-method", "Show the definitions of Engine's inherited reset overloads.");
+			break;
+		}
+		case 10:
+		{
+			GtkWidget *inspector = top("insight-class-inspector-window");
+			g_assert_nonnull(inspector);
+			if (g_object_get_data(G_OBJECT(inspector), "insight-class-inspector-busy"))
+				return G_SOURCE_CONTINUE;
+			assert_ai_method_definitions(inspector);
 			gtk_widget_destroy(inspector);
 			gtk_widget_destroy(review);
 			return finish_context_history();

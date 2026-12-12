@@ -16,6 +16,7 @@ static void class_row_free(gpointer data)
     g_free(row->detail);
     g_free(row->path);
     g_free(row->definition_usr);
+    g_free(row->definition_owner);
     g_free(row);
 }
 

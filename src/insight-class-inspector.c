@@ -22,7 +22,7 @@
 #define CLASS_STATE "insight-class-inspector-state"
 #define SEND(s,m,w,l) scintilla_send_message(s,m,w,l)
 enum { CLASS_NAME, CLASS_OWNER, CLASS_SIGNATURE, CLASS_STATUS, CLASS_LOCATION, CLASS_ROW, CLASS_COLUMNS };
-enum { CLASS_DATA_PAGE = 5, CLASS_PAGE_COUNT };
+enum { CLASS_PAGE_COUNT = INSIGHT_CLASS_DATA + 1 };
 typedef struct {
     GtkWidget *window, *query, *inspect, *stop, *status, *friends, *open, *drill, *filter, *preview_label, *tabs;
     GtkWidget *tables[CLASS_PAGE_COUNT];
@@ -34,19 +34,20 @@ typedef struct {
     GHashTable *inputs;
     gchar *origin, *project;
     guint origin_id, caret;
-    gboolean python, busy, closed, setting, dirty, show_data;
+    gboolean python, busy, closed, setting, dirty;
+    InsightClassPage initial_page;
     guint64 serial;
     guint retry_source;
     gint64 retry_until;
     GCancellable *cancel;
 } ClassView;
 typedef struct {
-    gchar *origin, *query, *root, *resources;
+    gchar *origin, *query, *root, *resources, *member_filter;
     GPtrArray *paths;
     GHashTable *inputs;
     guint64 serial;
     guint caret;
-    gboolean python;
+    gboolean python, prefer_methods;
     InsightClassReport *report;
     InsightReportSnapshot *scope;
 } ClassJob;
@@ -144,7 +145,7 @@ static void class_stop(GtkWidget *widget, gpointer data)
 
 #include "insight-class-inspector/sources.inc"
 #include "insight-class-inspector/review.inc"
-#include "insight-class-inspector/static-definitions.inc"
+#include "insight-class-inspector/project-definitions.inc"
 #include "insight-class-inspector/jobs.inc"
 #include "insight-class-inspector/window.inc"
 

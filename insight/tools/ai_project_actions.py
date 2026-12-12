@@ -18,7 +18,8 @@ For a project investigation or report, include one optional action object with o
 call-paths: kind, from and to (each {symbol} or {path,line}), branches (true for branch conditions).
 control-flow: kind, at {path,line} inside a C-like function.
 class-inspector: kind, path (C++ or Python source), symbol (qualified class),
-show_data (true for C++ instance fields and static data origins), member_filter (optional name to display).
+show_data (true for C++ instance fields and static data origins), show_methods (true for method definitions),
+member_filter (optional member name, without parameters; overloads have separate signatures).
 relation-graph: kind, symbol, relation (references, definitions, members, bases or derived).
 source-graph: kind, title, nodes [{id,label,path,line}], edges [{from,to,label}]. Use for variable
 writes/reads, data processing and custom diagrams. Read each node's file first. Distinguish inferred edges.
@@ -126,8 +127,9 @@ def encode_action(action, workspace):
         if path not in workspace.allowed:
             raise ValueError('Choose a C++ or Python source in the indexed project.')
         args.update(path=path, symbol=field(action.get('symbol'), 240),
-                    show_data='true' if action.get('show_data') is True else 'false')
-        if args['show_data'] == 'true' and action.get('member_filter'):
+                    show_data='true' if action.get('show_data') is True else 'false',
+                    show_methods='true' if action.get('show_methods') is True else 'false')
+        if 'true' in (args['show_data'], args['show_methods']) and action.get('member_filter'):
             args['member_filter'] = field(action['member_filter'], 240)
     elif kind == 'relation-graph':
         relation = field(action.get('relation'), 24)

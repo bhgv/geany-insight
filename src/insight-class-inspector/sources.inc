@@ -94,6 +94,10 @@ static gboolean class_capture(ClassView *view, ClassJob *job, GError **error)
         insight_report_snapshot_unref(scope);
         return valid;
     }
+    const gchar *filter = gtk_entry_get_text(GTK_ENTRY(view->filter));
+    job->member_filter = *filter ? g_strdup(filter) : NULL;
+    job->prefer_methods = view->initial_page == INSIGHT_CLASS_METHODS ||
+        gtk_notebook_get_current_page(GTK_NOTEBOOK(view->tabs)) == INSIGHT_CLASS_METHODS;
     gchar *base = app->project ? project_get_base_path() : NULL;
     job->root = base ? utils_get_utf8_from_locale(base) : g_path_get_dirname(job->origin);
     g_free(base);
@@ -101,7 +105,7 @@ static gboolean class_capture(ClassView *view, ClassJob *job, GError **error)
     {
         GError *pending = NULL;
         job->scope = insight_workbench_source_snapshot(&pending);
-        if (!job->scope && view->show_data && g_get_monotonic_time() < view->retry_until &&
+        if (!job->scope && view->initial_page != INSIGHT_CLASS_ANCESTRY && g_get_monotonic_time() < view->retry_until &&
             g_error_matches(pending, G_IO_ERROR, G_IO_ERROR_BUSY))
         {
             g_propagate_error(error, pending);

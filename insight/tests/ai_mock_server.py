@@ -75,12 +75,14 @@ class Handler(BaseHTTPRequestHandler):
                                      'nodes': [{'id': 'write', 'label': 'Initialize', 'path': 'source.c', 'line': 1},
                                                {'id': 'read', 'label': 'Use', 'path': 'helper.c', 'line': 1}],
                                      'edges': [{'from': 'write', 'to': 'read', 'label': 'When enabled'}]}}
-        if data['model'] == 'project-class':
+        if data['model'] in ('project-class', 'project-method'):
             files = json.loads(data['messages'][2]['content'])['project_files']
             origin = next(path for path in files if path.startswith('class_origin.'))
+            methods = data['model'] == 'project-method'
             answer = {'explanation': 'Opening the native class inspector.',
                       'action': {'kind': 'class-inspector', 'path': origin, 'symbol': 'Engine',
-                                 'show_data': origin.endswith('.cpp'), 'member_filter': 'counter'}}
+                                 'show_data': origin.endswith('.cpp') and not methods,
+                                 'show_methods': methods, 'member_filter': 'reset' if methods else 'counter'}}
         if data['model'] == 'project-format':
             messages = data['messages']
             if len(messages) == 3:

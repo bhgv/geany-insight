@@ -54,9 +54,12 @@
                 break;
             }
             std::string owner = name(method->getParent()) + "::" + method->getNameAsString();
-            std::string target = name(base->getParent()) + "::" + base->getNameAsString();
+            std::string declaring_class = name(base->getParent());
+            std::string target = declaring_class + "::" + base->getNameAsString();
             auto *row = insight_class_row_new(target.c_str(), owner.c_str(), base->getType().getAsString().c_str(), "Overrides");
-            locate(row, base->getDefinition() ? base->getDefinition()->getLocation() : base->getLocation());
+            locate_member(row, base, base->getDefinition());
+            if (!row->has_definition && row->definition_usr)
+                row->definition_owner = g_strdup(declaring_class.c_str());
             g_ptr_array_add(report->chains, row);
         }
     }
@@ -128,7 +131,7 @@
                 if (method->hasAttr<clang::FinalAttr>())
                     detail += " final";
                 row->detail = g_strdup(detail.c_str());
-                locate(row, method->getDefinition() ? method->getDefinition()->getLocation() : method->getLocation());
+                locate_member(row, method, method->getDefinition());
                 g_ptr_array_add(report->methods, row);
                 override_rows(method);
             }

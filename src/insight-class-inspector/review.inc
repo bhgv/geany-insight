@@ -23,8 +23,10 @@ static void class_preview(ClassView *view, InsightClassRow *row)
         SEND(view->preview, SCI_SETSEL, row->begin, row->end);
         SEND(view->preview, SCI_SCROLLCARET, 0, 0);
     }
-    gchar *label = row ? g_strdup_printf("%s • %s:%u • %s", row->owner ? row->owner : "",
-        row->path ? row->path : "", row->line, row->detail ? insight_tr(row->detail) : "") : g_strdup("");
+    const gchar *note = row && row->definition_note ? insight_tr(row->definition_note) : NULL;
+    gchar *label = row ? g_strdup_printf("%s • %s:%u%s%s%s%s", row->owner ? row->owner : "",
+        row->path ? row->path : "", row->line, row->detail ? " • " : "", row->detail ? insight_tr(row->detail) : "",
+        note ? " • " : "", note ? note : "") : g_strdup("");
     gtk_label_set_text(GTK_LABEL(view->preview_label), label);
     g_free(label);
 }
@@ -128,10 +130,10 @@ static void class_populate(ClassView *view)
         }
     gtk_notebook_set_current_page(GTK_NOTEBOOK(view->tabs), 0);
     class_tree(view);
-    if (view->show_data)
+    if (view->initial_page != INSIGHT_CLASS_ANCESTRY)
     {
-        view->show_data = FALSE;
-        gtk_notebook_set_current_page(GTK_NOTEBOOK(view->tabs), CLASS_DATA_PAGE);
+        gtk_notebook_set_current_page(GTK_NOTEBOOK(view->tabs), view->initial_page);
+        view->initial_page = INSIGHT_CLASS_ANCESTRY;
     }
     gchar *message = g_strdup_printf("%s • %s • %s\n%s", view->report->name, view->report->language,
         insight_tr(view->report->partial ? "Partial inspection — see row states" : "Captured declaration analysis"),

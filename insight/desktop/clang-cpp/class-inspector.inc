@@ -159,6 +159,21 @@ public:
         g_free(path);
     }
 
+    /* EN: Capture member's declaration identity and location in row, preferring definition when present.
+     * RU: Сохраняет в row идентичность и положение member, выбирая definition при наличии. */
+    void locate_member(InsightClassRow *row, const clang::NamedDecl *member, const clang::NamedDecl *definition)
+    {
+        if ((llvm::isa<clang::VarDecl>(member) || llvm::isa<clang::CXXMethodDecl>(member)) &&
+            member->isExternallyVisible())
+        {
+            llvm::SmallString<160> identity;
+            if (!clang::index::generateUSRForDecl(member->getCanonicalDecl(), identity))
+                row->definition_usr = g_strndup(identity.data(), identity.size());
+        }
+        row->has_definition = definition != nullptr;
+        locate(row, definition ? definition->getLocation() : member->getLocation());
+    }
+
     /* EN: Return the declared access label for access; inheritance access remains an independently displayed base-edge property.
      * RU: Возвращает метку объявленного доступа access; доступ наследования показывается отдельно как свойство ребра базы. */
     const char *access(clang::AccessSpecifier access)

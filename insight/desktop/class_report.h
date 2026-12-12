@@ -6,11 +6,12 @@
 #include <gio/gio.h>
 G_BEGIN_DECLS
 typedef struct {
-    gchar *name, *owner, *signature, *state, *detail, *path, *definition_usr;
+    gchar *name, *owner, *signature, *state, *detail, *path, *definition_usr, *definition_owner;
+    const gchar *definition_note;
     gint parent;
     guint line, column;
     gsize begin, end;
-    gboolean static_definition, project_definition;
+    gboolean has_definition, project_definition;
 } InsightClassRow;
 typedef struct {
     gchar *name, *language, *notice;

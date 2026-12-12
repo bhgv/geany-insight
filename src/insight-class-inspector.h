@@ -5,6 +5,14 @@
 #define INSIGHT_CLASS_INSPECTOR_H
 #include <gtk/gtk.h>
 struct GeanyDocument;
-void insight_class_inspector_query(struct GeanyDocument *doc, const gchar *query, gboolean show_data, const gchar *member_filter);
+typedef enum
+{
+    INSIGHT_CLASS_ANCESTRY = 0,
+    INSIGHT_CLASS_METHODS = 1,
+    INSIGHT_CLASS_DATA = 5
+} InsightClassPage;
+
+void insight_class_inspector_query(struct GeanyDocument *doc, const gchar *query,
+    InsightClassPage page, const gchar *member_filter);
 void insight_class_inspector_init(GtkWidget *);
 #endif

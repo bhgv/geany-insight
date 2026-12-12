@@ -136,9 +136,13 @@ static gboolean open_class(GKeyFile *action, const gchar *root)
 			document_open_file(native, FALSE, NULL, NULL);
 	if (DOC_VALID(doc))
 	{
-		gboolean show_data = g_key_file_get_boolean(action, "action", "show_data", NULL);
-		gchar *member_filter = show_data ? action_field(action, "member_filter", 240) : NULL;
-		insight_class_inspector_query(doc, symbol, show_data, member_filter);
+		InsightClassPage page = INSIGHT_CLASS_ANCESTRY;
+		if (g_key_file_get_boolean(action, "action", "show_data", NULL))
+			page = INSIGHT_CLASS_DATA;
+		else if (g_key_file_get_boolean(action, "action", "show_methods", NULL))
+			page = INSIGHT_CLASS_METHODS;
+		gchar *member_filter = page != INSIGHT_CLASS_ANCESTRY ? action_field(action, "member_filter", 240) : NULL;
+		insight_class_inspector_query(doc, symbol, page, member_filter);
 		g_free(member_filter);
 	}
 	g_free(relative);

@@ -12,6 +12,7 @@ static void class_job_free(gpointer data)
     g_free(job->query);
     g_free(job->root);
     g_free(job->resources);
+    g_free(job->member_filter);
     g_hash_table_unref(job->inputs);
     g_ptr_array_unref(job->paths);
     g_clear_pointer(&job->scope, insight_report_snapshot_unref);
