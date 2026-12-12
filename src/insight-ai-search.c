@@ -217,7 +217,7 @@ static void open_ai_search(G_GNUC_UNUSED GtkMenuItem *item, GtkEntry *entry)
 	gchar *query = g_utf8_substring(gtk_entry_get_text(entry), 0,
 		MIN(1024, g_utf8_strlen(gtk_entry_get_text(entry), -1)));
 	const gchar *instruction = scope == INSIGHT_AI_SEARCH_PROJECT && app->project ?
-		"Find relevant matches in the indexed project. Report file paths and line numbers. Do not edit files." :
+		"Find relevant matches in the indexed project. Read the matched sources and return a search-results action with their locations. Do not edit files." :
 		"Find matches in the provided search context. If there is not enough context, suggest a precise query for this search.";
 	gchar *question = g_strdup_printf("%s\n\n%s", insight_tr(instruction), query);
 	insight_ai_open_search(parent, scope == INSIGHT_AI_SEARCH_PROJECT && app->project,

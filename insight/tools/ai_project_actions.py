@@ -23,6 +23,7 @@ member_filter (optional member name, without parameters; overloads have separate
 relation-graph: kind, symbol, relation (references, definitions, members, bases or derived).
 source-graph: kind, title, nodes [{id,label,path,line}], edges [{from,to,label}]. Use for variable
 writes/reads, data processing and custom diagrams. Read each node's file first. Distinguish inferred edges.
+search-results: kind, matches [{path,line,label}]. Read each matched file before returning its locations.
 work-report: kind, start and end (YYYY-MM-DD, today or yesterday, inclusive). The editor supplies Git counts.
 When finished return JSON with explanation (include causes and file:line references) and files
 (an array of up to 16 objects with path and complete UTF-8 text). New paths are relative to the project root.
@@ -66,6 +67,43 @@ def report_date(value):
     return value
 
 
+# EN: Validate item against exact workspace reads, caching validated line counts in lines.
+# RU: Сверяет item со снимками workspace и сохраняет проверенное число строк в lines.
+def captured_location(item, workspace, lines):
+    path = field(item.get('path'), 512)
+    line = item.get('line')
+    if path not in workspace.read_sources:
+        raise ValueError('Read the project sources before returning their locations.')
+    digest = workspace.read_sources[path]
+    if path not in lines:
+        content = workspace.contents(path)
+        if hashlib.sha256(content.encode('utf-8')).hexdigest() != digest:
+            raise ValueError('A source changed after it was read.')
+        lines[path] = len(re.split(r'\r\n?|\n', content))
+    if type(line) is not int or not 1 <= line <= lines[path]:
+        raise ValueError('Invalid source line.')
+    return {'path': path, 'line': str(line), 'label': field(item.get('label'), 200), 'digest': digest}
+
+
+# EN: Encode up to 48 distinct search matches from action against captured workspace reads in groups.
+# RU: Кодирует в groups до 48 уникальных совпадений action по снимкам workspace.
+def search_results(action, workspace, groups):
+    matches = action.get('matches')
+    if not isinstance(matches, list) or not 1 <= len(matches) <= 48:
+        raise ValueError('Search results support up to 48 matches.')
+    lines = {}
+    seen = set()
+    for item in matches:
+        if not isinstance(item, dict):
+            raise ValueError('Invalid search match.')
+        result = captured_location(item, workspace, lines)
+        key = result['path'], result['line']
+        if key not in seen:
+            groups['match-' + str(len(seen))] = result
+            seen.add(key)
+    groups['action']['matches'] = str(len(seen))
+
+
 # EN: Normalize diagram nodes and edges, tying their locations to exact workspace reads.
 # RU: Нормализует узлы и рёбра диаграммы и связывает их с точными снимками workspace.
 def source_graph(action, workspace, groups):
@@ -79,21 +117,10 @@ def source_graph(action, workspace, groups):
         if not isinstance(item, dict):
             raise ValueError('Invalid source graph node.')
         node = field(item.get('id'), 32)
-        path = field(item.get('path'), 512)
-        line = item.get('line')
-        if node in ids or not re.fullmatch(r'[A-Za-z0-9_-]+', node) or path not in workspace.read_sources:
-            raise ValueError('Read the project sources before creating graph nodes.')
-        digest = workspace.read_sources[path]
-        if path not in lines:
-            content = workspace.contents(path)
-            if hashlib.sha256(content.encode('utf-8')).hexdigest() != digest:
-                raise ValueError('A diagram source changed after it was read.')
-            lines[path] = len(re.split(r'\r\n?|\n', content))
-        if type(line) is not int or not 1 <= line <= lines[path]:
-            raise ValueError('Invalid source graph line.')
+        if node in ids or not re.fullmatch(r'[A-Za-z0-9_-]+', node):
+            raise ValueError('Invalid source graph node ID.')
         ids.add(node)
-        groups['node-' + str(number)] = {'id': node, 'path': path, 'line': str(line),
-                                        'label': field(item.get('label'), 200), 'digest': digest}
+        groups['node-' + str(number)] = {'id': node, **captured_location(item, workspace, lines)}
     for number, item in enumerate(edges):
         if not isinstance(item, dict):
             raise ValueError('Invalid source graph edge.')
@@ -138,6 +165,8 @@ def encode_action(action, workspace):
         args.update(relation=relation, symbol=field(action.get('symbol'), 240))
     elif kind == 'source-graph':
         source_graph(action, workspace, groups)
+    elif kind == 'search-results':
+        search_results(action, workspace, groups)
     elif kind == 'work-report':
         args.update(start=report_date(action.get('start', 'today')),
                     end=report_date(action.get('end', 'today')))

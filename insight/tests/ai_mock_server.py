@@ -95,6 +95,18 @@ class Handler(BaseHTTPRequestHandler):
         if data['model'] == 'project-native-flow':
             answer = {'explanation': 'Opening the native control-flow graph.',
                       'action': {'kind': 'control-flow', 'at': {'path': 'source.c', 'line': 5}}}
+        if data['model'] == 'project-search-locations':
+            messages = data['messages']
+            if len(messages) == 3:
+                answer = {'read': ['helper.c'], 'search': ['helper_function']}
+            else:
+                context = json.loads(messages[-1]['content'])
+                assert any(hit['path'] == 'helper.c' for hit in context['search_results'])
+                assert 'helper_function' in context['requested_sources'][0]['text']
+                answer = {'explanation': 'Found the helper definition.',
+                          'action': {'kind': 'search-results', 'matches': [
+                              {'path': 'helper.c', 'line': 1, 'label': 'Helper definition'},
+                              {'path': 'helper.c', 'line': 1, 'label': 'Duplicate'}]}}
         if data['model'] in ('project-report', 'project-empty-report'):
             day = 'today' if data['model'] == 'project-report' else '2001-01-01'
             answer = {'explanation': 'Opening the local report.',

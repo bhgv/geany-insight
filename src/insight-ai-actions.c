@@ -196,6 +196,8 @@ void insight_ai_project_action(const gchar *project, const gchar *root, const gc
 		insight_ai_source_graph(project, root, action);
 		valid = TRUE;
 	}
+	else if (!g_strcmp0(kind, "search-results"))
+		valid = TRUE; /* Rendered alongside the reply in the assistant. */
 	else if (!g_strcmp0(kind, "work-report"))
 	{
 		gchar *start = action_field(action, "start", 10);

@@ -4,6 +4,7 @@
 #include "geany.h"
 #include "insight-ai.h"
 #include "insight-ai-search.h"
+#include "insight-ai-search-results.h"
 #include "insight-ai-workspace.h"
 #include "insight-ai-changes.h"
 #include "insight-ai-actions.h"
@@ -33,6 +34,7 @@
 typedef struct { GtkWidget *window,*provider,*endpoint,*model,*key,*python,*context,*question,*answer,*command,*status,*send,*stop,*attach,*review,*insert;GtkWidget *owner;InsightAiInsert insert_cb;gpointer insert_data;gchar *base,*location;guint document;GString *history;InsightAiAnswer *response;GCancellable *cancel;gboolean busy,closed;GtkWidget *container,*attachments,*received,*turn_list,*file_add,*file_clear,*file_save;GPtrArray *files,*turns;InsightAiProfiles *profiles;GtkWidget *prompt_tools,*prompt_list,*frequent[4],*options,*prompt_page;gboolean prompt_sync;GPtrArray *prompts;gchar *prompt_path,*scope;
  InsightAiSourceMode source_mode;
  gboolean search_only;
+ GtkWidget *search_results;
  gchar *project_file, *project_root;
 } Assistant;
 typedef struct { gchar *endpoint,*model,*key,*python,*helper,*question,*context,*base,*history,*location,*attachments,*workspace;InsightAiAnswer *answer;gboolean source_files; } Request;
@@ -136,7 +138,9 @@ static InsightAiAnswer *answer_copy(const InsightAiAnswer *source)
 static void display_answer(Assistant *a) {
  GString *conversation=g_string_new(NULL);gint selected=gtk_combo_box_get_active(GTK_COMBO_BOX(a->turn_list));for(gint i=0;i<=selected && i<(gint)a->turns->len;i++) { AiTurn *turn=g_ptr_array_index(a->turns,i);g_string_append_printf(conversation,"You: %s\nAi: %s\n\n",turn->question,turn->answer->explanation); }if(!conversation->len && a->response) g_string_append(conversation,a->response->explanation);insight_ai_console_transcript(a->answer,conversation->str);g_string_free(conversation,TRUE);gtk_entry_set_text(GTK_ENTRY(a->command),a->response && a->response->command ? a->response->command:"");gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(a->received));
  if(a->response && a->response->files) for(guint i=0;i<a->response->files->len;i++) gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(a->received),((InsightAiFile *)g_ptr_array_index(a->response->files,i))->name);
- gtk_combo_box_set_active(GTK_COMBO_BOX(a->received),0);controls(a);
+ gtk_combo_box_set_active(GTK_COMBO_BOX(a->received),0);
+ if(a->search_results) insight_ai_search_results_show(a->search_results,a->response ? a->response->operation:NULL);
+ controls(a);
 }
 static void turn_selected(GtkComboBox *combo,gpointer data) {
  Assistant *a=data;gint n=gtk_combo_box_get_active(combo);if(a->busy || n<0 || (guint)n>=a->turns->len) return;insight_ai_answer_free(a->response);a->response=answer_copy(((AiTurn *)g_ptr_array_index(a->turns,n))->answer);display_answer(a);
@@ -232,6 +236,7 @@ static void send_question(G_GNUC_UNUSED GtkWidget *widget,gpointer p)
  save_settings(a);
  insight_ai_answer_free(a->response);
  a->response=NULL;
+ if(a->search_results) insight_ai_search_results_show(a->search_results,NULL);
  gtk_combo_box_set_active(GTK_COMBO_BOX(a->turn_list),-1);
  gtk_entry_set_text(GTK_ENTRY(a->command),"");
  a->busy=TRUE;
@@ -366,6 +371,16 @@ static GtkWidget *open_project_assistant(InsightAiSourceMode mode,const gchar *c
  status(a,mode==INSIGHT_AI_EDIT_PROJECT ?
   "Describe the task. The assistant can search and read indexed sources for this request." :
   "Describe the project or the new files, then review the reply before creating them.");
+ if(mode==INSIGHT_AI_EDIT_PROJECT)
+ {
+  GtkWidget *console = gtk_widget_get_parent(a->answer);
+  GtkWidget *box = gtk_widget_get_parent(console);
+  gint position = 0;
+  a->search_results = insight_ai_search_results_new(a->project_file,a->project_root);
+  gtk_container_child_get(GTK_CONTAINER(box),console,"position",&position,NULL);
+  gtk_box_pack_start(GTK_BOX(box),a->search_results,FALSE,FALSE,0);
+  gtk_box_reorder_child(GTK_BOX(box),a->search_results,position);
+ }
  if(question)
   insight_ai_console_set_prompt(a->question,question);
  gtk_widget_grab_focus(a->question);
@@ -402,6 +417,7 @@ void insight_ai_open_search(GtkWidget *parent, gboolean project, const gchar *or
  insight_ai_console_set_prompt(a->question, question);
  gtk_widget_hide(a->review);
  gtk_widget_hide(a->file_save);
+
  controls(a);
  if(GTK_IS_WINDOW(parent) && parent != main_widgets.window)
  {

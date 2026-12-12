@@ -234,11 +234,8 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 	GtkTreeView *files = GTK_TREE_VIEW(named(report, "insight-ai-work-report-files"));
 	if (stage == 0)
 	{
-		GtkEntry *project_query = GTK_ENTRY(named(window, "insight-project-query"));
-		gchar *previous = g_strdup(gtk_entry_get_text(project_query));
-		assert_ai_search_draft(project_query, "Show calls to helper_function", "Search project:");
-		gtk_entry_set_text(project_query, previous);
-		g_free(previous);
+		if (!assert_project_search_matches())
+			return FALSE;
 		gchar *removed_row = g_strdup_printf("%s | 0 | 1 | 1", report_temporary_name);
 		assert_ai_search_draft(GTK_ENTRY(named(report, "insight-ai-work-report-journal-search")),
 			"Find deleted sources", removed_row);

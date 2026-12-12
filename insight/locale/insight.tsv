@@ -4174,5 +4174,8 @@ Could not save the variant name.	Не удалось сохранить имя �
 Search with AI…	Искать с ИИ…
 Find a variant, date or commit…	Найти вариант, дату или коммит…
 Find in current document	Найти в текущем документе
-Find relevant matches in the indexed project. Report file paths and line numbers. Do not edit files.	Найди подходящие совпадения в индексе проекта. Укажи пути к файлам и номера строк. Не редактируй файлы.
+Find relevant matches in the indexed project. Read the matched sources and return a search-results action with their locations. Do not edit files.	Найди совпадения в индексе проекта. Прочитай найденные исходники и верни действие search-results с их местоположением. Не редактируй файлы.
 Find matches in the provided search context. If there is not enough context, suggest a precise query for this search.	Найди совпадения в переданном контексте. Если контекста недостаточно, предложи точный запрос для этого поиска.
+Source matches	Совпадения в исходниках
+Double-click a match to open its source	Дважды щёлкните по совпадению, чтобы открыть исходник
+The search source has changed or is unavailable. Run the search again.	Исходник изменился или недоступен. Повторите поиск.

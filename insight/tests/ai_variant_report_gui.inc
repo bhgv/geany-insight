@@ -106,9 +106,9 @@ static GeanyDocument *edit_variant(GtkWidget *diff, const gchar *button, const g
 	return variant;
 }
 
-/* EN: Verify that entry offers AI search and drafts query with expected_scope before sending.
- * RU: Проверяет команду поиска ИИ в entry и черновик query с expected_scope до отправки. */
-static void assert_ai_search_draft(GtkEntry *entry, const gchar *query, const gchar *expected_scope)
+/* EN: Open the AI search assistant from entry and verify its draft contains query and expected_scope.
+ * RU: Открывает поиск ИИ из entry и проверяет query и expected_scope в черновике. */
+static GtkWidget *open_ai_search_draft(GtkEntry *entry, const gchar *query, const gchar *expected_scope)
 {
 	gtk_entry_set_text(entry, query);
 	GtkWidget *menu = gtk_menu_new();
@@ -127,9 +127,61 @@ static void assert_ai_search_draft(GtkEntry *entry, const gchar *query, const gc
 	g_assert_false(GPOINTER_TO_INT(g_object_get_data(G_OBJECT(assistant), "insight-ai-busy")));
 	g_free(context);
 	g_free(prompt);
-	gtk_widget_destroy(assistant);
 	gtk_widget_destroy(menu);
 	g_object_unref(menu);
+	return assistant;
+}
+
+/* EN: Verify the AI search draft from entry with query and expected_scope, then close it.
+ * RU: Проверяет черновик ИИ из entry с query и expected_scope, затем закрывает его. */
+static void assert_ai_search_draft(GtkEntry *entry, const gchar *query, const gchar *expected_scope)
+{
+	gtk_widget_destroy(open_ai_search_draft(entry, query, expected_scope));
+}
+
+/* EN: Run project AI search and check its result opens the exact source and rejects stale text.
+ * Return TRUE once the mock request and navigation have both completed.
+ * RU: Выполняет поиск ИИ и проверяет переход к исходнику и отклонение устаревшего совпадения.
+ * Возвращает TRUE после завершения запроса и проверки перехода. */
+static gboolean assert_project_search_matches(void)
+{
+	static GtkWidget *assistant;
+	if (!assistant)
+	{
+		GtkEntry *query = GTK_ENTRY(named(window, "insight-project-query"));
+		gchar *previous = g_strdup(gtk_entry_get_text(query));
+		assistant = open_ai_search_draft(query, "Find helper_function", "Search project:");
+		gtk_entry_set_text(query, previous);
+		g_free(previous);
+		gtk_combo_box_set_active(GTK_COMBO_BOX(named(assistant, "insight-ai-provider")), 4);
+		gtk_entry_set_text(GTK_ENTRY(named(assistant, "insight-ai-endpoint")), endpoint);
+		gtk_entry_set_text(GTK_ENTRY(named(assistant, "insight-ai-model")), "project-search-locations");
+		gtk_button_clicked(GTK_BUTTON(named(assistant, "insight-ai-send")));
+		return FALSE;
+	}
+	if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(assistant), "insight-ai-busy")))
+		return FALSE;
+	GtkTreeView *list = GTK_TREE_VIEW(named(assistant, "insight-ai-source-search-results"));
+	g_assert_true(gtk_widget_get_mapped(GTK_WIDGET(list)));
+	g_assert_cmpint(gtk_tree_model_iter_n_children(gtk_tree_view_get_model(list), NULL), ==, 1);
+	GtkTreePath *first = gtk_tree_path_new_first();
+	gtk_tree_view_row_activated(list, first, gtk_tree_view_get_column(list, 0));
+	GeanyDocument *helper = document_get_current();
+	g_assert_true(g_str_has_suffix(helper->file_name, "helper.c"));
+	g_assert_cmpint(sci_get_current_line(helper->editor->sci), ==, 0);
+	gchar *original = sci_get_contents(helper->editor->sci, -1);
+	sci_set_text(helper->editor->sci, "int changed_search_fixture;\n");
+	g_assert_true(document_open_file(path, FALSE, NULL, NULL) == source);
+	gtk_tree_view_row_activated(list, first, gtk_tree_view_get_column(list, 0));
+	GtkWidget *status = named(assistant, "insight-ai-source-search-status");
+	g_assert_nonnull(strstr(gtk_label_get_text(GTK_LABEL(status)), "source has changed"));
+	g_assert_true(document_get_current() == source);
+	sci_set_text(helper->editor->sci, original);
+	g_free(original);
+	gtk_tree_path_free(first);
+	gtk_widget_destroy(assistant);
+	assistant = NULL;
+	return TRUE;
 }
 
 /* EN: Search for data's variant, verify the draft, and open it through the completion selection.
