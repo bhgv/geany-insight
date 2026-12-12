@@ -5,6 +5,7 @@
 #include "insight-ai.h"
 #include "insight-ai-workspace.h"
 #include "insight-ai-changes.h"
+#include "insight-ai-actions.h"
 #include "editor.h"
 #include "insight-ai-ui.h"
 #include "insight-compare-ui.h"
@@ -39,7 +40,6 @@ typedef InsightAiPrompt Prompt;
 static GList *terminal_assistants;
 static gboolean prompt_record(Assistant *,const gchar *);
 static const gchar *active_question(Assistant *);
-
 static GtkWindow *assistant_parent(Assistant *a) { return a->container ? GTK_WINDOW(gtk_widget_get_toplevel(a->container)):GTK_WINDOW(a->window); }
 static gchar *text(GtkWidget *view) { GtkTextBuffer *b=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));GtkTextIter a,z;gtk_text_buffer_get_bounds(b,&a,&z);return gtk_text_buffer_get_text(b,&a,&z,TRUE); }
 static void set_text(GtkWidget *view,const gchar *s) { gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)),s ? s:"",-1); }
@@ -117,6 +117,7 @@ static InsightAiAnswer *answer_copy(const InsightAiAnswer *source)
  answer->command=g_strdup(source->command);
  answer->replacement=g_strdup(source->replacement);
  answer->has_replacement=source->has_replacement;
+ answer->operation=g_strdup(source->operation);
  answer->files=g_ptr_array_new_with_free_func(insight_ai_file_free);
  for(guint i=0;source->files && i<source->files->len;i++)
  {
@@ -168,8 +169,8 @@ static void move_widget(GtkWidget *widget,GtkWidget *box) { g_object_ref(widget)
 /* EN: Display the reply delivered in result for object. data is unused.
  * RU: Показывает ответ result для object. data не используется. */
 static void done(GObject *object,GAsyncResult *result,gpointer data) { (void)data;Assistant *a=g_object_get_data(object,STATE);Request *r=g_task_get_task_data(G_TASK(result));GError *e=NULL;gboolean ok=g_task_propagate_boolean(G_TASK(result),&e);if(a->closed) { g_clear_error(&e);return; }a->busy=FALSE;g_clear_object(&a->cancel);if(!ok) { gchar *draft=insight_ai_console_prompt(a->question);if(!*draft) insight_ai_console_set_prompt(a->question,r->question);g_free(draft);status(a,e->message);g_clear_error(&e);controls(a);return; }insight_ai_answer_free(a->response);a->response=r->answer;r->answer=NULL;AiTurn *turn=g_new0(AiTurn,1);turn->question=g_strdup(r->question);turn->answer=answer_copy(a->response);if(a->turns->len>=32) { gtk_combo_box_text_remove(GTK_COMBO_BOX_TEXT(a->turn_list),0);g_ptr_array_remove_index(a->turns,0); }g_ptr_array_add(a->turns,turn);gchar *short_question=g_utf8_substring(r->question,0,MIN((glong)80,g_utf8_strlen(r->question,-1)));gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(a->turn_list),short_question);g_free(short_question);gtk_combo_box_set_active(GTK_COMBO_BOX(a->turn_list),a->turns->len-1);display_answer(a);if(!g_strcmp0(a->scope,"program-help")) insight_help_answer(r->question,a->response->explanation);g_string_append_printf(a->history,"\nUSER: %s\nASSISTANT: %s\n",r->question,a->response->explanation);if(a->history->len>65536) g_string_truncate(a->history,0);status(a,a->source_mode ? (a->response->files && a->response->files->len ?
-  "Source files ready for review." : "The assistant returned an explanation without generated files.") :
-  "Answer ready. Review commands and code changes before using them.");controls(a); }
+  "Source files ready for review." : a->response->operation ? "Project analysis ready." : "The assistant returned an explanation without generated files.") :
+  "Answer ready. Review commands and code changes before using them.");controls(a);if(a->response->operation && *a->response->operation) insight_ai_project_action(a->project_file,a->project_root,a->response->operation); }
 static void save_settings(Assistant *a) { insight_ai_profiles_save_current(a->profiles); GKeyFile *k=g_key_file_new();g_key_file_set_integer(k,"assistant","provider",gtk_combo_box_get_active(GTK_COMBO_BOX(a->provider)));g_key_file_set_string(k,"assistant","endpoint",gtk_entry_get_text(GTK_ENTRY(a->endpoint)));g_key_file_set_string(k,"assistant","model",gtk_entry_get_text(GTK_ENTRY(a->model)));g_key_file_set_string(k,"assistant","python",gtk_entry_get_text(GTK_ENTRY(a->python)));gsize n;gchar *data=g_key_file_to_data(k,&n,NULL),*path=settings_path();GFile *file=g_file_new_for_path(path);g_file_replace_contents(file,data,n,NULL,FALSE,G_FILE_CREATE_PRIVATE,NULL,NULL,NULL);g_object_unref(file);g_free(data);g_free(path);g_key_file_unref(k); }
 /* EN: Send the assistant from p's visible prompt and selected context. widget is unused.
  * RU: Отправляет запрос видимый в помощнике из p и выбранный контекст. widget не используется. */
@@ -299,7 +300,6 @@ static const gchar *active_question(Assistant *a)
  return index>=0 && (guint)index<a->turns->len ?
   ((AiTurn *)g_ptr_array_index(a->turns,index))->question:"";
 }
-
 /* EN: Open the pending source-file review in the assistant from data. widget is unused.
  * RU: Открывает проверку предложенных исходников в помощнике из data. widget не используется. */
 static void review_generated_sources(G_GNUC_UNUSED GtkWidget *widget,gpointer data)

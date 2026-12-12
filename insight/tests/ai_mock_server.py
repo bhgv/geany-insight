@@ -61,6 +61,36 @@ class Handler(BaseHTTPRequestHandler):
                           'files': [{'path': 'source.c', 'text': 'int value = 42;\n'},
                                     {'path': 'helper.c', 'text': 'int helper_function(void) { return 1; }\n'},
                                     {'path': 'src/added.c', 'text': 'int added = 1;\n'}]}
+        if data['model'] == 'project-diagram':
+            messages = data['messages']
+            if len(messages) == 3:
+                answer = {'read': ['source.c', 'helper.c']}
+            else:
+                sources = {item['path']: item['text'] for item in
+                           json.loads(messages[-1]['content'])['requested_sources']}
+                assert 'int value' in sources['source.c']
+                assert 'helper_function' in sources['helper.c']
+                answer = {'explanation': 'Two source locations.',
+                          'action': {'kind': 'source-graph', 'title': 'Fixture data flow',
+                                     'nodes': [{'id': 'write', 'label': 'Initialize', 'path': 'source.c', 'line': 1},
+                                               {'id': 'read', 'label': 'Use', 'path': 'helper.c', 'line': 1}],
+                                     'edges': [{'from': 'write', 'to': 'read', 'label': 'When enabled'}]}}
+        if data['model'] == 'project-format':
+            messages = data['messages']
+            if len(messages) == 3:
+                answer = {'read': ['source.c']}
+            else:
+                source = json.loads(messages[-1]['content'])['requested_sources'][0]['text']
+                answer = {'explanation': 'Comment added to the branch.',
+                          'files': [{'path': 'source.c', 'text': source.replace('    if (enabled)',
+                                     '    // Return the active value only in enabled mode.\n    if (enabled)')}]}
+        if data['model'] == 'project-native-flow':
+            answer = {'explanation': 'Opening the native control-flow graph.',
+                      'action': {'kind': 'control-flow', 'at': {'path': 'source.c', 'line': 5}}}
+        if data['model'] in ('project-report', 'project-empty-report'):
+            day = 'today' if data['model'] == 'project-report' else '2001-01-01'
+            answer = {'explanation': 'Opening the local report.',
+                      'action': {'kind': 'work-report', 'start': day, 'end': day}}
         if data['model'].startswith('placement-'):
             initial = json.loads(data['messages'][1]['content'])
             assert 'C files and one Lua file' in initial['question']

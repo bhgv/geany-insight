@@ -4,5 +4,7 @@
 #ifndef INSIGHT_CLASS_INSPECTOR_H
 #define INSIGHT_CLASS_INSPECTOR_H
 #include <gtk/gtk.h>
+struct GeanyDocument;
+void insight_class_inspector_query(struct GeanyDocument *doc, const gchar *query);
 void insight_class_inspector_init(GtkWidget *);
 #endif

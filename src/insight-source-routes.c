@@ -149,12 +149,14 @@ static gboolean dialect(GeanyDocument *doc,InsightCodeDialect *out) {
  if(!g_strcmp0(name,"JavaScript") || !g_strcmp0(name,"TypeScript")) {*out=INSIGHT_CODE_JS;return TRUE;}
  *out=INSIGHT_CODE_C;return !g_strcmp0(name,"C") || !g_strcmp0(name,"C++") || !g_strcmp0(name,"C#") || !g_strcmp0(name,"Java");
 }
+/* EN: Build a native flow graph for the active document; button requests selection mode, data is Routes.
+ * RU: Строит нативный граф активного документа; button включает режим выделения, data хранит Routes. */
 static void build_flow(GtkWidget *button,gpointer data) {
  Routes *r=data;gtk_combo_box_set_active(GTK_COMBO_BOX(r->mode),1);GeanyDocument *doc=document_get_current();InsightCodeDialect code;gint length=DOC_VALID(doc) ? sci_get_length(doc->editor->sci):0;
  if(!DOC_VALID(doc) || length>2*1024*1024 || !dialect(doc,&code)) {note(r,"Flow graphs require a C-like source buffer up to 2 MiB");return;}
  gchar *text=sci_get_contents(doc->editor->sci,length+1);if(memchr(text,0,(gsize)length) || !g_utf8_validate(text,length,NULL)) {g_free(text);note(r,"Source must be valid UTF-8 without NUL");return;}
  gchar *mask=insight_source_code_mask(text,length,code,NULL);if(!mask) {g_free(text);note(r,"Source could not be masked");return;}
- gsize body=0,end=0,base=0;gchar *selected=NULL;gboolean selection=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),"selection"));
+ gsize body=0,end=0,base=0;gchar *selected=NULL;gboolean selection=button && GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),"selection"));
  if(selection) {
   if(sci_get_selection_mode(doc->editor->sci)!=SC_SEL_STREAM || SEND(doc->editor->sci,SCI_GETSELECTIONS,0,0)!=1 || SEND(doc->editor->sci,SCI_GETSELECTIONNANCHORVIRTUALSPACE,0,0) || SEND(doc->editor->sci,SCI_GETSELECTIONNCARETVIRTUALSPACE,0,0)) {note(r,"Select one normal range of complete statements");goto done;}
   base=(gsize)sci_get_selection_start(doc->editor->sci);end=(gsize)sci_get_selection_end(doc->editor->sci);if(end<=base) {note(r,"Select one normal range of complete statements");goto done;}
@@ -349,4 +351,44 @@ void insight_source_routes_calls(GtkWidget *root,InsightCallCommand command) {
   gtk_widget_hide(r->endpoint_choices[side]);gchar *base=g_path_get_basename(doc->file_name),*text=g_strdup_printf("%s:%u",base,r->endpoint_line[side]);r->setting_endpoint=TRUE;gtk_entry_set_text(GTK_ENTRY(side ? r->call_to:r->call_from),text);r->setting_endpoint=FALSE;g_free(base);g_free(text);note(r,"Endpoint selected; set the other endpoint and find call paths");
  }else {if(r->call_result) call_result_status(r);else if(!r->call_cancel) note(r,"Enter two functions in Call paths, then start the search");gtk_widget_grab_focus(r->call_from);}
  update(r);
+}
+
+
+/* EN: Run native call paths from the two names or exact paths and lines; branches enables guard display.
+ * RU: Запускает нативный поиск вызовов для двух имён или точных путей и строк. branches включает условия. */
+void insight_source_routes_query(GtkWidget *root, const gchar *const names[2],
+ const gchar *const paths[2], const guint lines[2], gboolean branches)
+{
+ Routes *r=g_object_get_data(G_OBJECT(root),"insight-source-routes-state");
+ if(!r || r->closed)
+  return;
+ cancel_calls(r);
+ r->setting_endpoint=TRUE;
+ for(guint n=0;n<2;n++)
+ {
+  g_free(r->endpoint_path[n]);
+  r->endpoint_path[n]=g_strdup(paths[n]);
+  r->endpoint_line[n]=lines[n];
+  gchar *base=paths[n] ? g_path_get_basename(paths[n]):NULL;
+  gchar *label=base ? g_strdup_printf("%s:%u",base,lines[n]):g_strdup(names[n]);
+  gtk_entry_set_text(GTK_ENTRY(n ? r->call_to:r->call_from),label ? label:"");
+  gtk_widget_hide(r->endpoint_choices[n]);
+  g_free(base);
+  g_free(label);
+ }
+ r->setting_endpoint=FALSE;
+ gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(r->call_context),branches);
+ insight_source_routes_calls(root,INSIGHT_CALL_FIND);
+}
+
+
+/* EN: Show native function flow at the current editor caret using the routes in root.
+ * RU: Показывает нативный граф функции у курсора текущего редактора средствами root. */
+void insight_source_routes_flow(GtkWidget *root)
+{
+ Routes *routes=g_object_get_data(G_OBJECT(root),"insight-source-routes-state");
+ if(!routes || routes->closed)
+  return;
+ gtk_notebook_set_current_page(GTK_NOTEBOOK(routes->options),1);
+ build_flow(NULL,routes);
 }

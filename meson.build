@@ -1021,6 +1021,7 @@ libgeany = shared_library('geany',
 	'src/insight-ai-drafts.c', 'src/insight-ai-draft-manager.c', 'src/insight-ai-apply.c', 'src/insight-ai-relations.c', 'src/insight-ai-relation-links.c',
 	'src/insight-ai-changes.c', 'src/insight-ai-change-git.c', 'src/insight-project-git.c', 'src/insight-ai-editor-popup.c',
 	'src/insight-ai-project.c', 'src/insight-ai-workspace.c', 'src/insight-ai-diagnostics.c',
+	'src/insight-ai-actions.c', 'src/insight-ai-source-graph.c', 'src/insight-ai-work-report.c',
 	'insight/desktop/ai_source_plan.c',
 	'src/insight-directory.c', 'src/insight-directory.h',
 	'insight/desktop/directory_compare.c', 'insight/desktop/directory_compare.h',
@@ -1254,6 +1255,7 @@ install_data(
   'insight/docs/panel-messages.md',
   'insight/docs/panel-scratchpad.md',
   'insight/docs/panel-terminal.md',
+  'insight/docs/ai-project-diagrams.md',
   'insight/docs/panel-editor.md', 'insight/docs/structural-selection.md', 'insight/docs/editor-history.md', 'insight/docs/insert-tools.md', 'insight/docs/file-text.md', 'insight/docs/renumber.md', 'insight/docs/paragraph-tools.md', 'insight/docs/line-insertion.md', 'insight/docs/text-boundaries.md', 'insight/docs/calculate.md', 'insight/docs/window-scrolling.md', 'insight/docs/word-editing.md', 'insight/docs/command-reference.md', 'insight/docs/restore-lines.md', 'insight/docs/delimiter-navigation.md', 'insight/docs/selection-search.md', 'insight/docs/comparison-layout.md', 'insight/docs/typing-replay.md', 'insight/docs/command-recording.md', 'insight/docs/checkpoint.md', 'insight/docs/backup-versions.md', 'insight/docs/snapshot-comparison.md', 'insight/docs/git-history.md', 'insight/docs/project-report.md', 'insight/docs/html-export.md', 'insight/docs/console-ai.md', 'insight/docs/editor-ai.md', 'insight/docs/replace-files.md',
   'insight/docs/panel-ssh.md', 'insight/docs/panel-activation.md', 'insight/docs/code-outlining.md', 'insight/docs/interface-style.md', 'insight/docs/reload-modified.md', 'insight/docs/ai-connections.md', 'insight/docs/web-search.md', 'insight/docs/word-highlights.md',
   'insight/docs/panel-overview.md',
@@ -1276,7 +1278,7 @@ meson.add_install_script(python, meson.project_source_root() / 'insight/tools/in
   '--source', meson.project_source_root() / 'fonts',
   '--destination', cdata.get('GEANY_DATA_DIR') / 'fonts')
 
-install_data('insight/tools/ai_client.py', 'insight/tools/remote_pack.py', 'insight/tools/python_debug.py', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
+install_data('insight/tools/ai_client.py', 'insight/tools/ai_project_actions.py', 'insight/tools/remote_pack.py', 'insight/tools/python_debug.py', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
 install_data('insight/tools/swift_lsp.py', 'insight/tools/swift_lsp_actions.py',
   'insight/tools/swift_lsp_protocol.py', 'insight/tools/swift_playground_logger.swift',
   install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="196" viewBox="0 0 720 196" role="img">
+  <title>Project AI results / Результаты проектного ИИ</title>
+  <rect width="720" height="196" rx="14" fill="#f3f6f9"/>
+  <rect x="22" y="58" width="202" height="80" rx="9" fill="#153858"/>
+  <g font-family="sans-serif" text-anchor="middle" font-size="16">
+    <text x="123" y="91" fill="#fff">Project request</text>
+    <text x="123" y="114" fill="#cfe5fb">Запрос по проекту</text>
+    <g fill="#e1edf8" stroke="#6990b4">
+      <rect x="311" y="16" width="386" height="44" rx="6"/>
+      <rect x="311" y="76" width="386" height="44" rx="6"/>
+      <rect x="311" y="136" width="386" height="44" rx="6"/>
+    </g>
+    <g fill="#153858">
+      <text x="504" y="44">Graph → Source / Граф → Исходник</text>
+      <text x="504" y="104">Git → Report / Git → Отчёт</text>
+      <text x="504" y="164">Code → Review / Код → Проверка</text>
+    </g>
+  </g>
+  <path d="M225 98h44V38h34m-34 60h34m-34 0v60h34" fill="none" stroke="#285987" stroke-width="2"/>
+  <path d="M299 34l7 4-7 4zm0 60 7 4-7 4zm0 60 7 4-7 4z" fill="#285987"/>
+</svg>

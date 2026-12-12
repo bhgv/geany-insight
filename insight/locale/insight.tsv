@@ -4075,3 +4075,31 @@ After AI change	После правки ИИ
 Original AI request	Исходный запрос к ИИ
 Could not publish AI change history	Не удалось опубликовать запись истории правок ИИ
 %zu differences in the applied AI change.	Отличий в применённой правке ИИ: %zu.
+The AI result does not specify a valid project diagram or report.	Ответ ИИ не содержит допустимой диаграммы или отчёта проекта.
+The diagram source has changed or is unavailable. Rebuild the diagram.	Исходник диаграммы изменился или недоступен. Постройте диаграмму заново.
+AI source diagram	Диаграмма исходников от ИИ
+AI-inferred relationships. Select a step to jump to its source.	Связи определены ИИ. Выберите шаг для перехода в исходник.
+Source location	Место в исходнике
+Files changed	Изменено файлов
+Files added	Добавлено файлов
+Files removed	Удалено файлов
+AI batches applied	Применено пакетов правок ИИ
+The local project Git history is unavailable.	Локальная Git-история проекта недоступна.
+Local project history. AI batches are counted separately from file operations.	Локальная история проекта. Пакеты правок ИИ считаются отдельно от операций с файлами.
+The report shows the latest 500 records per history branch in this period.	За этот период показаны последние 500 записей из каждой ветки истории.
+No local project activity was recorded for these dates.	За эти даты нет записей в локальной истории проекта.
+Enter a valid date range using YYYY-MM-DD.	Укажите корректный период в формате ГГГГ-ММ-ДД.
+Project work report	Отчёт о работе над проектом
+Project work report…	Отчёт о работе над проектом…
+Reading local project history…	Чтение локальной истории проекта…
+Open a project to view its work report.	Откройте проект, чтобы посмотреть отчёт о работе.
+Show report	Показать отчёт
+First day (YYYY-MM-DD)	Первый день (ГГГГ-ММ-ДД)
+Last day (YYYY-MM-DD)	Последний день (ГГГГ-ММ-ДД)
+Format source with AI…	Форматировать исходник с ИИ…
+Add source comments with AI…	Добавить комментарии с ИИ…
+AI diagrams and reports tutorial…	Руководство по диаграммам и отчётам ИИ…
+Add concise comments about intent and non-obvious behavior. Preserve the program's behavior.	Добавь краткие комментарии о назначении кода и неочевидных деталях. Сохрани поведение программы.
+Format the source using the project's existing style and preserve behavior.	Отформатируй исходник по принятому в проекте стилю и сохрани поведение программы.
+Project analysis ready.	Анализ проекта готов.
+Date	Дата

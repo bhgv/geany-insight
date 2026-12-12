@@ -559,7 +559,7 @@ EXTRA_DIST += insight/tests/html_export_test.c insight/tests/html_export_gui_tes
 dist_insightdocmedia_DATA += insight/docs/media/html-export.jpg
 
 insighttooldir = $(pkgdatadir)/insight/tools
-dist_insighttool_DATA = insight/tools/ai_client.py insight/tools/remote_pack.py insight/tools/python_debug.py
+dist_insighttool_DATA = insight/tools/ai_client.py insight/tools/ai_project_actions.py insight/tools/remote_pack.py insight/tools/python_debug.py
 dist_insighttool_DATA += insight/tools/swift_lsp.py insight/tools/swift_lsp_actions.py \
 	insight/tools/swift_lsp_protocol.py insight/tools/swift_playground_logger.swift
 dist_insighttool_DATA += insight/tools/python_playground.py insight/tools/shell_debug.py insight/tools/JavaRunner.java
@@ -570,10 +570,10 @@ EXTRA_DIST += insight/tests/ai_client_test.py insight/tests/ai_mock_server.py in
 
 dist_insightdocmedia_DATA += insight/docs/media/console-ai.jpg insight/docs/media/ai-review.jpg
 
-insightdoc_DATA += insight/docs/editor-ai.md
+insightdoc_DATA += insight/docs/editor-ai.md insight/docs/ai-project-diagrams.md
 dist_insightdocmedia_DATA += insight/docs/media/editor-ai.svg
-EXTRA_DIST += insight/tests/ai_edit_session_test.c insight/tests/editor_ai_gui_test.c insight/tests/ai_project_gui.inc insight/tests/ai_placement_gui.inc insight/tests/ai_context_history_gui.inc insight/tests/ai_change_git_test.c
-dist_insightdocmedia_DATA += insight/docs/media/project-ai.svg
+EXTRA_DIST += insight/tests/ai_edit_session_test.c insight/tests/editor_ai_gui_test.c insight/tests/ai_project_gui.inc insight/tests/ai_placement_gui.inc insight/tests/ai_context_history_gui.inc insight/tests/ai_actions_gui.inc insight/tests/ai_change_git_test.c
+dist_insightdocmedia_DATA += insight/docs/media/project-ai.svg insight/docs/media/ai-project-diagrams.svg
 
 dist_insightdocmedia_DATA += insight/docs/media/editor-ai.jpg
 

@@ -59,13 +59,12 @@ static void class_tables(ClassView *view, GtkWidget *notebook)
     }
 }
 
-/* EN: Open an inspector rooted at the current named C++/Python document/caret; widget/data are unused, invalid origins report native status.
- * RU: Открывает инспектор текущего именованного C++/Python документа/курсора; widget/data не используются, неверный вход сообщает нативный статус. */
-static void class_open(GtkWidget *widget, gpointer data)
+/* EN: Inspect query from doc with native ancestry, friendship and member provenance.
+ * With no query the window opens for interactive use.
+ * RU: Исследует query в doc с нативными данными о наследовании, друзьях и членах класса.
+ * При пустом query окно открывается для ручного ввода. */
+void insight_class_inspector_query(GeanyDocument *doc, const gchar *query)
 {
-    (void)widget;
-    (void)data;
-    GeanyDocument *doc = document_get_current();
     gboolean python = DOC_VALID(doc) && doc->file_name && class_python_path(doc->file_name);
     const gchar *dot = DOC_VALID(doc) && doc->file_name ? strrchr(doc->file_name, '.') : NULL;
     gboolean cpp = DOC_VALID(doc) && doc->file_name && (insight_clang_source(doc->file_name) ||
@@ -156,4 +155,16 @@ static void class_open(GtkWidget *widget, gpointer data)
     class_controls(view);
     gtk_widget_show_all(view->window);
     gtk_widget_grab_focus(view->query);
+    if (query && *query)
+    {
+        gtk_entry_set_text(GTK_ENTRY(view->query), query);
+        class_inspect(NULL, view);
+    }
+}
+
+/* EN: Open the inspector for the current editor. widget and data are unused.
+ * RU: Открывает инспектор для текущего редактора. widget и data не используются. */
+static void class_open(G_GNUC_UNUSED GtkWidget *widget, G_GNUC_UNUSED gpointer data)
+{
+    insight_class_inspector_query(document_get_current(), NULL);
 }

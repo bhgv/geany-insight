@@ -9,7 +9,7 @@ typedef struct {
 } InsightAiRequest;
 typedef struct { gchar *name,*mime,*base_sha256;GBytes *data; } InsightAiFile;
 void insight_ai_file_free(gpointer);
-typedef struct { gchar *explanation,*command,*replacement;gboolean has_replacement;GPtrArray *files; } InsightAiAnswer;
+typedef struct { gchar *explanation,*command,*replacement;gboolean has_replacement;GPtrArray *files; gchar *operation; } InsightAiAnswer;
 void insight_ai_answer_free(InsightAiAnswer *);
 InsightAiAnswer *insight_ai_request(const gchar *,const gchar *,const InsightAiRequest *,GCancellable *,GError **);
 gboolean insight_ai_command_valid(const gchar *);

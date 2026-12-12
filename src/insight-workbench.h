@@ -46,6 +46,10 @@ InsightReportSnapshot *insight_workbench_source_snapshot(GError **);
 /* Returns at most limit matching paths; NULL eligible accepts all. */
 GPtrArray *insight_workbench_source_paths(gboolean (*eligible)(const gchar *),guint limit);
 void insight_workbench_manage_project_files(void);
+void insight_workbench_ai_control_flow(void);
+void insight_workbench_ai_call_paths(const gchar *const names[2], const gchar *const paths[2],
+ const guint lines[2], gboolean branches);
+void insight_workbench_ai_relation_graph(const gchar *symbol, guint mode);
 gchar *insight_workbench_ai_relations(const gchar *root, GHashTable *allowed, const gchar *origin);
 void insight_workbench_drafts_refresh(void);
 void insight_workbench_drafts_removed(const GPtrArray *paths);

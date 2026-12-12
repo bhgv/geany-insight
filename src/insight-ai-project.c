@@ -3,14 +3,17 @@
  * RU: Показывает сгенерированные исходники, создаёт проекты Geany и добавляет меню ИИ на тулбар. */
 
 #include "geany.h"
+#include "app.h"
 #include "document.h"
 #include "insight-ai.h"
+#include "insight-ai-actions.h"
 #include "insight-ai-drafts.h"
 #include "insight-ai-changes.h"
 #include "insight-ai-project.h"
 #include "insight-ai-workspace.h"
 #include "insight-editor-ai.h"
 #include "insight-i18n.h"
+#include "insight-help.h"
 #include "project.h"
 #include "toolbar.h"
 #include "ui_utils.h"
@@ -280,6 +283,26 @@ gboolean insight_ai_project_review(GtkWindow *parent, InsightAiSourceMode mode,
 	return applied;
 }
 
+/* EN: Open the project assistant with an editable formatting or comment request selected by comments.
+ * RU: Открывает помощник проекта с редактируемым запросом на форматирование или комментарии по comments. */
+static void ai_source_preset(gboolean comments)
+{
+	if (!app->project)
+		return;
+	GeanyDocument *doc = document_get_current();
+	gchar *root = project_get_base_path();
+	gchar *relative = DOC_VALID(doc) && doc->file_name && root ?
+		insight_ai_workspace_relative(root, doc->file_name) : NULL;
+	const gchar *task = insight_tr(comments ?
+		"Add concise comments about intent and non-obvious behavior. Preserve the program's behavior." :
+		"Format the source using the project's existing style and preserve behavior.");
+	gchar *prompt = relative ? g_strdup_printf("%s\n%s", task, relative) : g_strdup(task);
+	insight_ai_open_project_selection(relative ? doc->file_name : NULL, NULL, prompt);
+	g_free(prompt);
+	g_free(relative);
+	g_free(root);
+}
+
 /* EN: Run the AI toolbar/menu action identified by data. widget is unused.
  * RU: Выполняет команду ИИ из data. widget не используется. */
 static void ai_action(G_GNUC_UNUSED GtkWidget *widget, gpointer data)
@@ -297,6 +320,12 @@ static void ai_action(G_GNUC_UNUSED GtkWidget *widget, gpointer data)
 		insight_ai_analyze_open_sources();
 	else if (action == 8)
 		insight_ai_changes_show();
+	else if (action == 9)
+		insight_ai_work_report_choose();
+	else if (action == 10 || action == 11)
+		ai_source_preset(action == 11);
+	else if (action == 12)
+		insight_help_show(NULL, "ai-project-diagrams.md");
 	else
 		insight_ai_open_source_generator(action == 1 ? INSIGHT_AI_EDIT_PROJECT :
 			action == 2 ? INSIGHT_AI_PROJECT_FILES : INSIGHT_AI_NEW_PROJECT);
@@ -313,6 +342,9 @@ static void show_ai_menu(GtkToolButton *button, gpointer data)
 	gtk_widget_set_sensitive(generate, app->project != NULL);
 	gtk_widget_set_sensitive(g_object_get_data(G_OBJECT(menu), "manage-drafts"), app->project != NULL);
 	gtk_widget_set_sensitive(g_object_get_data(G_OBJECT(menu), "ai-changes"), app->project != NULL);
+	const gchar *project_actions[] = {"work-report", "format-project", "comment-project"};
+	for (guint n = 0; n < G_N_ELEMENTS(project_actions); n++)
+		gtk_widget_set_sensitive(g_object_get_data(G_OBJECT(menu), project_actions[n]), app->project != NULL);
 	gtk_menu_popup_at_widget(menu, GTK_WIDGET(button), GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
 }
 
@@ -350,6 +382,13 @@ void insight_ai_project_init(void)
 	GtkWidget *drafts = ai_menu_item(menu, "insight-ai-manage-drafts", "Manage AI project drafts…", 6);
 	ai_menu_item(menu, "insight-ai-analyze-open", "Analyze open source relationships…", 7);
 	GtkWidget *changes = ai_menu_item(menu, "insight-ai-changes-menu", "AI project changes…", 8);
+	g_object_set_data(G_OBJECT(menu), "work-report",
+		ai_menu_item(menu, "insight-ai-work-report-menu", "Project work report…", 9));
+	g_object_set_data(G_OBJECT(menu), "format-project",
+		ai_menu_item(menu, "insight-ai-format-project", "Format source with AI…", 10));
+	g_object_set_data(G_OBJECT(menu), "comment-project",
+		ai_menu_item(menu, "insight-ai-comment-project", "Add source comments with AI…", 11));
+	ai_menu_item(menu, "insight-ai-project-diagrams-help", "AI diagrams and reports tutorial…", 12);
 	g_object_set_data(G_OBJECT(menu), "ai-changes", changes);
 	g_object_set_data(G_OBJECT(menu), "manage-drafts", drafts);
 	g_object_set_data(G_OBJECT(menu), "edit-project", edit);

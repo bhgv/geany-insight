@@ -118,6 +118,44 @@ static void call_paths_command(GtkWidget *widget, gpointer data)
     insight_source_routes_calls(wb.relation_routes, (InsightCallCommand)GPOINTER_TO_INT(data));
 }
 
+/* EN: Show native call routes for names or paths and lines, optionally displaying branches.
+ * RU: Показывает нативные маршруты для names или paths и lines, при branches добавляет условия. */
+void insight_workbench_ai_call_paths(const gchar *const names[2], const gchar *const paths[2],
+ const guint lines[2], gboolean branches)
+{
+    if (!wb.alive || !wb.relation_routes)
+        return;
+    source_routes_show(NULL, NULL);
+    insight_source_routes_query(wb.relation_routes, names, paths, lines, branches);
+}
+
+/* EN: Open native function flow for the current editor caret.
+ * RU: Открывает нативный граф функции у курсора текущего редактора. */
+void insight_workbench_ai_control_flow(void)
+{
+    if (!wb.alive || !wb.relation_routes)
+        return;
+    source_routes_show(NULL, NULL);
+    insight_source_routes_flow(wb.relation_routes);
+}
+
+/* EN: Open the native relation graph and query symbol with the selected supported mode.
+ * RU: Открывает нативный граф связей и ищет symbol в поддерживаемом режиме mode. */
+void insight_workbench_ai_relation_graph(const gchar *symbol, guint mode)
+{
+    if (!wb.alive || !wb.relation_stack || (mode != 0 && mode != 1 && mode != 2 && mode != 4 && mode != 5))
+        return;
+    focus_widget_panel(wb.usage_entry);
+    wb.relation_setting = TRUE;
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wb.relation_follow), FALSE);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(wb.relation_mode), mode);
+    gtk_entry_set_text(GTK_ENTRY(wb.usage_entry), symbol);
+    gtk_stack_set_visible_child_name(GTK_STACK(wb.relation_stack), "list");
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wb.relation_graph_toggle), TRUE);
+    wb.relation_setting = FALSE;
+    relation_controls(wb.relation_mode,NULL);
+}
+
 /* EN: Build a call path menu identified by prefix.
  * RU: Создаёт меню маршрутов вызовов с префиксом prefix. */
 static GtkWidget *call_paths_menu(const gchar *prefix)

@@ -6,7 +6,19 @@
 /* EN: Release the file and its optional edit digest from p.
  * RU: Освобождает файл и необязательный хеш правки из p. */
 void insight_ai_file_free(gpointer p) { InsightAiFile *f=p;g_free(f->name);g_free(f->mime);g_free(f->base_sha256);g_bytes_unref(f->data);g_free(f); }
-void insight_ai_answer_free(InsightAiAnswer *a) { if(a) { g_free(a->explanation);g_free(a->command);g_free(a->replacement);if(a->files) g_ptr_array_unref(a->files);g_free(a); } }
+/* EN: Release reply a, including its optional operation and attachments.
+ * RU: Освобождает ответ a, включая необязательное действие и вложения. */
+void insight_ai_answer_free(InsightAiAnswer *a)
+{
+ if (!a)
+  return;
+ g_free(a->explanation);
+ g_free(a->command);
+ g_free(a->replacement);
+ g_free(a->operation);
+ g_clear_pointer(&a->files, g_ptr_array_unref);
+ g_free(a);
+}
 gboolean insight_ai_command_valid(const gchar *text) { if(!text || !*text || strlen(text)>4096 || !g_utf8_validate(text,-1,NULL)) return FALSE;for(const gchar *p=text;*p;p++) if((guchar)*p<32 || *p==127) return FALSE;return TRUE; }
 static void quoted(GString *s,const gchar *text) { g_string_append_c(s,'"');for(const guchar *p=(const guchar *)(text ? text:"");*p;p++) { if(*p=='"' || *p=='\\') { g_string_append_c(s,'\\');g_string_append_c(s,*p); }else if(*p<32) g_string_append_printf(s,"\\u%04x",*p);else g_string_append_c(s,*p); }g_string_append_c(s,'"'); }
 static gchar *decoded(GKeyFile *key,const gchar *name,gsize maximum,GError **error) { gchar *encoded=g_key_file_get_string(key,"response",name,error);if(!encoded) return NULL;gsize n;guchar *raw=g_base64_decode(encoded,&n);g_free(encoded);if(!raw) raw=(guchar *)g_strdup("");if(n>maximum || memchr(raw,0,n) || !g_utf8_validate((const gchar *)raw,n,NULL)) { g_free(raw);g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_INVALID_DATA,"Invalid AI response text.");return NULL; }gchar *s=g_strndup((const gchar *)raw,n);g_free(raw);return s; }
@@ -77,6 +89,12 @@ InsightAiAnswer *insight_ai_request(const gchar *python,const gchar *helper,cons
  if(!ok) { g_subprocess_force_exit(p);g_subprocess_wait(p,NULL,NULL); }else if(!g_subprocess_get_successful(p)) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_FAILED,"AI helper failed. Check the configured Python 3 interpreter.");ok=FALSE; }g_object_unref(p);
  InsightAiAnswer *a=NULL;GKeyFile *key=g_key_file_new();if(ok) ok=g_key_file_load_from_data(key,out->str,out->len,G_KEY_FILE_NONE,error);g_string_free(out,TRUE);
  if(ok) { a=g_new0(InsightAiAnswer,1);a->explanation=decoded(key,"explanation",262144,error);if(a->explanation) a->command=decoded(key,"command",4096,error);if(a->command) a->replacement=decoded(key,"replacement",131072,error);if(!a->replacement) { insight_ai_answer_free(a);a=NULL; }else if(g_key_file_get_boolean(key,"response","error",NULL)) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_FAILED,a->explanation);insight_ai_answer_free(a);a=NULL; }else { a->has_replacement=g_key_file_get_boolean(key,"response","has_replacement",NULL);if(!insight_ai_command_valid(a->command)) g_clear_pointer(&a->command,g_free); } }
+ if (a && r->source_files && r->workspace)
+ {
+  a->operation = decoded(key, "operation", 65536, NULL);
+  if (a->operation && !*a->operation)
+   g_clear_pointer(&a->operation, g_free);
+ }
  if (a && !decode_files(key, a, r->source_files))
  {
   g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA, "Invalid AI file attachment");
