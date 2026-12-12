@@ -218,6 +218,65 @@ static void compare_journal_ai(GtkWidget *report)
 	g_error("Project work report is missing the AI journal record");
 }
 
+typedef struct
+{
+	const gchar *left, *right;
+	gint response;
+} ReportVariantSelection;
+
+/* EN: Select name in combo or fail if the saved variant is missing.
+ * RU: Выбирает name в combo или прерывает тест, если вариант отсутствует. */
+static void pick_variant(GtkComboBoxText *combo, const gchar *name)
+{
+	GtkTreeModel *model = gtk_combo_box_get_model(GTK_COMBO_BOX(combo));
+	gint count = gtk_tree_model_iter_n_children(model, NULL);
+	for (gint n = 0; n < count; n++)
+	{
+		gtk_combo_box_set_active(GTK_COMBO_BOX(combo), n);
+		gchar *label = gtk_combo_box_text_get_active_text(combo);
+		gboolean found = !g_strcmp0(label, name);
+		g_free(label);
+		if (found)
+			return;
+	}
+	g_error("Variant %s is missing from the selector", name);
+}
+
+/* EN: Open or compare saved variants using the requested choices and response from data.
+ * RU: Открывает или сравнивает сохранённые варианты по выбранным именам и ответу из data. */
+static gboolean open_variant_comparison(gpointer data)
+{
+	const ReportVariantSelection *selection = data;
+	GtkWidget *dialog = top("insight-variant-chooser");
+	g_assert_nonnull(dialog);
+	if (selection->left)
+		pick_variant(GTK_COMBO_BOX_TEXT(named(dialog, "insight-variant-left")), selection->left);
+	pick_variant(GTK_COMBO_BOX_TEXT(named(dialog, "insight-variant-right")), selection->right);
+	GtkWidget *button = gtk_dialog_get_widget_for_response(GTK_DIALOG(dialog), selection->response);
+	g_assert_true(gtk_widget_get_sensitive(button));
+	gtk_dialog_response(GTK_DIALOG(dialog), selection->response);
+	return G_SOURCE_REMOVE;
+}
+
+/* EN: Click button in diff, verify the historical text in a separate tab and edit it to changed.
+ * RU: Нажимает button в diff, проверяет snapshot в отдельной вкладке и заменяет его на changed. */
+static GeanyDocument *edit_variant(GtkWidget *diff, const gchar *button, const gchar *snapshot, const gchar *changed)
+{
+	gtk_button_clicked(GTK_BUTTON(named(diff, button)));
+	GeanyDocument *variant = document_get_current();
+	g_assert_true(variant != source);
+	g_assert_false(variant->changed);
+	g_assert_nonnull(variant->file_name);
+	g_assert_false(g_path_is_absolute(variant->file_name));
+	g_assert_null(variant->real_path);
+	g_assert_true(variant->file_type == source->file_type);
+	gchar *text = sci_get_contents(variant->editor->sci, -1);
+	g_assert_cmpstr(text, ==, snapshot);
+	g_free(text);
+	sci_set_text(variant->editor->sci, changed);
+	return variant;
+}
+
 /* EN: Run the report navigation and compare exact private snapshots over successive GUI ticks.
  * report and table are the existing file/day controls, and TRUE completes the report checks.
  * RU: Проверяет переходы и сравнивает точные снимки за несколько шагов GUI.
@@ -225,6 +284,10 @@ static void compare_journal_ai(GtkWidget *report)
 static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 {
 	static guint stage;
+	static gchar *first_variant_name;
+	static GeanyDocument *second_variant;
+	const gchar *first_text = "int first_experiment;\n";
+	const gchar *second_text = "int second_experiment;\n";
 	GtkTreeView *files = GTK_TREE_VIEW(named(report, "insight-ai-work-report-files"));
 	if (stage == 0)
 	{
@@ -239,12 +302,18 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 		return FALSE;
 	}
 
-	GtkWidget *diff = top(stage >= 5 ? "insight-ai-change-diff" : "insight-project-history-diff");
+	GtkWidget *diff = top(stage == 7 ? "insight-variant-diff" :
+		stage >= 5 ? "insight-ai-change-diff" : "insight-project-history-diff");
 	if (!diff || gtk_widget_get_sensitive(named(diff, "insight-diff-cancel")))
 		return FALSE;
 	gchar *before = report_diff_text(diff, "insight-diff-left");
 	gchar *after = report_diff_text(diff, "insight-diff-right");
-	if (stage >= 5)
+	if (stage == 7)
+	{
+		g_assert_cmpstr(before, ==, first_text);
+		g_assert_cmpstr(after, ==, second_text);
+	}
+	else if (stage >= 5)
 	{
 		g_assert_cmpstr(before, ==, flow_source);
 		g_assert_nonnull(strstr(after, "// Return the active value only in enabled mode."));
@@ -254,12 +323,57 @@ static gboolean assert_report_history(GtkWidget *report, GtkTreeView *table)
 		g_assert_cmpstr(before, ==, stage == 1 ? base : stage == 2 ? "" : "int transient_value;\n");
 		g_assert_cmpstr(after, ==, stage >= 3 ? "" : flow_source);
 	}
+	if (stage == 1)
+	{
+		GeanyDocument *first = edit_variant(diff, "insight-variant-fork-left", before, first_text);
+		first_variant_name = g_strdup(first->file_name);
+		g_assert_true(document_save_file(first, FALSE));
+		g_assert_false(first->changed);
+		g_assert_null(first->real_path);
+		g_assert_true(document_close(first));
+	}
+	if (stage == 3 || stage == 4)
+		g_assert_false(gtk_widget_get_sensitive(named(diff, "insight-variant-fork-right")));
+	if (stage == 6)
+	{
+		gchar *original = sci_get_contents(source->editor->sci, -1);
+		second_variant = edit_variant(diff, "insight-variant-fork-left", before, second_text);
+		g_assert_cmpstr(first_variant_name, !=, second_variant->file_name);
+		gchar *current = sci_get_contents(source->editor->sci, -1);
+		g_assert_cmpstr(current, ==, original);
+		g_free(current);
+		g_free(original);
+		ReportVariantSelection reopen = {NULL, first_variant_name, 1};
+		GtkButton *choose = GTK_BUTTON(named(diff, "insight-variant-compare"));
+		g_timeout_add(50, open_variant_comparison, &reopen);
+		gtk_button_clicked(choose);
+		GeanyDocument *reopened = document_get_current();
+		g_assert_cmpstr(reopened->file_name, ==, first_variant_name);
+		gchar *saved = sci_get_contents(reopened->editor->sci, -1);
+		g_assert_cmpstr(saved, ==, first_text);
+		g_free(saved);
+		g_assert_true(document_close(reopened));
+
+		ReportVariantSelection compare = {first_variant_name, second_variant->file_name, GTK_RESPONSE_ACCEPT};
+		g_timeout_add(50, open_variant_comparison, &compare);
+		gtk_button_clicked(choose);
+	}
 	g_free(before);
 	g_free(after);
 	gtk_widget_destroy(diff);
 
-	if (stage == 6)
+	if (stage == 7)
+	{
+		g_clear_pointer(&first_variant_name, g_free);
+		document_set_text_changed(second_variant, FALSE);
+		g_assert_true(document_close(second_variant));
 		return TRUE;
+	}
+	if (stage == 6)
+	{
+		stage++;
+		return FALSE;
+	}
 	if (stage == 5)
 	{
 		GtkTreeView *list = GTK_TREE_VIEW(named(report, "insight-ai-work-report-journal-files"));

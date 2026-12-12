@@ -44,8 +44,10 @@ gchar *insight_diff_review_result(GtkWidget *);
 gboolean insight_diff_review_update(GtkWidget *,const gchar *,const gchar *,const gchar *,const gchar *);
 void insight_diff_review_lock(GtkWidget *,gboolean);
 void insight_diff_review_compact(GtkWidget *);
-void insight_diff_show_project_history(GtkWidget *parent, const gchar *path, const gchar *before,
+GtkWidget *insight_diff_show_project_history(GtkWidget *parent, const gchar *path, const gchar *before,
  const gchar *after, const gchar *scope);
-void insight_diff_show_ai_change(GtkWidget *parent, const gchar *path, const gchar *before,
+GtkWidget *insight_diff_show_ai_change(GtkWidget *parent, const gchar *path, const gchar *before,
  const gchar *after, const gchar *request);
+gboolean insight_diff_compare_variants(GtkWidget *parent, const gchar *path, const gchar *left,
+ const gchar *right, const gchar *left_label, const gchar *right_label);
 #endif

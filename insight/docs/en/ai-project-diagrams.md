@@ -33,6 +33,12 @@ Select a file and click **Compare period** to see a read-only diff from before i
 
 In **Activity journal**, the newest entries appear first. Use the filter above the list to show changes, additions, removals or AI batches. Search by part of a path to find project file operations and AI batches that affected that path. Select a project file entry to see which paths were saved, added or removed in that recorded operation. Double-click a path to compare its exact before and after snapshots. Select an AI change and click **View AI request and changes** to see the original prompt, choose an affected file and compare the applied change. The journal lists the affected files under the selected AI batch. Double-click a file to open the original prompt with that file selected. Select a file and click **Compare applied change** to open its diff and original prompt directly. Both comparisons remain available after subsequent edits. The journal stores details for up to 50,000 file operations per report.
 
+## Try a different change from an older version
+
+1. Open a file comparison from the work report or from AI change history. Use **Fork left into editor** or **Fork right into editor** to create a separate internal Git branch and open it in a tab named `variant-…`.
+2. Edit the new tab independently. Each fork starts from the selected snapshot. **Save** commits the editor contents to that branch in the project's hidden Git. The original source remains in place. **Save As** exports the variant to a separate file.
+3. In a history comparison for the same source, click **Compare variants…**. Select a saved branch on the right and click **Open selected variant** to continue editing it after closing the tab or restarting. To compare, choose the left and right versions and click **Compare**. The list includes available snapshots, saved branches and the current source buffer when open. For an open branch, comparison uses the latest editor text, including unsaved edits.
+
 ## Format source and add comments
 
 1. Open a file and pick **Format source with AI…** or **Add source comments with AI…** from the toolbar's AI menu. The draft includes the current file when it belongs to the project.

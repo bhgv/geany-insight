@@ -37,6 +37,7 @@
 #include "insight-workbench.h"
 #include "insight-ai-drafts.h"
 #include "insight-project-git.h"
+#include "insight-source-variants.h"
 #include "insight-clang.h"
 #include "insight-index.h"
 #include "insight-overview.h"
@@ -2098,7 +2099,8 @@ static gboolean save_file_handle_infobars(GeanyDocument *doc, gboolean force)
 
 
 /**
- *  Saves the document.
+ *  Saves the document. A source variant saves to its private Git branch.
+ *  RU: Сохраняет документ. Вариант исходника сохраняется во внутреннюю ветку Git.
  *  Also shows the Save As dialog if necessary.
  *  If the file is not modified, this function may do nothing unless @a force is set to @c TRUE.
  *
@@ -2132,6 +2134,10 @@ gboolean document_save_file(GeanyDocument *doc, gboolean force)
 	const GeanyFilePrefs *fp;
 
 	g_return_val_if_fail(doc != NULL, FALSE);
+
+	gboolean variant_saved;
+	if (insight_source_variant_save(doc, force, &variant_saved))
+		return variant_saved;
 
 	if (document_need_save_as(doc))
 	{

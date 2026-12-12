@@ -7,6 +7,7 @@
 #include "insight-ai-change-git.h"
 #include "insight-ai-drafts.h"
 #include "insight-diff.h"
+#include "insight-source-variants.h"
 #include "insight-i18n.h"
 #include "insight-workbench.h"
 #include "project.h"
@@ -297,7 +298,11 @@ static gboolean compare_change_file(GtkWidget *parent, const ChangeBrowser *brow
 	gchar *request = g_key_file_get_string(browser->record, "change", "request", NULL);
 	gboolean available = path && before && after;
 	if (available)
-		insight_diff_show_ai_change(parent, path, before, after, request);
+	{
+		GtkWidget *diff = insight_diff_show_ai_change(parent, path, before, after, request);
+		const gchar *commit = browser->selected->git ? browser->selected->identifier : NULL;
+		insight_source_variants_attach(diff, browser->directory, path, before, after, commit, commit);
+	}
 	g_free(request);
 	g_free(after);
 	g_free(before);

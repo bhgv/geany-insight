@@ -4151,3 +4151,13 @@ Some file details are unavailable. Double-click a listed file to compare it.	П�
 All activities	Все действия
 Find a project file path	Найти путь к файлу проекта
 Path search applies to project file operations.	Поиск по пути действует для операций с файлами проекта.
+Fork left into editor	Открыть левый снимок как вариант
+Fork right into editor	Открыть правый снимок как вариант
+Compare variants…	Сравнить варианты…
+Compare source variants	Сравнение вариантов исходника
+Current editor buffer	Текущий буфер редактора
+Could not compare the selected variants. Only available UTF-8 text up to 1 MiB is supported.	Не удалось сравнить выбранные варианты. Поддерживается доступный текст UTF-8 размером до 1 МиБ.
+Open selected variant	Открыть выбранный вариант
+Variant saved in project Git.	Вариант сохранён во внутреннем Git проекта.
+Could not save the variant in project Git.	Не удалось сохранить вариант во внутреннем Git проекта.
+Could not open the saved variant.	Не удалось открыть сохранённый вариант.

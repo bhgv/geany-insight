@@ -1,0 +1,95 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Commit variant snapshots without a worktree and update independent branch heads atomically.
+ * RU: Сохраняет снимки вариантов без рабочей копии и атомарно обновляет вершины отдельных веток. */
+#include "insight-source-variant-git.h"
+#include "insight-ai-change-git.h"
+#include <string.h>
+
+/* EN: Validate a full Git object ID in value. Missing values are invalid.
+ * RU: Проверяет полный идентификатор объекта Git в value. Отсутствующее значение недопустимо. */
+static gboolean valid_object(const gchar *value)
+{
+	return value && (strlen(value) == 40 || strlen(value) == 64) &&
+		strspn(value, "0123456789abcdef") == strlen(value);
+}
+
+/* EN: Return an owned internal branch prefix for the absolute source path.
+ * RU: Возвращает выделенный префикс внутренней ветки для абсолютного пути source. */
+gchar *insight_variant_git_prefix(const gchar *source)
+{
+	gchar *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, source, -1);
+	gchar *prefix = g_strconcat("refs/heads/source-variants/", hash, "/", NULL);
+	g_free(hash);
+	return prefix;
+}
+
+/* EN: Enumerate branch names and immutable tips below prefix in directory; caller owns the table.
+ * RU: Собирает имена веток и их неизменяемые вершины по prefix в directory. Таблица принадлежит вызывающему. */
+GHashTable *insight_variant_git_list(const gchar *directory, const gchar *prefix)
+{
+	GHashTable *refs = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+	const gchar *args[] = {"for-each-ref", "--format=%(refname) %(objectname)", prefix, NULL};
+	gchar *output = insight_private_git_run(directory, args, NULL);
+	gchar **lines = output ? g_strsplit(output, "\n", -1) : NULL;
+	for (guint n = 0; lines && lines[n] && *lines[n]; n++)
+	{
+		gchar *space = strchr(lines[n], ' ');
+		if (!space || !g_str_has_prefix(lines[n], prefix) || !valid_object(space + 1))
+			continue;
+		*space = '\0';
+		if (g_uuid_string_is_valid(lines[n] + strlen(prefix)))
+			g_hash_table_insert(refs, g_strdup(lines[n]), g_strdup(space + 1));
+	}
+	g_strfreev(lines);
+	g_free(output);
+	return refs;
+}
+
+/* EN: Save text on ref in directory, using parent as the previous commit if supplied.
+ * Compare against expected (NULL requires a new ref). Return the owned new tip or NULL on failure.
+ * RU: Сохраняет text в ветку ref в directory с предком parent, если он задан.
+ * Сверяет вершину с expected (NULL требует новую ветку). Возвращает выделенный ID новой вершины либо NULL. */
+gchar *insight_variant_git_commit(const gchar *directory, const gchar *ref, const gchar *parent,
+	const gchar *expected, const gchar *text)
+{
+	if ((parent && !valid_object(parent)) || (expected && !valid_object(expected)) ||
+		!insight_private_git_ensure(directory))
+		return NULL;
+
+	const gchar *hash_args[] = {"hash-object", "-w", "--stdin", NULL};
+	gchar *blob = insight_private_git_run(directory, hash_args, text);
+	if (!blob || !valid_object(g_strstrip(blob)))
+	{
+		g_free(blob);
+		return NULL;
+	}
+	gchar *entry = g_strdup_printf("100644 blob %s\tsource\n", blob);
+	const gchar *tree_args[] = {"mktree", NULL};
+	gchar *tree = insight_private_git_run(directory, tree_args, entry);
+	g_free(entry);
+	g_free(blob);
+	if (!tree || !valid_object(g_strstrip(tree)))
+	{
+		g_free(tree);
+		return NULL;
+	}
+
+	const gchar *commit_args[] = {"-c", "user.name=Geany Insight", "-c", "user.email=source-variants@localhost",
+		"-c", "commit.gpgSign=false", "commit-tree", tree, "-m",
+		expected ? "Save source variant" : "Fork source variant", parent ? "-p" : NULL, parent, NULL};
+	gchar *commit = insight_private_git_run(directory, commit_args, NULL);
+	g_free(tree);
+	if (!commit || !valid_object(g_strstrip(commit)))
+	{
+		g_free(commit);
+		return NULL;
+	}
+	gchar *zero = expected ? NULL : g_strnfill(strlen(commit), '0');
+	const gchar *update_args[] = {"update-ref", ref, commit, expected ? expected : zero, NULL};
+	gchar *updated = insight_private_git_run(directory, update_args, NULL);
+	if (!updated)
+		g_clear_pointer(&commit, g_free);
+	g_free(updated);
+	g_free(zero);
+	return commit;
+}

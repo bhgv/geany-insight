@@ -161,29 +161,34 @@ static void history_diff_layout(GtkWidget *window, const gchar *path, const gcha
     move_widget(m->next, commands);
     gtk_box_pack_start(GTK_BOX(panel), commands, FALSE, FALSE, 0);
     gtk_box_reorder_child(GTK_BOX(panel), commands, 0);
+    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_box_pack_start(GTK_BOX(panel), actions, FALSE, FALSE, 0);
+    gtk_box_reorder_child(GTK_BOX(panel), actions, 1);
+    g_object_set_data(G_OBJECT(window), "insight-diff-history-actions", actions);
     gtk_widget_show_all(commands);
     gtk_widget_grab_focus(m->views[0]);
 }
 
-/* EN: Open immutable before and after snapshots of path with the original request in parent's Diff/Merge.
- * RU: Открывает снимки before и after для path и исходный request в Diff/Merge окна parent. */
-void insight_diff_show_ai_change(GtkWidget *parent, const gchar *path, const gchar *before,
+/* EN: Open immutable before and after snapshots of path with request in parent's Diff/Merge. Return the window or NULL.
+ * RU: Открывает снимки before и after для path и исходный request в Diff/Merge окна parent. Возвращает окно или NULL. */
+GtkWidget *insight_diff_show_ai_change(GtkWidget *parent, const gchar *path, const gchar *before,
     const gchar *after, const gchar *request)
 {
     GtkWidget *window = insight_diff_review_create(parent, before, after, request, NULL, NULL, NULL, NULL);
     if (!window)
-        return;
+        return NULL;
     Merge *m = g_object_get_data(G_OBJECT(window), "insight-diff-state");
     gtk_widget_set_name(window, "insight-ai-change-diff");
     gtk_window_set_title(GTK_WINDOW(window), insight_tr("Applied AI change"));
     gtk_entry_set_text(GTK_ENTRY(m->paths[0]), insight_tr("Before AI change"));
     gtk_entry_set_text(GTK_ENTRY(m->paths[1]), insight_tr("After AI change"));
     history_diff_layout(window, path, "Original AI request");
+    return window;
 }
 
-/* EN: Open before and after of path in parent with scope as context. NULL indicates an absent version.
- * RU: Открывает before и after для path в parent с пояснением scope. NULL означает отсутствие файла. */
-void insight_diff_show_project_history(GtkWidget *parent, const gchar *path, const gchar *before,
+/* EN: Open before and after of path in parent with scope as context. NULL indicates an absent version. Return the window or NULL on failure.
+ * RU: Открывает before и after для path в parent с пояснением scope. NULL означает отсутствие файла. Возвращает окно или NULL при сбое. */
+GtkWidget *insight_diff_show_project_history(GtkWidget *parent, const gchar *path, const gchar *before,
     const gchar *after, const gchar *scope)
 {
     gchar *note = g_strdup_printf("%s\n%s", path, scope);
@@ -191,13 +196,35 @@ void insight_diff_show_project_history(GtkWidget *parent, const gchar *path, con
         NULL, NULL, NULL, NULL);
     g_free(note);
     if (!window)
-        return;
+        return NULL;
     Merge *m = g_object_get_data(G_OBJECT(window), "insight-diff-state");
     gtk_widget_set_name(window, "insight-project-history-diff");
     gtk_window_set_title(GTK_WINDOW(window), insight_tr("Project file history"));
     gtk_entry_set_text(GTK_ENTRY(m->paths[0]), insight_tr(before ? "Before recorded changes" : "File absent before changes"));
     gtk_entry_set_text(GTK_ENTRY(m->paths[1]), insight_tr(after ? "After recorded changes" : "File absent after changes"));
     history_diff_layout(window, path, "Local project history");
+    return window;
+}
+
+/* EN: Open read-only left/right versions of path with their labels in parent's comparison.
+ * Return FALSE if either text cannot be shown.
+ * RU: Показывает версии left/right файла path с их подписями в сравнении окна parent.
+ * Возвращает FALSE, если одну из версий нельзя отобразить. */
+gboolean insight_diff_compare_variants(GtkWidget *parent, const gchar *path, const gchar *left,
+    const gchar *right, const gchar *left_label, const gchar *right_label)
+{
+    gchar *note = g_strdup_printf("%s\n%s → %s", path, left_label, right_label);
+    GtkWidget *window = insight_diff_review_create(parent, left, right, note, NULL, NULL, NULL, NULL);
+    g_free(note);
+    if (!window)
+        return FALSE;
+    Merge *m = g_object_get_data(G_OBJECT(window), "insight-diff-state");
+    gtk_widget_set_name(window, "insight-variant-diff");
+    gtk_window_set_title(GTK_WINDOW(window), insight_tr("Compare source variants"));
+    gtk_entry_set_text(GTK_ENTRY(m->paths[0]), left_label);
+    gtk_entry_set_text(GTK_ENTRY(m->paths[1]), right_label);
+    history_diff_layout(window, path, "Compare source variants");
+    return TRUE;
 }
 
 gchar *insight_diff_review_result(GtkWidget *window) {

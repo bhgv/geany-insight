@@ -12,7 +12,7 @@
     </g>
     <g fill="#153858">
       <text x="504" y="44">Graph → Source / Граф → Исходник</text>
-      <text x="504" y="104">Journal → Diff / Журнал → Сравнение</text>
+      <text x="504" y="104">History → Variants / История → Варианты</text>
       <text x="504" y="164">Code → Review / Код → Проверка</text>
     </g>
   </g>

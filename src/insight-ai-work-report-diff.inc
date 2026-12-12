@@ -114,7 +114,14 @@ static void report_diff_ready(GObject *object, GAsyncResult *result, G_GNUC_UNUS
 	gtk_label_set_text(GTK_LABEL(job->journal ? view->journal_status : view->file_status), insight_tr(ok ? "" :
 		"Could not compare the saved snapshots. Only available UTF-8 files up to 1 MiB are supported."));
 	if (ok)
-		insight_diff_show_project_history(view->window, job->path, job->text[0], job->text[1], job->scope);
+	{
+		GtkWidget *diff = insight_diff_show_project_history(view->window, job->path,
+			job->text[0], job->text[1], job->scope);
+		gchar *path = view->root ? g_build_filename(view->root, job->path, NULL) : NULL;
+		insight_source_variants_attach(diff, view->directory, path, job->text[0], job->text[1],
+			job->revisions[0], job->revisions[1]);
+		g_free(path);
+	}
 }
 
 /* EN: Start a comparison for path in view, with optional before/after Git versions and a scope caption.

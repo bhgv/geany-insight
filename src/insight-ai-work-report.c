@@ -9,6 +9,7 @@
 #include "insight-ai-changes.h"
 #include "insight-ai-change-git.h"
 #include "insight-diff.h"
+#include "insight-source-variants.h"
 #include "insight-i18n.h"
 #include "ui_utils.h"
 #include "../insight/desktop/project_db.h"
