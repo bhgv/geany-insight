@@ -13,6 +13,7 @@
 #include "project.h"
 #include "geanyobject.h"
 #include "insight-workbench.h"
+#include "insight-experiment-advanced.h"
 #include "insight/core/runtime.h"
 #include "insight/desktop/glib_compat.h"
 #include "insight/desktop/remote_io.h"
