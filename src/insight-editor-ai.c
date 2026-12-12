@@ -10,6 +10,8 @@
 #include "insight-diff.h"
 #include "insight-project-report.h"
 #include "insight-i18n.h"
+#include "insight-ai-changes.h"
+#include <gdk/gdkkeysyms.h>
 #include "insight-help.h"
 #include "insight-ai-profiles.h"
 #include "document.h"
@@ -76,6 +78,8 @@ static void move_variant(GtkWidget *w,gpointer p) {
 static void retry_comparison(GtkWidget *w,gpointer p) {
  (void)w;Review *r=p;if(r->busy) return;gchar *result=insight_diff_review_result(r->window);if(result) { g_free(result);if(!stage_manual(r)) return; }display(r);
 }
+/* EN: Apply code to the captured source in p and save its AI request and snapshots. error describes failure.
+ * RU: Применяет code к снимку из p и сохраняет запрос ИИ и версии файла. error описывает сбой. */
 static gboolean apply_result(const gchar *code,gpointer p,GError **error) {
  Review *r=p;Source *s=current(r);if(r->busy) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_BUSY,"Wait for the AI request to finish.");return FALSE; }
  gchar *now=capture_source(s,error);if(!now) return FALSE;gboolean same=!strcmp(now,s->base);g_free(now);if(!same) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_WRONG_ETAG,"Source changed. Refresh source, compare with the retained Result, then apply explicitly.");return FALSE; }
@@ -83,7 +87,11 @@ static gboolean apply_result(const gchar *code,gpointer p,GError **error) {
  if(!d || d->readonly || SEND(d->editor->sci,SCI_GETREADONLY,0,0)) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_PERMISSION_DENIED,"Source is unavailable or read-only.");return FALSE; }
  /* Recheck the opened/decoded buffer too, before any mutation. */
  now=capture_source(s,error);if(!now) return FALSE;same=!strcmp(now,s->base);g_free(now);if(!same || strlen(code)>INSIGHT_AI_SOURCE_LIMIT) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_WRONG_ETAG,"Opened source differs or Result exceeds 128 KiB. Refresh before applying.");return FALSE; }
- if(strcmp(code,s->base)) { SEND(d->editor->sci,SCI_BEGINUNDOACTION,0,0);SEND(d->editor->sci,SCI_SETTARGETRANGE,0,strlen(s->base));SEND(d->editor->sci,SCI_REPLACETARGET,strlen(code),(sptr_t)code);SEND(d->editor->sci,SCI_ENDUNDOACTION,0,0); }return TRUE;
+ if(strcmp(code,s->base)) {
+  const InsightAiVariant *variant=insight_ai_edits_current(s->edits);
+  if(!insight_ai_changes_record(s->path,variant->requirements,s->base,code,error))
+   return FALSE;
+  SEND(d->editor->sci,SCI_BEGINUNDOACTION,0,0);SEND(d->editor->sci,SCI_SETTARGETRANGE,0,strlen(s->base));SEND(d->editor->sci,SCI_REPLACETARGET,strlen(code),(sptr_t)code);SEND(d->editor->sci,SCI_ENDUNDOACTION,0,0); }return TRUE;
 }
 static void open_source(GtkWidget *w,gpointer p) {
  (void)w;Review *r=p;if(r->busy) return;Source *s=current(r);GeanyDocument *d=source_document(s);if(s->id && !d) { message(r,"Source was closed or renamed. Add it again as a new review.");return; }
@@ -155,6 +163,17 @@ static void send_request(GtkWidget *w,gpointer p) {
  Job *j=g_new0(Job,1);j->endpoint=g_strdup(gtk_entry_get_text(GTK_ENTRY(r->endpoint)));j->model=g_strdup(gtk_entry_get_text(GTK_ENTRY(r->model)));j->key=g_strdup(gtk_entry_get_text(GTK_ENTRY(r->key)));j->python=g_strdup(gtk_entry_get_text(GTK_ENTRY(r->python)));j->helper=g_build_filename(app->datadir,"insight","tools","ai_client.py",NULL);j->question=all;j->extra=extra;j->code=g_strdup(v->code);j->context=text(r->context);j->location=g_strdup(current(r)->path);
  if(strlen(j->context)>65536) { message(r,"Project context exceeds 64 KiB; edit it before Send.");job_free(j);return; }if(!insight_ai_prompts_record(r->prompts,r->prompt_path,j->extra,&e)) { message(r,e->message);g_clear_error(&e);job_free(j);return; }prompt_lists(r);save_config(r);r->busy=TRUE;r->cancel=g_cancellable_new();insight_diff_review_lock(r->window,TRUE);controls(r);message(r,"Sending accumulated requirements, current Result and reviewed project context to the API…");GTask *task=g_task_new(r->window,r->cancel,done,NULL);g_task_set_task_data(task,j,job_free);InsightAiRequest request={j->endpoint,j->model,j->key,j->question,j->context,j->code,"",j->location};if(!insight_ai_profiles_dispatch(r->profiles,task,&request,&j->answer)) g_task_run_in_thread(task,worker);g_object_unref(task);
 }
+/* EN: Send the multiline prompt in data on Ctrl+Enter. widget is unused.
+ * RU: Отправляет многострочный запрос из data по Ctrl+Enter. widget не используется. */
+static gboolean prompt_key(G_GNUC_UNUSED GtkWidget *widget,GdkEventKey *event,gpointer data)
+{
+ if(!(event->state&GDK_CONTROL_MASK) ||
+  (event->keyval!=GDK_KEY_Return && event->keyval!=GDK_KEY_KP_Enter))
+  return FALSE;
+ send_request(NULL,data);
+ return TRUE;
+}
+
 static void cancel_request(GtkWidget *w,gpointer p) { (void)w;Review *r=p;if(r->cancel) g_cancellable_cancel(r->cancel); }
 static void provider_changed(GtkComboBox *combo,gpointer p) { Review *r=p;gint n=gtk_combo_box_get_active(combo);if(n<0 || n>4) return;gtk_entry_set_text(GTK_ENTRY(r->endpoint),insight_ai_profiles_endpoint(n));const gchar *key=*insight_ai_profiles_key_env(n) ? g_getenv(insight_ai_profiles_key_env(n)):NULL;gtk_entry_set_text(GTK_ENTRY(r->key),key ? key:""); }
 static void append_prompt(Review *r,const gchar *request) { if(!request) return;gchar *old=text(r->prompt);gchar *next=*old ? g_strconcat(old,"\n",request,NULL):g_strdup(request);set_text(r->prompt,next);g_free(old);g_free(next); }
@@ -198,7 +217,7 @@ static void open_review_for(GeanyDocument *doc,const gchar *context,const gchar 
  r->recent=gtk_combo_box_text_new();r->frequent=gtk_combo_box_text_new();gtk_widget_set_name(r->recent,"insight-editor-ai-recent");gtk_widget_set_name(r->frequent,"insight-editor-ai-frequent");GtkWidget *recent_box=expander(r->panel,"Recent and frequent requests (100 per project and context)"),*history_row=row(recent_box);gtk_box_pack_start(GTK_BOX(history_row),gtk_label_new(insight_tr("Recent")),FALSE,FALSE,0);gtk_box_pack_start(GTK_BOX(history_row),r->recent,TRUE,TRUE,0);gtk_box_pack_start(GTK_BOX(history_row),gtk_label_new(insight_tr("Frequent")),FALSE,FALSE,0);gtk_box_pack_start(GTK_BOX(history_row),r->frequent,TRUE,TRUE,0);g_signal_connect(r->recent,"changed",G_CALLBACK(history_chosen),r);g_signal_connect(r->frequent,"changed",G_CALLBACK(history_chosen),r);
  GtkWidget *history_buttons=row(recent_box);button(history_buttons,"Delete selected","insight-editor-ai-history-delete",G_CALLBACK(delete_history),r);button(history_buttons,"Clear history","insight-editor-ai-history-clear",G_CALLBACK(delete_history),r);gtk_widget_set_tooltip_text(history_buttons,r->prompt_path);
 
- gtk_box_pack_start(GTK_BOX(r->panel),gtk_label_new(insight_tr("Additional AI request — appended to earlier requirements")),FALSE,FALSE,0);r->prompt=view(r->panel,"insight-editor-ai-prompt",TRUE,55);bar=row(r->panel);r->send=button(bar,"Add request and generate variant","insight-editor-ai-send",G_CALLBACK(send_request),r);r->cancel_button=button(bar,"Cancel request","insight-editor-ai-cancel",G_CALLBACK(cancel_request),r);r->undo=button(bar,"Undo variant","insight-editor-ai-undo",G_CALLBACK(move_variant),r);r->redo=button(bar,"Redo variant","insight-editor-ai-redo",G_CALLBACK(move_variant),r);button(bar,"Recompare variant","insight-editor-ai-recompare",G_CALLBACK(retry_comparison),r);button(bar,"Prepare project context","insight-editor-ai-context-build",G_CALLBACK(build_context),r);
+ gtk_box_pack_start(GTK_BOX(r->panel),gtk_label_new(insight_tr("Additional AI request — appended to earlier requirements")),FALSE,FALSE,0);r->prompt=view(r->panel,"insight-editor-ai-prompt",TRUE,55);gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(r->prompt),TRUE);g_signal_connect(r->prompt,"key-press-event",G_CALLBACK(prompt_key),r);bar=row(r->panel);r->send=button(bar,"Add request and generate variant","insight-editor-ai-send",G_CALLBACK(send_request),r);r->cancel_button=button(bar,"Cancel request","insight-editor-ai-cancel",G_CALLBACK(cancel_request),r);r->undo=button(bar,"Undo variant","insight-editor-ai-undo",G_CALLBACK(move_variant),r);r->redo=button(bar,"Redo variant","insight-editor-ai-redo",G_CALLBACK(move_variant),r);button(bar,"Recompare variant","insight-editor-ai-recompare",G_CALLBACK(retry_comparison),r);button(bar,"Prepare project context","insight-editor-ai-context-build",G_CALLBACK(build_context),r);
  r->requirements=view(expander(r->panel,"Accumulated requirements for this variant"),"insight-editor-ai-requirements",FALSE,90);r->context=view(expander(r->panel,"Project context sent with each request — review or edit before Send"),"insight-editor-ai-context",TRUE,100);r->status=gtk_label_new(insight_tr("New requests build on Result and earlier requirements. Review staged code before Apply; files are never saved automatically."));gtk_widget_set_name(r->status,"insight-editor-ai-status");gtk_label_set_line_wrap(GTK_LABEL(r->status),TRUE);gtk_box_pack_start(GTK_BOX(r->panel),r->status,FALSE,FALSE,0);
  GtkWidget *diff_question=named(r->window,"insight-diff-ai-question"),*ask=named(r->window,"insight-diff-ai-ask");gtk_widget_hide(diff_question);gtk_widget_set_no_show_all(diff_question,TRUE);gtk_widget_hide(ask);gtk_widget_set_no_show_all(ask,TRUE);insight_diff_review_compact(r->window);prompt_lists(r);controls(r);
  GtkWidget *tabs=named(r->window,"insight-diff-toolbar-tabs");
@@ -218,7 +237,14 @@ static void open_review_for(GeanyDocument *doc,const gchar *context,const gchar 
  if(context)
   set_text(r->context,context);
  if(question)
+ {
   set_text(r->prompt,question);
+  GtkTextBuffer *buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(r->prompt));
+  GtkTextIter end;
+  gtk_text_buffer_get_end_iter(buffer,&end);
+  gtk_text_buffer_place_cursor(buffer,&end);
+  gtk_widget_grab_focus(r->prompt);
+ }
 }
 
 /* EN: Open source review, creating an untitled buffer if the editor is empty.

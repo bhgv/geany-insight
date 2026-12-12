@@ -46,6 +46,7 @@ InsightReportSnapshot *insight_workbench_source_snapshot(GError **);
 /* Returns at most limit matching paths; NULL eligible accepts all. */
 GPtrArray *insight_workbench_source_paths(gboolean (*eligible)(const gchar *),guint limit);
 void insight_workbench_manage_project_files(void);
+gchar *insight_workbench_ai_relations(const gchar *root, GHashTable *allowed, const gchar *origin);
 void insight_workbench_drafts_refresh(void);
 void insight_workbench_drafts_removed(const GPtrArray *paths);
 struct GeanyFiletype;

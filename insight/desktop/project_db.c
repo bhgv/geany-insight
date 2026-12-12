@@ -8,6 +8,16 @@ static gboolean invalid(GError **e) { g_set_error_literal(e,G_IO_ERROR,G_IO_ERRO
 void insight_project_db_clear(InsightProjectDb *db) { g_free(db->policy);insight_index_free(db->symbols);insight_index_free(db->declarations);insight_index_free(db->calls);g_clear_pointer(&db->files,g_hash_table_unref);g_clear_pointer(&db->directories,g_hash_table_unref);memset(db,0,sizeof(*db)); }
 GHashTable *insight_project_db_copy_table(GHashTable *from) { GHashTable *to=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);if(from) { GHashTableIter it;gpointer k,v;g_hash_table_iter_init(&it,from);while(g_hash_table_iter_next(&it,&k,&v)) g_hash_table_insert(to,g_strdup(k),g_strdup(v)); }return to; }
 gchar *insight_project_db_path(const gchar *profile,const gchar *identity) { gchar *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,identity,-1),*name=g_strconcat(hash,".pdb",NULL),*path=g_build_filename(profile,"insight","projects",name,NULL);g_free(hash);g_free(name);return path; }
+
+/* EN: Return the private history directory for identity alongside the index in profile.
+ * RU: Возвращает закрытый каталог истории identity рядом с индексом в profile. */
+gchar *insight_project_db_history_path(const gchar *profile, const gchar *identity)
+{
+ gchar *index=insight_project_db_path(profile,identity);
+ gchar *directory=g_strconcat(index,".history",NULL);
+ g_free(index);
+ return directory;
+}
 gchar *insight_project_db_stamp(const gchar *native,gboolean directory) {
  GFile *f=g_file_new_for_path(native);GFileInfo *i=g_file_query_info(f,"standard::type,standard::size,etag::value,id::file,time::modified,time::modified-usec,time::changed,time::changed-usec",G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,NULL,NULL);g_object_unref(f);
  if(!i) return NULL;if(g_file_info_get_file_type(i)!=(directory?G_FILE_TYPE_DIRECTORY:G_FILE_TYPE_REGULAR)) { g_object_unref(i);return NULL; }

@@ -4061,3 +4061,17 @@ Open a named source file to analyze relationships.	Откройте именов
 Click a source location or press Enter on it.	Щёлкните по адресу исходника или нажмите на нём Enter.
 The linked source is unavailable.	Исходник по ссылке недоступен.
 The linked source line changed. Analyze again before navigating.	Строка исходника изменилась. Повторите разбор перед переходом.
+Open in AI Assistant…	Открыть в ИИ-помощнике…
+The source selection for the AI prompt is limited to 12 KB.	Выделение для запроса ИИ ограничено 12 КБ.
+Select UTF-8 source text for the AI prompt.	Выберите исходный текст в UTF-8 для запроса ИИ.
+AI project changes…	История правок ИИ…
+AI project changes	Правки ИИ в проекте
+Compare applied change	Сравнить применённую правку
+This project has no applied AI changes.	В проекте пока нет применённых правок ИИ.
+Open a project to view AI change history.	Откройте проект для просмотра истории правок ИИ.
+Applied AI change	Применённая правка ИИ
+Before AI change	До правки ИИ
+After AI change	После правки ИИ
+Original AI request	Исходный запрос к ИИ
+Could not publish AI change history	Не удалось опубликовать запись истории правок ИИ
+%zu differences in the applied AI change.	Отличий в применённой правке ИИ: %zu.

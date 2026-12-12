@@ -141,6 +141,37 @@ GtkWidget *insight_diff_review_create(GtkWidget *parent,const gchar *before,cons
 void insight_diff_review(GtkWidget *parent,const gchar *before,const gchar *after,const gchar *explanation,InsightDiffApply apply,InsightDiffAsk ask,gpointer data,GDestroyNotify destroy_data) {
  (void)insight_diff_review_create(parent,before,after,explanation,apply,ask,data,destroy_data);
 }
+/* EN: Open immutable before and after snapshots of path with the original request in parent's Diff/Merge.
+ * RU: Открывает снимки before и after для path и исходный request в Diff/Merge окна parent. */
+void insight_diff_show_ai_change(GtkWidget *parent, const gchar *path, const gchar *before,
+ const gchar *after, const gchar *request)
+{
+ GtkWidget *window=insight_diff_review_create(parent,before,after,request,NULL,NULL,NULL,NULL);
+ if(!window)
+  return;
+ Merge *m=g_object_get_data(G_OBJECT(window),"insight-diff-state");
+ gtk_widget_set_name(window,"insight-ai-change-diff");
+ gtk_window_set_title(GTK_WINDOW(window),insight_tr("Applied AI change"));
+ m->browse=TRUE;
+ gtk_entry_set_text(GTK_ENTRY(m->paths[0]),insight_tr("Before AI change"));
+ gtk_entry_set_text(GTK_ENTRY(m->paths[1]),insight_tr("After AI change"));
+ insight_diff_review_language(window,path);
+ gtk_widget_hide(m->result_panel);
+ gtk_widget_hide(m->list_scroll);
+ gtk_widget_hide(m->toolbar);
+ GtkWidget *note=g_object_get_data(G_OBJECT(window),"insight-diff-review-note");
+ GtkWidget *panel=gtk_widget_get_ancestor(note,GTK_TYPE_BOX);
+ GtkWidget *commands=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+ GtkWidget *label=gtk_label_new(insight_tr("Original AI request"));
+ gtk_box_pack_start(GTK_BOX(commands),label,TRUE,TRUE,0);
+ move_widget(m->previous,commands);
+ move_widget(m->next,commands);
+ gtk_box_pack_start(GTK_BOX(panel),commands,FALSE,FALSE,0);
+ gtk_box_reorder_child(GTK_BOX(panel),commands,0);
+ gtk_widget_show_all(commands);
+ gtk_widget_grab_focus(m->views[0]);
+}
+
 gchar *insight_diff_review_result(GtkWidget *window) {
  Merge *m=g_object_get_data(G_OBJECT(window),"insight-diff-state");return m && m->memory && !m->busy && m->review_ready ? contents(result(m)):NULL;
 }

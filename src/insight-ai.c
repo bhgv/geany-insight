@@ -4,6 +4,7 @@
 #include "geany.h"
 #include "insight-ai.h"
 #include "insight-ai-workspace.h"
+#include "insight-ai-changes.h"
 #include "editor.h"
 #include "insight-ai-ui.h"
 #include "insight-compare-ui.h"
@@ -32,11 +33,12 @@ typedef struct { GtkWidget *window,*provider,*endpoint,*model,*key,*python,*cont
  gchar *project_file, *project_root;
 } Assistant;
 typedef struct { gchar *endpoint,*model,*key,*python,*helper,*question,*context,*base,*history,*location,*attachments,*workspace;InsightAiAnswer *answer;gboolean source_files; } Request;
-typedef struct { GtkWidget *assistant;guint id;gchar *base,*location; } Edit;
+typedef struct { GtkWidget *assistant;guint id;gchar *base,*location,*question; } Edit;
 static gboolean initialized;
 typedef InsightAiPrompt Prompt;
 static GList *terminal_assistants;
 static gboolean prompt_record(Assistant *,const gchar *);
+static const gchar *active_question(Assistant *);
 
 static GtkWindow *assistant_parent(Assistant *a) { return a->container ? GTK_WINDOW(gtk_widget_get_toplevel(a->container)):GTK_WINDOW(a->window); }
 static gchar *text(GtkWidget *view) { GtkTextBuffer *b=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));GtkTextIter a,z;gtk_text_buffer_get_bounds(b,&a,&z);return gtk_text_buffer_get_text(b,&a,&z,TRUE); }
@@ -96,7 +98,7 @@ static void worker(GTask *task,G_GNUC_UNUSED gpointer object,gpointer p,GCancell
 {
  Request *r=p;
  InsightAiRequest request={r->endpoint,r->model,r->key,r->question,r->context,r->base,
-  r->history,r->location,r->attachments,r->source_files,r->workspace};
+  r->history,r->location ? r->location:"",r->attachments,r->source_files,r->workspace};
  GError *error=NULL;
  r->answer=insight_ai_request(r->python,r->helper,&request,cancel,&error);
  if(r->answer)
@@ -208,7 +210,12 @@ static void send_question(G_GNUC_UNUSED GtkWidget *widget,gpointer p)
    !g_strcmp0(a->project_root,root);
   g_free(root);
   GError *error=NULL;
-  r->workspace=same ? insight_ai_workspace_capture(a->project_root,&error):NULL;
+  if(same && a->location)
+  {
+   g_free(r->location);
+   r->location=insight_ai_workspace_relative(a->project_root,a->location);
+  }
+  r->workspace=same ? insight_ai_workspace_capture(a->project_root,a->location,&error):NULL;
   if(!r->workspace)
   {
    status(a,error ? error->message:"The project changed. Open the generator again for the current project.");
@@ -232,7 +239,7 @@ static void send_question(G_GNUC_UNUSED GtkWidget *widget,gpointer p)
  GTask *task=g_task_new(a->window,a->cancel,done,NULL);
  g_task_set_task_data(task,r,request_free);
  InsightAiRequest request={r->endpoint,r->model,r->key,r->question,r->context,r->base,
-  r->history,r->location,r->attachments,r->source_files,r->workspace};
+  r->history,r->location ? r->location:"",r->attachments,r->source_files,r->workspace};
  if(!insight_ai_profiles_dispatch(a->profiles,task,&request,&r->answer))
   g_task_run_in_thread(task,worker);
  g_object_unref(task);
@@ -242,10 +249,10 @@ static void stop(GtkWidget *widget,gpointer p) { (void)widget;Assistant *a=p;if(
 static void attach(GtkWidget *widget,gpointer p) { (void)widget;Assistant *a=p;if(a->busy) return;GeanyDocument *doc=document_get_current();if(!doc) return;gint n=SEND(doc->editor->sci,SCI_GETLENGTH,0,0);if(n<0 || n>131072) { status(a,"Attached source is limited to 128 KiB.");return; }gchar *code=sci_get_contents(doc->editor->sci,-1);if(memchr(code,0,n) || !g_utf8_validate(code,n,NULL)) { g_free(code);status(a,"Attach UTF-8 source without NUL bytes.");return; }g_free(a->base);g_free(a->location);a->base=code;a->location=g_strdup(doc->file_name ? doc->file_name:"untitled");a->document=doc->id;g_string_truncate(a->history,0);clear_turns(a);insight_ai_answer_free(a->response);a->response=NULL;gchar *label=g_strdup_printf("%s — %s (%d bytes)",insight_tr("Attached source"),a->location,n);status(a,label);g_free(label);display_answer(a); }
 static void detach(GtkWidget *widget,gpointer p) { (void)widget;Assistant *a=p;if(a->busy) return;g_clear_pointer(&a->base,g_free);g_clear_pointer(&a->location,g_free);a->document=0;g_string_truncate(a->history,0);clear_turns(a);insight_ai_answer_free(a->response);a->response=NULL;status(a,"Code detached; displayed context and selected file attachments will be sent.");display_answer(a); }
 static void show_code(GtkWidget *widget,gpointer p) { (void)widget;Assistant *a=p;GtkWidget *d=gtk_dialog_new_with_buttons(insight_tr("Attached source sent to the API"),assistant_parent(a),GTK_DIALOG_DESTROY_WITH_PARENT,insight_tr("Close"),GTK_RESPONSE_CLOSE,NULL);GtkWidget *v=gtk_text_view_new(),*s=gtk_scrolled_window_new(NULL,NULL);gtk_text_view_set_editable(GTK_TEXT_VIEW(v),FALSE);gtk_text_view_set_monospace(GTK_TEXT_VIEW(v),TRUE);set_text(v,a->base);gtk_container_add(GTK_CONTAINER(s),v);gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(d))),s,TRUE,TRUE,0);gtk_window_set_default_size(GTK_WINDOW(d),800,500);gtk_widget_show_all(d);gtk_dialog_run(GTK_DIALOG(d));gtk_widget_destroy(d); }
-static void edit_free(gpointer p) { Edit *e=p;g_object_unref(e->assistant);g_free(e->base);g_free(e->location);g_free(e); }
-static gboolean apply(const gchar *replacement,gpointer p,GError **error) { Edit *e=p;GeanyDocument *doc=document_find_by_id(e->id);if(!doc || g_strcmp0(doc->file_name ? doc->file_name:"untitled",e->location) || doc->readonly || SEND(doc->editor->sci,SCI_GETREADONLY,0,0)) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_PERMISSION_DENIED,"The captured source is closed, renamed or read-only.");return FALSE; }gchar *current=sci_get_contents(doc->editor->sci,-1);gint length=SEND(doc->editor->sci,SCI_GETLENGTH,0,0);gboolean same=length>=0 && (gsize)length==strlen(e->base) && !memcmp(current,e->base,length);g_free(current);if(!same) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_WRONG_ETAG,"The source changed after attachment. Attach it again and request a fresh proposal.");return FALSE; }if(strlen(replacement)>131072 || !g_utf8_validate(replacement,-1,NULL)) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_NO_SPACE,"AI replacement exceeds the UTF-8 size limit.");return FALSE; }if(strcmp(e->base,replacement)) { SEND(doc->editor->sci,SCI_BEGINUNDOACTION,0,0);SEND(doc->editor->sci,SCI_SETTARGETRANGE,0,strlen(e->base));SEND(doc->editor->sci,SCI_REPLACETARGET,strlen(replacement),(sptr_t)replacement);SEND(doc->editor->sci,SCI_ENDUNDOACTION,0,0); }return TRUE; }
+static void edit_free(gpointer p) { Edit *e=p;g_object_unref(e->assistant);g_free(e->base);g_free(e->location);g_free(e->question);g_free(e); }
+static gboolean apply(const gchar *replacement,gpointer p,GError **error) { Edit *e=p;GeanyDocument *doc=document_find_by_id(e->id);if(!doc || g_strcmp0(doc->file_name ? doc->file_name:"untitled",e->location) || doc->readonly || SEND(doc->editor->sci,SCI_GETREADONLY,0,0)) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_PERMISSION_DENIED,"The captured source is closed, renamed or read-only.");return FALSE; }gchar *current=sci_get_contents(doc->editor->sci,-1);gint length=SEND(doc->editor->sci,SCI_GETLENGTH,0,0);gboolean same=length>=0 && (gsize)length==strlen(e->base) && !memcmp(current,e->base,length);g_free(current);if(!same) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_WRONG_ETAG,"The source changed after attachment. Attach it again and request a fresh proposal.");return FALSE; }if(strlen(replacement)>131072 || !g_utf8_validate(replacement,-1,NULL)) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_NO_SPACE,"AI replacement exceeds the UTF-8 size limit.");return FALSE; }if(strcmp(e->base,replacement)) { if(!insight_ai_changes_record(e->location,e->question,e->base,replacement,error)) return FALSE; SEND(doc->editor->sci,SCI_BEGINUNDOACTION,0,0);SEND(doc->editor->sci,SCI_SETTARGETRANGE,0,strlen(e->base));SEND(doc->editor->sci,SCI_REPLACETARGET,strlen(replacement),(sptr_t)replacement);SEND(doc->editor->sci,SCI_ENDUNDOACTION,0,0); }return TRUE; }
 static void ask(const gchar *question,gpointer p) { Edit *e=p;Assistant *a=g_object_get_data(G_OBJECT(e->assistant),STATE);if(a && !a->closed) { insight_ai_console_set_prompt(a->question,question);if(!a->container) gtk_window_present(GTK_WINDOW(a->window));send_question(NULL,a); } }
-static void review(GtkWidget *widget,gpointer p) { (void)widget;Assistant *a=p;if(!a->base || !a->response || !a->response->has_replacement || a->busy) return;Edit *e=g_new0(Edit,1);e->assistant=g_object_ref(a->window);e->id=a->document;e->base=g_strdup(a->base);e->location=g_strdup(a->location);GtkWidget *diff=insight_diff_review_create(GTK_WIDGET(assistant_parent(a)),a->base,a->response->replacement,a->response->explanation,apply,ask,e,edit_free);if(gtk_combo_box_get_active(GTK_COMBO_BOX(a->turn_list))==(gint)a->turns->len-1) insight_ai_profiles_install_choices(a->window,diff,a->base,a->location);else insight_diff_review_language(diff,a->location);GtkWidget *tabs=insight_ai_ui_find(diff,"insight-diff-toolbar-tabs"),*question=insight_ai_ui_find(diff,"insight-diff-ai-question");if(tabs) insight_ai_ui_fold(tabs,"Collapse");if(question) insight_ai_ui_entry(question,insight_tr("Follow-up request about this code proposal; review the text before sending"),18);insight_ai_ui_window(diff,"Minimize window","Maximize / restore window","Close window"); }
+static void review(GtkWidget *widget,gpointer p) { (void)widget;Assistant *a=p;if(!a->base || !a->response || !a->response->has_replacement || a->busy) return;Edit *e=g_new0(Edit,1);e->assistant=g_object_ref(a->window);e->id=a->document;e->base=g_strdup(a->base);e->location=g_strdup(a->location);e->question=g_strdup(active_question(a));GtkWidget *diff=insight_diff_review_create(GTK_WIDGET(assistant_parent(a)),a->base,a->response->replacement,a->response->explanation,apply,ask,e,edit_free);if(gtk_combo_box_get_active(GTK_COMBO_BOX(a->turn_list))==(gint)a->turns->len-1) insight_ai_profiles_install_choices(a->window,diff,a->base,a->location);else insight_diff_review_language(diff,a->location);GtkWidget *tabs=insight_ai_ui_find(diff,"insight-diff-toolbar-tabs"),*question=insight_ai_ui_find(diff,"insight-diff-ai-question");if(tabs) insight_ai_ui_fold(tabs,"Collapse");if(question) insight_ai_ui_entry(question,insight_tr("Follow-up request about this code proposal; review the text before sending"),18);insight_ai_ui_window(diff,"Minimize window","Maximize / restore window","Close window"); }
 static void insert(GtkWidget *widget,gpointer p) { (void)widget;Assistant *a=p;if(a->owner && a->insert_cb && a->response && insight_ai_command_valid(a->response->command)) status(a,a->insert_cb(a->response->command,a->insert_data) ? "Command inserted without Enter. Review it before running.":"Cannot insert into this console; copy the suggestion manually."); }
 static void provider_changed(GtkComboBox *combo,gpointer p) { Assistant *a=p;gint i=gtk_combo_box_get_active(combo);if(i<0 || i>4) return;gtk_entry_set_text(GTK_ENTRY(a->endpoint),insight_ai_profiles_endpoint(i));const gchar *key=*insight_ai_profiles_key_env(i) ? g_getenv(insight_ai_profiles_key_env(i)):NULL;gtk_entry_set_text(GTK_ENTRY(a->key),key ? key:""); }
 static GtkWidget *button(GtkWidget *box,const gchar *label,const gchar *name,GCallback cb,Assistant *a) { GtkWidget *b=gtk_button_new_with_label(insight_tr(label));gtk_widget_set_name(b,name);gtk_widget_set_tooltip_text(b,insight_tr(label));GtkWidget *label_widget=gtk_bin_get_child(GTK_BIN(b));if(GTK_IS_LABEL(label_widget)) { gtk_label_set_ellipsize(GTK_LABEL(label_widget),PANGO_ELLIPSIZE_END);gtk_label_set_width_chars(GTK_LABEL(label_widget),MIN((glong)14,g_utf8_strlen(insight_tr(label),-1)));gtk_label_set_max_width_chars(GTK_LABEL(label_widget),24); }gtk_box_pack_start(GTK_BOX(box),b,FALSE,FALSE,0);g_signal_connect(b,"clicked",cb,a);return b; }
@@ -282,8 +289,17 @@ static GtkWidget *assistant_create(const gchar *label,const gchar *context,GtkWi
  if(container) {
   gtk_widget_set_name(container,"insight-ai-window");g_object_ref_sink(a->window);g_object_ref(box);gtk_container_remove(GTK_CONTAINER(a->window),box);gtk_box_pack_start(GTK_BOX(container),box,TRUE,TRUE,0);g_object_unref(box);
   g_object_set_data_full(G_OBJECT(container),"insight-ai-controller",a->window,g_object_unref);g_signal_connect_swapped(container,"destroy",G_CALLBACK(gtk_widget_destroy),a->window);gtk_widget_show_all(box);
- }else gtk_widget_show_all(a->window);return a->window;
+ }else { gtk_widget_show_all(a->window);gtk_widget_grab_focus(a->question); }return a->window;
 }
+/* EN: Return the exact request for the response selected in a, or an empty string.
+ * RU: Возвращает исходный запрос к выбранному ответу в a либо пустую строку. */
+static const gchar *active_question(Assistant *a)
+{
+ gint index=gtk_combo_box_get_active(GTK_COMBO_BOX(a->turn_list));
+ return index>=0 && (guint)index<a->turns->len ?
+  ((AiTurn *)g_ptr_array_index(a->turns,index))->question:"";
+}
+
 /* EN: Open the pending source-file review in the assistant from data. widget is unused.
  * RU: Открывает проверку предложенных исходников в помощнике из data. widget не используется. */
 static void review_generated_sources(G_GNUC_UNUSED GtkWidget *widget,gpointer data)
@@ -296,7 +312,7 @@ static void review_generated_sources(G_GNUC_UNUSED GtkWidget *widget,gpointer da
  gboolean opened=FALSE;
  guint save_failures=0;
  gboolean applied=insight_ai_project_review(GTK_WINDOW(window),a->source_mode,
-  a->project_file,a->project_root,files,&opened,&save_failures);
+  a->project_file,a->project_root,files,active_question(a),&opened,&save_failures);
  if(applied && !a->closed)
  {
   if(a->source_mode==INSIGHT_AI_NEW_PROJECT)
@@ -313,9 +329,9 @@ static void review_generated_sources(G_GNUC_UNUSED GtkWidget *widget,gpointer da
  g_object_unref(window);
 }
 
-/* EN: Start mode with optional context and question in the shared AI interface.
- * RU: Запускает mode с необязательными context и question в общем интерфейсе ИИ. */
-static void open_project_assistant(InsightAiSourceMode mode,const gchar *context,const gchar *question)
+/* EN: Start mode with optional origin, context and question in the shared AI interface.
+ * RU: Запускает mode с необязательными origin, context и question в общем интерфейсе ИИ. */
+static void open_project_assistant(InsightAiSourceMode mode,const gchar *context,const gchar *question,const gchar *origin)
 {
  gboolean new_project=mode==INSIGHT_AI_NEW_PROJECT;
  gboolean standalone=mode==INSIGHT_AI_EDITOR_FILES;
@@ -331,6 +347,7 @@ static void open_project_assistant(InsightAiSourceMode mode,const gchar *context
   (new_project || standalone ? "" : app->project->name),NULL,NULL,NULL,NULL);
  Assistant *a=g_object_get_data(G_OBJECT(window),STATE);
  a->source_mode=mode;
+ a->location=g_strdup(origin);
  if(!new_project && !standalone)
  {
   a->project_file=g_strdup(app->project->file_name);
@@ -357,14 +374,21 @@ static void open_project_assistant(InsightAiSourceMode mode,const gchar *context
  * RU: Запускает помощника проекта в mode с редактируемым запросом и исходным контекстом. */
 void insight_ai_open_source_generator(InsightAiSourceMode mode)
 {
- open_project_assistant(mode,NULL,NULL);
+ open_project_assistant(mode,NULL,NULL,NULL);
+}
+
+/* EN: Open project editing with the selection's origin, context and editable question.
+ * RU: Открывает правку проекта с origin выделения, context и редактируемым question. */
+void insight_ai_open_project_selection(const gchar *origin,const gchar *context,const gchar *question)
+{
+ open_project_assistant(INSIGHT_AI_EDIT_PROJECT,context,question,origin);
 }
 
 /* EN: Open the project edit assistant with diagnostic context and question already filled.
  * RU: Открывает помощник правки проекта с заполненными context диагностики и question. */
 void insight_ai_open_source_diagnostics(const gchar *context,const gchar *question)
 {
- open_project_assistant(INSIGHT_AI_EDIT_PROJECT,context,question);
+ open_project_assistant(INSIGHT_AI_EDIT_PROJECT,context,question,NULL);
 }
 GtkWidget *insight_ai_open(const gchar *label,const gchar *context,GtkWidget *owner,InsightAiInsert cb,gpointer data) { return insight_ai_terminal_open("console",label,context,owner,cb,data); }
 gchar *insight_ai_history_path(const gchar *scope) { gchar *project=app->project && app->project->file_name ? utils_get_locale_from_utf8(app->project->file_name):NULL;gchar *path=insight_ai_prompts_path(app->configdir,project,scope);g_free(project);return path; }
@@ -439,6 +463,7 @@ void insight_ai_init(void)
     if (initialized)
         return;
     initialized = TRUE;
+    insight_ai_editor_popup_init();
     GtkWidget *tools = insight_ai_tools_menu();
     GtkWidget *assistant = insight_ai_menu_item("Console AI Assistant…");
     gtk_widget_set_name(assistant, "insight-ai-menu");

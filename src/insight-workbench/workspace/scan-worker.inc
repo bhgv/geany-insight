@@ -190,6 +190,8 @@ static gboolean scan_step(gpointer data)
             g_hash_table_unref(live);
         }
         wb.force_parse = FALSE;
+        if (wb.workspace_from_project && wb.membership_valid && !wb.scan_failed)
+            insight_project_git_reconcile(wb.scan_members, !limited);
         append_project_drafts(wb.scan_members);
         if (!wb.scan_failed)
         {

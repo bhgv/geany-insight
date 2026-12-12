@@ -18,7 +18,7 @@ typedef enum
 typedef struct
 {
 	InsightAiSourceMode mode;
-	const gchar *name;
+	const gchar *name, *request;
 	gboolean save_edits, save_new, open_new, analyse;
 } InsightAiPlacement;
 
@@ -28,7 +28,7 @@ void insight_ai_analyze_sources(const GPtrArray *paths, gboolean project);
 void insight_ai_analyze_open_sources(void);
 void insight_ai_project_init(void);
 gboolean insight_ai_project_review(GtkWindow *parent, InsightAiSourceMode mode,
-	const gchar *project_file, const gchar *project_root, const GPtrArray *files,
+	const gchar *project_file, const gchar *project_root, const GPtrArray *files, const gchar *request,
 	gboolean *opened, guint *save_failures);
 
 #endif

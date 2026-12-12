@@ -38,7 +38,7 @@ static gchar *buffer_text(GeanyDocument *doc, gsize *length)
 
 /* EN: Return a checked project-relative name from the absolute UTF-8 path under root.
  * RU: Возвращает проверенное относительное имя абсолютного пути UTF-8 path под root. */
-static gchar *relative_path(const gchar *root, const gchar *path)
+gchar *insight_ai_workspace_relative(const gchar *root, const gchar *path)
 {
 	GFile *base = g_file_new_for_path(root);
 	GFile *file = g_file_new_for_path(path);
@@ -59,13 +59,15 @@ static gchar *relative_path(const gchar *root, const gchar *path)
 	return relative;
 }
 
-/* EN: Build a bounded private manifest for root, prioritizing open project documents in the file list.
- * RU: Собирает закрытый ограниченный список root, помещая открытые файлы проекта в начало. */
-gchar *insight_ai_workspace_capture(const gchar *root, GError **error)
+/* EN: Build root's private manifest with the explicitly selected origin, open buffers and indexed relations.
+ * RU: Собирает закрытый список root с явно выбранным origin, буферами и индексированными связями. */
+gchar *insight_ai_workspace_capture(const gchar *root, const gchar *origin, GError **error)
 {
 	GPtrArray *paths = insight_workbench_source_paths(NULL, 10000);
 	GHashTable *eligible = g_hash_table_new(g_str_hash, g_str_equal);
 	GHashTable *added = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+	if (origin)
+		g_hash_table_add(eligible, (gpointer)origin);
 	for (guint i = 0; i < paths->len; i++)
 		g_hash_table_add(eligible, g_ptr_array_index(paths, i));
 	GKeyFile *manifest = g_key_file_new();
@@ -74,13 +76,15 @@ gchar *insight_ai_workspace_capture(const gchar *root, GError **error)
 	g_free(encoded_root);
 	GString *list = g_string_new(NULL);
 	gsize editor_bytes = 0;
-	guint index;
-	foreach_document(index)
+	GeanyDocument *selected_doc = origin ? document_find_by_filename(origin) : NULL;
+	for (guint index = 0; index <= documents_array->len; index++)
 	{
-		GeanyDocument *doc = documents[index];
+		GeanyDocument *doc = index == 0 ? selected_doc : g_ptr_array_index(documents_array, index - 1);
+		if (!DOC_VALID(doc))
+			continue;
 		if (!doc->file_name || !g_hash_table_contains(eligible, doc->file_name))
 			continue;
-		gchar *name = relative_path(root, doc->file_name);
+		gchar *name = insight_ai_workspace_relative(root, doc->file_name);
 		if (!name || g_hash_table_contains(added, name))
 		{
 			g_free(name);
@@ -99,7 +103,7 @@ gchar *insight_ai_workspace_capture(const gchar *root, GError **error)
 		gsize size = 0;
 		gchar *text = buffer_text(doc, &size);
 		gchar *key = g_compute_checksum_for_string(G_CHECKSUM_SHA256, name, -1);
-		gchar *body = text && editor_bytes + size <= 384 * 1024 ?
+		gchar *body = text && editor_bytes + size <= 360 * 1024 ?
 			g_base64_encode((const guchar *)text, size) : NULL;
 		g_key_file_set_string(manifest, "buffers", key, body ? body : "!");
 		if (body)
@@ -110,7 +114,7 @@ gchar *insight_ai_workspace_capture(const gchar *root, GError **error)
 	}
 	for (guint i = 0; i < paths->len && list->len < 160000; i++)
 	{
-		gchar *name = relative_path(root, g_ptr_array_index(paths, i));
+		gchar *name = insight_ai_workspace_relative(root, g_ptr_array_index(paths, i));
 		if (name && !g_hash_table_contains(added, name))
 		{
 			gchar *encoded = g_base64_encode((const guchar *)name, strlen(name));
@@ -122,7 +126,7 @@ gchar *insight_ai_workspace_capture(const gchar *root, GError **error)
 			{
 				gsize size = strlen(draft);
 				gchar *key = g_compute_checksum_for_string(G_CHECKSUM_SHA256, name, -1);
-				gchar *body = editor_bytes + size <= 384 * 1024 ?
+				gchar *body = editor_bytes + size <= 360 * 1024 ?
 					g_base64_encode((const guchar *)draft, size) : NULL;
 				g_key_file_set_string(manifest, "buffers", key, body ? body : "!");
 				if (body)
@@ -136,6 +140,14 @@ gchar *insight_ai_workspace_capture(const gchar *root, GError **error)
 			g_free(name);
 	}
 	g_key_file_set_string(manifest, "workspace", "paths", list->str);
+	gchar *relations = insight_workbench_ai_relations(root, added, origin);
+	if (relations && *relations)
+	{
+		gchar *encoded = g_base64_encode((const guchar *)relations, strlen(relations));
+		g_key_file_set_string(manifest, "workspace", "relations", encoded);
+		g_free(encoded);
+	}
+	g_free(relations);
 	gchar *result = g_key_file_to_data(manifest, NULL, NULL);
 	if (strlen(result) > 786432)
 	{

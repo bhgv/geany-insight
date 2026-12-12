@@ -36,6 +36,7 @@
 #include "documentprivate.h"
 #include "insight-workbench.h"
 #include "insight-ai-drafts.h"
+#include "insight-project-git.h"
 #include "insight-clang.h"
 #include "insight-index.h"
 #include "insight-overview.h"
@@ -2047,6 +2048,8 @@ static gchar *save_doc(GeanyDocument *doc, const gchar *locale_filename,
 		if (err)
 			return err;
 	}
+
+	insight_project_git_saved(doc->file_name, data, len);
 
 	/* now the file is on disk, set real_path */
 	if (doc->real_path == NULL)

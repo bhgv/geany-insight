@@ -142,7 +142,9 @@ static void comparison_done(GObject *source,GAsyncResult *async,gpointer data)
     alignment_queue(m);
     record(m);
     selection(NULL,m);
-    gchar *label=g_strdup_printf("%zu differences. Result starts with Left; select a block and take Left or Right, or edit the result.",m->diff.count);
+    const gchar *summary=m->memory && m->browse ? insight_tr("%zu differences in the applied AI change.") :
+        "%zu differences. Result starts with Left; select a block and take Left or Right, or edit the result.";
+    gchar *label=g_strdup_printf(summary,m->diff.count);
     message(m,label);
     g_free(label);
     if(m->memory)

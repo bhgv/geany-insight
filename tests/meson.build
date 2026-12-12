@@ -845,6 +845,10 @@ console_ai_test = executable('test_insight_console_ai_gui', '../insight/tests/ai
 test('Insight native console AI and guarded review GUI', console_ai_test, args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py'], timeout: 60, is_parallel: false)
 test('Insight compatible AI protocol', find_program('python3'), args: [meson.project_source_root() / 'insight/tests/ai_client_test.py'], timeout: 30)
 
+ai_change_git_test = executable('test_insight_ai_change_git', '../insight/tests/ai_change_git_test.c',
+ '../src/insight-ai-change-git.c', dependencies: deps, c_args: ['-UNDEBUG'])
+test('Insight private AI Git history preserves external repositories', ai_change_git_test)
+
 ai_edit_session_test = executable('test_insight_ai_edit_session', '../insight/tests/ai_edit_session_test.c', '../insight/desktop/ai_edit_session.c', include_directories: include_directories('../insight/desktop'), dependencies: deps, c_args: ['-UNDEBUG'])
 test('Insight cumulative AI edits and prompt usage', ai_edit_session_test)
 editor_ai_test = executable('test_insight_editor_ai_gui', '../insight/tests/editor_ai_gui_test.c', dependencies: test_deps)
@@ -853,6 +857,8 @@ test('Insight AI toolbar project creation and console repair GUI', editor_ai_tes
  args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--workspace'], timeout: 60, is_parallel: false)
 test('Insight AI generated drafts, placement and source relations GUI', editor_ai_test,
  args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--placement'], timeout: 60, is_parallel: false)
+test('Insight AI editor popup and durable change history GUI', editor_ai_test,
+ args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--context-history'], timeout: 60, is_parallel: false)
 
 replace_files_test = executable('test_insight_replace_files', '../insight/tests/replace_files_test.c', '../insight/desktop/replace_files.c', '../insight/desktop/source_mask.c', include_directories: include_directories('../insight/desktop'), dependencies: deps, c_args: ['-UNDEBUG'])
 test('Insight bounded Replace Files plans', replace_files_test, timeout: 35)

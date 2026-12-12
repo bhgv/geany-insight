@@ -21,6 +21,20 @@ Open **Tools → Editor / Project AI Assistant…** with the source document sel
 
 Choose **Send** to submit the task and allow the assistant to read relevant indexed files for that request. In **Review generated source files…**, compare the contents, choose the files to include, and apply the edits. Each edited buffer receives one Undo action. Select **Save edited files after applying** to write edits to disk immediately. Submit a new request if a source changes after the assistant reads it.
 
+### From the editor context menu
+
+Right-click source and select **Open in AI Assistant…**. The prompt starts with the selection, or the word at the click position. Append your request in the same field. **Enter** inserts a new line and **Ctrl+Enter** sends the request. The caret remains visible while composing.
+
+After sending from a project file, the assistant can request the complete originating buffer, other indexed files, literal searches, and native relationship rows without another attachment step. Open unsaved buffers take priority. Relationship rows provide indexed definitions, scopes, base types and available lexical call candidates. Outside the project, the editor opens the single-buffer review.
+
+### Applied AI changes
+
+Open **AI project changes…** on the main toolbar to find previous applications. Select a request and a file, then choose **Compare applied change**. The two read-only Diff/Merge panes show the captured before/after text with line numbers, highlighted changes and synchronized scrolling. The original request appears above them. These snapshots stay the same after subsequent edits, saves and editor restarts.
+
+Each applied batch becomes a commit on `ai-changes` in the project's private bare Git repository. The commit stores the request and before/after snapshots. The same repository's `project-state` branch records initial on-disk project members, file additions and removals found by project scans, and the exact bytes from saves in the editor.
+
+The private repository is stored next to the index in `insight/projects/<project-id>.pdb.history/history.git` under the editor profile. It uses no working tree or remote. Project files can also be tracked in their own Git repository. Project-state history requires an installed Git. AI changes fall back to local snapshot records if Git is unavailable.
+
 Name the languages and filenames you want in the request, for example `src/main.c`, `tools/check.py` and `scripts/init.lua`. The editor detects the file type from each generated name.
 
 **Save new files to disk** and **Open new files in the editor** are independent for the current-project workflow. With both off, the generated files appear in the project list as session drafts. Open a draft from the list to edit and save it. A normal save creates any required folders and persists the project membership. The editor asks before discarding closed drafts when exiting.

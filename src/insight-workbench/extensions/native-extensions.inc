@@ -159,6 +159,8 @@ static void native_project_update(GObject *object,GKeyFile *config,gpointer data
 static void membership_apply_snapshot(const InsightProjectFiles *candidate,const gchar *root) {
  insight_scroll_links_membership(candidate,root);if(wb.usage_idle || wb.search_worker) { stop_usage(); gtk_label_set_text(GTK_LABEL(wb.search_status),"Project files changed; run the search again"); } insight_project_files_free(wb.membership); wb.membership=insight_project_files_clone(candidate); wb.membership_valid=TRUE;wb.membership_generation++; initial_membership_pending=FALSE; start_scan(root); files_filter(NULL,NULL);
 }
+/* EN: Persist candidate membership and queue the private Git project snapshot on success.
+ * RU: Сохраняет состав candidate и при успехе ставит снимок проекта в очередь закрытого Git. */
 static gboolean membership_store(const InsightProjectFiles *candidate) {
  if(!app->project || !wb.workspace_from_project) { ui_set_statusbar(TRUE,"Open a Geany project before changing its files"); return FALSE; }
  gchar *root=project_get_base_path(),*filename=utils_get_locale_from_utf8(app->project->file_name); GError *error=NULL;
@@ -169,7 +171,7 @@ static gboolean membership_store(const InsightProjectFiles *candidate) {
  GKeyFile *config=g_key_file_new();
  if(ok) ok=g_key_file_load_from_file(config,filename,G_KEY_FILE_KEEP_COMMENTS,&error);
  if(ok) {ok=insight_project_files_write(candidate,config,root,&error);if(ok && insight_git_active()) g_key_file_set_boolean(config,"insight-project-files","manual-selection",TRUE);}
- if(ok) { gsize length; gchar *data=g_key_file_to_data(config,&length,&error); ok=data!=NULL && length<=8*1024*1024; if(!ok && !error) g_set_error_literal(&error,G_IO_ERROR,G_IO_ERROR_NO_SPACE,"Project configuration exceeds 8 MiB"); if(ok) ok=g_file_replace_contents(file,data,length,NULL,FALSE,G_FILE_CREATE_PRIVATE,NULL,NULL,&error); g_free(data); }
+ if(ok) { gsize length; gchar *data=g_key_file_to_data(config,&length,&error); ok=data!=NULL && length<=8*1024*1024; if(!ok && !error) g_set_error_literal(&error,G_IO_ERROR,G_IO_ERROR_NO_SPACE,"Project configuration exceeds 8 MiB"); if(ok) ok=g_file_replace_contents(file,data,length,NULL,FALSE,G_FILE_CREATE_PRIVATE,NULL,NULL,&error); if(ok) insight_project_git_membership(wb.membership,candidate,wb.files,data,length); g_free(data); }
  if(ok) { if(insight_git_active()) wb.git_manual=TRUE; membership_apply_snapshot(candidate,root); }
  else ui_set_statusbar(TRUE,"Project files not changed: %s",error ? error->message : "cannot save configuration");
  g_clear_error(&error); g_key_file_unref(config); g_object_unref(file); g_free(filename); g_free(root); return ok;

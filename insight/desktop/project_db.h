@@ -9,6 +9,7 @@ typedef struct { gchar *policy;InsightIndex *symbols,*declarations,*calls;GHashT
 void insight_project_db_clear(InsightProjectDb *);
 GHashTable *insight_project_db_copy_table(GHashTable *);
 gchar *insight_project_db_path(const gchar *,const gchar *);
+gchar *insight_project_db_history_path(const gchar *profile, const gchar *identity);
 gchar *insight_project_db_stamp(const gchar *,gboolean);
 gboolean insight_project_db_save(const gchar *,const gchar *,const gchar *,const gchar *,const InsightProjectDb *,GCancellable *,GError **);
 gboolean insight_project_db_load(const gchar *,const gchar *,const gchar *,const gchar *,InsightProjectDb *,GError **);

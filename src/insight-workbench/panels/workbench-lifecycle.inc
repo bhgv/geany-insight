@@ -189,6 +189,7 @@ static void remove_group_accelerators(GtkWidget *widget,GtkAccelGroup *group) {
 /* EN: Stop native workbench jobs and release UI and session draft state.
  * RU: Останавливает задачи рабочей области и освобождает интерфейс и черновики сеанса. */
 void insight_workbench_finalize(void) {
+ insight_project_git_flush();
  insight_swift_language_finalize();
  insight_playground_finalize();
  insight_shell_finalize();

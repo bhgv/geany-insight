@@ -3,6 +3,8 @@
  * RU: Применяет просмотренные файлы ИИ в черновики проекта, буферы или на диск. */
 #include "geany.h"
 #include "document.h"
+#include "app.h"
+#include "insight-ai-changes.h"
 #include "insight-ai-drafts.h"
 #include "insight-ai-project.h"
 #include "insight-ai-workspace.h"
@@ -106,6 +108,40 @@ static void open_sources(const gchar *root, const GPtrArray *paths, const GPtrAr
 	}
 }
 
+/* EN: Stage the reviewed project snapshots from files below root, with the original request.
+ * project identifies the owning database. Return NULL without error for a no-op.
+ * RU: Подготавливает снимки files под root в базе project с исходным запросом request.
+ * Для пустой правки возвращает NULL, при сбое сохраняет описание в error. */
+static GFile *stage_history(const gchar *root, const gchar *project, const gchar *request,
+	const GPtrArray *files, GError **error)
+{
+	GKeyFile *batch = g_key_file_new();
+	gboolean valid = TRUE;
+	for (guint n = 0; valid && n < files->len; n++)
+	{
+		const InsightAiFile *file = g_ptr_array_index(files, n);
+		gchar *before = file->base_sha256 ? insight_ai_workspace_original(root, file) : g_strdup("");
+		if (!before)
+		{
+			g_set_error(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Cannot capture the source before applying: %s", file->name);
+			valid = FALSE;
+			break;
+		}
+		gsize size;
+		const gchar *raw = g_bytes_get_data(file->data, &size);
+		gchar *after = g_strndup(raw ? raw : "", size);
+		gchar *path = g_build_filename(root, file->name, NULL);
+		insight_ai_changes_add(batch, path, before, after, !file->base_sha256);
+		g_free(path);
+		g_free(after);
+		g_free(before);
+	}
+	GFile *pending = valid && g_key_file_has_group(batch, "change") ?
+		insight_ai_changes_stage(project, request, batch, error) : NULL;
+	g_key_file_unref(batch);
+	return pending;
+}
+
 /* EN: Apply files below root according to placement. Report opened project, save_failures or an error.
  * RU: Применяет files внутри root по placement. Возвращает opened, число ошибок save_failures либо error. */
 gboolean insight_ai_apply_sources(GFile *root, const GPtrArray *files,
@@ -155,6 +191,20 @@ gboolean insight_ai_apply_sources(GFile *root, const GPtrArray *files,
 	ok = edits != NULL;
 	gchar *filename = name ? g_strconcat(name, "." GEANY_PROJECT_EXT, NULL) : NULL;
 	GBytes *config = ok && name ? project_config(name, utf8_root, paths, error) : NULL;
+	GFile *pending = NULL;
+	gchar *project = name ? g_build_filename(utf8_root, filename, NULL) :
+		app->project ? g_strdup(app->project->file_name) : NULL;
+	if (ok && (!name || config) && !standalone && project && placement->request && *placement->request)
+	{
+		GError *journal_error = NULL;
+		pending = stage_history(utf8_root, project, placement->request, files, &journal_error);
+		if (journal_error)
+		{
+			g_propagate_error(error, journal_error);
+			ok = FALSE;
+		}
+	}
+	g_free(project);
 	GPtrArray *created = NULL;
 	if (ok && new_files->len)
 	{
@@ -177,6 +227,7 @@ gboolean insight_ai_apply_sources(GFile *root, const GPtrArray *files,
 	}
 	if (ok)
 		*save_failures = insight_ai_workspace_apply_edits(edits, placement->save_edits);
+	insight_ai_changes_finish(pending, ok);
 	if (ok && name && document_account_for_unsaved() && project_ask_close())
 	{
 		GFile *metadata = g_file_get_child_for_display_name(root, filename, NULL);

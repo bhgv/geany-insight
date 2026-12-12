@@ -182,6 +182,62 @@ static InsightReportSnapshot *capture_project_report(GError **error)
  gchar *root=utils_get_utf8_from_locale(wb.root);
  InsightReportSnapshot *snapshot=insight_report_snapshot_new(app->project->name,root,app->project->file_name,wb.files,wb.index,wb.skipped,wb.files->len>=10000 || wb.skipped>0 || wb.watch_incomplete,error);if(snapshot) snapshot->calls=insight_index_ref(wb.disk_calls);g_free(root);return snapshot;
 }
+/* EN: Append index rows whose absolute paths are in allowed, prioritizing origin when preferred.
+ * RU: Добавляет к output строки индекса для путей из allowed. При preferred выбирает origin. */
+static void ai_relation_rows(GString *output, const InsightIndex *index,
+ GHashTable *allowed, const gchar *origin, gboolean preferred)
+{
+ for(gsize n=0; index && n<insight_index_count(index) && output->len<42000; n++)
+ {
+  const InsightSymbol *tag=insight_index_at(index,n);
+  if((origin && !strcmp(tag->path,origin))!=preferred || !tag->line ||
+   (tag->kind[0]=='@' && strcmp(tag->kind,"@call")))
+   continue;
+  const gchar *path=g_hash_table_lookup(allowed,tag->path);
+  if(!path)
+   continue;
+  const gchar *fields[]={path,tag->name,tag->kind,tag->scope,tag->kind[0]=='@' ? "" : tag->inheritance};
+  g_string_append_printf(output,"%lu",tag->line);
+  for(guint f=0;f<G_N_ELEMENTS(fields);f++)
+  {
+   gchar *field=g_strndup(fields[f],512);
+   gchar *valid=g_utf8_make_valid(field,-1);
+   g_string_append_c(output,'\t');
+   g_string_append(output,g_strdelimit(valid,"\r\n\t",' '));
+   g_free(field);
+   g_free(valid);
+  }
+  g_string_append_c(output,'\n');
+ }
+}
+
+/* EN: Capture bounded native definition, ownership, base and call rows for allowed paths under root.
+ * The explicitly captured origin is prioritized. Returns an owned tab-separated list.
+ * RU: Собирает определения, владельцев, базовые типы и вызовы для allowed под root.
+ * Сначала добавляет origin. Возвращает список полей через табуляцию. */
+gchar *insight_workbench_ai_relations(const gchar *root, GHashTable *allowed, const gchar *origin)
+{
+ GString *rows=g_string_new(NULL);
+ if(wb.alive && wb.workspace_from_project)
+ {
+  GHashTable *full_paths=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+  GHashTableIter iter;
+  gpointer path;
+  g_hash_table_iter_init(&iter,allowed);
+  while(g_hash_table_iter_next(&iter,&path,NULL))
+   g_hash_table_insert(full_paths,g_build_filename(root,(gchar *)path,NULL),path);
+  if(origin)
+  {
+   ai_relation_rows(rows,wb.index,full_paths,origin,TRUE);
+   ai_relation_rows(rows,wb.disk_calls,full_paths,origin,TRUE);
+  }
+  ai_relation_rows(rows,wb.index,full_paths,origin,FALSE);
+  ai_relation_rows(rows,wb.disk_calls,full_paths,origin,FALSE);
+  g_hash_table_unref(full_paths);
+ }
+ return g_string_free(rows,FALSE);
+}
+
 /* EN: Publish draft-only paths to the current project list and refresh its symbol index.
  * RU: Добавляет пути черновиков в список проекта и обновляет индекс символов. */
 void insight_workbench_drafts_refresh(void)

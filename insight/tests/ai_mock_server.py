@@ -42,6 +42,25 @@ class Handler(BaseHTTPRequestHandler):
                 answer = {'explanation': 'Verified the captured compiler error and unsaved source.',
                           'files': [{'path': 'source.c', 'text': 'int value = 42;\n'},
                                     {'path': 'src/generated.c', 'text': 'int generated = 1;\n'}]}
+        if data['model'] == 'context-history':
+            messages = data['messages']
+            initial = json.loads(messages[1]['content'])
+            assert initial['source_location'] == 'source.c'
+            assert initial['console'] == 'source.c:1'
+            assert initial['question'] == '~~~\nvalue\n~~~\n\nChange the selected value.\nUse the helper if needed.'
+            if len(messages) == 3:
+                answer = {'read': ['source.c', 'helper.c'], 'relations': ['helper_function']}
+            else:
+                context = json.loads(messages[-1]['content'])
+                sources = {item['path']: item['text'] for item in context['requested_sources']}
+                assert sources['source.c'] == 'int value = 9;\n'
+                assert 'helper_function' in sources['helper.c']
+                assert any(row['path'] == 'helper.c' and row['symbol'] == 'helper_function'
+                           for row in context['project_relations'])
+                answer = {'explanation': 'Read both files and their indexed relationships.',
+                          'files': [{'path': 'source.c', 'text': 'int value = 42;\n'},
+                                    {'path': 'helper.c', 'text': 'int helper_function(void) { return 1; }\n'},
+                                    {'path': 'src/added.c', 'text': 'int added = 1;\n'}]}
         if data['model'].startswith('placement-'):
             initial = json.loads(data['messages'][1]['content'])
             assert 'C files and one Lua file' in initial['question']

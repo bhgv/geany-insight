@@ -6,6 +6,7 @@
 #include "document.h"
 #include "insight-ai.h"
 #include "insight-ai-drafts.h"
+#include "insight-ai-changes.h"
 #include "insight-ai-project.h"
 #include "insight-ai-workspace.h"
 #include "insight-editor-ai.h"
@@ -128,7 +129,7 @@ static GtkWidget *source_option(GtkWidget *box, const gchar *label, const gchar 
  * RU: Показывает files в parent и создаёт выбранное в project_file/project_root либо в новом проекте.
  * mode выбирает сценарий. opened и save_failures сообщают результат. */
 gboolean insight_ai_project_review(GtkWindow *parent, InsightAiSourceMode mode,
-	const gchar *project_file, const gchar *project_root, const GPtrArray *files,
+	const gchar *project_file, const gchar *project_root, const GPtrArray *files, const gchar *request,
 	gboolean *opened, guint *save_failures)
 {
 	GError *error = NULL;
@@ -260,6 +261,7 @@ gboolean insight_ai_project_review(GtkWindow *parent, InsightAiSourceMode mode,
 			InsightAiPlacement placement = {
 				.mode = mode,
 				.name = project_name,
+				.request = request,
 				.save_edits = save && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(save)),
 				.save_new = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(save_new)),
 				.open_new = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(open_new)),
@@ -293,6 +295,8 @@ static void ai_action(G_GNUC_UNUSED GtkWidget *widget, gpointer data)
 		insight_ai_drafts_manage();
 	else if (action == 7)
 		insight_ai_analyze_open_sources();
+	else if (action == 8)
+		insight_ai_changes_show();
 	else
 		insight_ai_open_source_generator(action == 1 ? INSIGHT_AI_EDIT_PROJECT :
 			action == 2 ? INSIGHT_AI_PROJECT_FILES : INSIGHT_AI_NEW_PROJECT);
@@ -308,6 +312,7 @@ static void show_ai_menu(GtkToolButton *button, gpointer data)
 	gtk_widget_set_sensitive(edit, app->project != NULL);
 	gtk_widget_set_sensitive(generate, app->project != NULL);
 	gtk_widget_set_sensitive(g_object_get_data(G_OBJECT(menu), "manage-drafts"), app->project != NULL);
+	gtk_widget_set_sensitive(g_object_get_data(G_OBJECT(menu), "ai-changes"), app->project != NULL);
 	gtk_menu_popup_at_widget(menu, GTK_WIDGET(button), GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
 }
 
@@ -344,6 +349,8 @@ void insight_ai_project_init(void)
 	ai_menu_item(menu, "insight-ai-fix-build", "Fix compiler errors with AI…", 4);
 	GtkWidget *drafts = ai_menu_item(menu, "insight-ai-manage-drafts", "Manage AI project drafts…", 6);
 	ai_menu_item(menu, "insight-ai-analyze-open", "Analyze open source relationships…", 7);
+	GtkWidget *changes = ai_menu_item(menu, "insight-ai-changes-menu", "AI project changes…", 8);
+	g_object_set_data(G_OBJECT(menu), "ai-changes", changes);
 	g_object_set_data(G_OBJECT(menu), "manage-drafts", drafts);
 	g_object_set_data(G_OBJECT(menu), "edit-project", edit);
 	g_object_set_data(G_OBJECT(menu), "generate-project", generate);
