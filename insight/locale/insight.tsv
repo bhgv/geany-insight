@@ -4058,3 +4058,6 @@ Analyze open source relationships…	Разобрать связи открыт�
 Analyze again	Разобрать повторно
 The project changed. Start a new source analysis.	Проект изменился. Запустите новый разбор исходников.
 Open a named source file to analyze relationships.	Откройте именованный исходник для разбора связей.
+Click a source location or press Enter on it.	Щёлкните по адресу исходника или нажмите на нём Enter.
+The linked source is unavailable.	Исходник по ссылке недоступен.
+The linked source line changed. Analyze again before navigating.	Строка исходника изменилась. Повторите разбор перед переходом.

@@ -8,6 +8,7 @@
 #include "filetypes.h"
 #include "insight-ai-drafts.h"
 #include "insight-ai-project.h"
+#include "insight-ai-relation-links.h"
 #include "insight-i18n.h"
 #include "insight-index.h"
 #include "insight-workbench.h"
@@ -24,6 +25,7 @@ typedef struct
 	gchar *path;
 	gchar *text;
 	TMParserType parser;
+	GArray *checkpoints;
 	InsightCodeDialect dialect;
 	gboolean focus, calls, from_memory;
 } RelationSource;
@@ -31,7 +33,7 @@ typedef struct
 typedef struct
 {
 	GPtrArray *sources;
-	GtkTextBuffer *output;
+	GtkTextView *view;
 	gchar *labels[7];
 	gboolean truncated;
 } RelationScan;
@@ -40,7 +42,7 @@ typedef struct
 {
 	GPtrArray *paths;
 	gchar *project, *root;
-	GtkTextBuffer *output;
+	GtkTextView *view;
 } ReportContext;
 
 /* EN: Release the source scope and output held by report in data.
@@ -51,7 +53,7 @@ static void report_free(gpointer data)
 	g_ptr_array_unref(report->paths);
 	g_free(report->project);
 	g_free(report->root);
-	g_object_unref(report->output);
+	g_object_unref(report->view);
 	g_free(report);
 }
 
@@ -62,6 +64,7 @@ static void source_free(gpointer data)
 	RelationSource *source = data;
 	g_free(source->text);
 	g_free(source->path);
+	g_clear_pointer(&source->checkpoints, g_array_unref);
 	g_free(source);
 }
 
@@ -73,7 +76,7 @@ static void scan_free(gpointer data)
 	g_ptr_array_unref(scan->sources);
 	for (guint i = 0; i < G_N_ELEMENTS(scan->labels); i++)
 		g_free(scan->labels[i]);
-	g_object_unref(scan->output);
+	g_object_unref(scan->view);
 	g_free(scan);
 }
 
@@ -133,7 +136,11 @@ static gboolean read_source(RelationSource *source, gsize remaining, GCancellabl
 			gsize bytes = 0;
 			if (g_input_stream_read_all(G_INPUT_STREAM(stream), source->text, size + 1, &bytes, cancel, NULL)
 				&& bytes == (gsize)size && g_utf8_validate(source->text, bytes, NULL))
+			{
 				source->text[bytes] = '\0';
+				if (bytes >= 3 && !memcmp(source->text, "\xef\xbb\xbf", 3))
+					memmove(source->text, source->text + 3, bytes - 2);
+			}
 			else
 				g_clear_pointer(&source->text, g_free);
 		}
@@ -171,7 +178,7 @@ static const InsightSymbol *call_target(const InsightIndex *index, GHashTable *s
 
 /* EN: Append cross-file call candidates in source to report, using index and sources; cancel stops work.
  * RU: Добавляет межфайловые кандидаты вызовов source в report по index и sources. cancel отменяет работу. */
-static guint report_calls(GString *report, const RelationSource *source, const InsightIndex *index,
+static guint report_calls(InsightAiRelationReport *report, RelationSource *source, const InsightIndex *index,
 	GHashTable *sources, GCancellable *cancel, gboolean *truncated)
 {
 	gsize size = strlen(source->text);
@@ -180,20 +187,25 @@ static guint report_calls(GString *report, const RelationSource *source, const I
 	GArray *sites = mask ? insight_call_scan_mask(mask, size, source->dialect, 0, size,
 		NULL, 4096, cancel, &limited, NULL) : NULL;
 	guint found = 0;
-	for (guint n = 0; sites && n < sites->len && report->len < 60000; n++)
+	for (guint n = 0; sites && n < sites->len && report->text->len < 60000; n++)
 	{
 		const InsightOccurrence *hit = &g_array_index(sites, InsightOccurrence, n);
 		gchar *name = g_strndup(source->text + hit->start, hit->end - hit->start);
 		const InsightSymbol *target = call_target(index, sources, source->parser, name);
 		if (target && strcmp(target->path, source->path))
 		{
-			g_string_append_printf(report, "%s:%lu → %s:%lu  %s\n", source->path, hit->line,
-				target->path, target->line, name);
+			RelationSource *definition = g_hash_table_lookup(sources, target->path);
+			insight_ai_relation_append_location(report, source->path, source->text,
+				&source->checkpoints, hit->line, hit->column);
+			g_string_append(report->text, " → ");
+			insight_ai_relation_append_location(report, target->path, definition->text,
+				&definition->checkpoints, target->line, 0);
+			g_string_append_printf(report->text, "  %s\n", name);
 			found++;
 		}
 		g_free(name);
 	}
-	*truncated |= limited || report->len >= 60000;
+	*truncated |= limited || report->text->len >= 60000;
 	g_clear_pointer(&sites, g_array_unref);
 	g_free(mask);
 	return found;
@@ -201,24 +213,25 @@ static guint report_calls(GString *report, const RelationSource *source, const I
 
 /* EN: Append parser-recorded base names for changed sources in index to report.
  * RU: Добавляет к report имена базовых типов изменённых исходников, найденные парсером в index. */
-static void report_bases(GString *report, const InsightIndex *index, GHashTable *sources,
+static void report_bases(InsightAiRelationReport *report, const InsightIndex *index, GHashTable *sources,
 	const gchar *label, GCancellable *cancel)
 {
 	gboolean started = FALSE;
-	for (gsize n = 0; n < insight_index_count(index) && report->len < 60000 &&
+	for (gsize n = 0; n < insight_index_count(index) && report->text->len < 60000 &&
 		!g_cancellable_is_cancelled(cancel); n++)
 	{
 		const InsightSymbol *tag = insight_index_at(index, n);
-		const RelationSource *source = g_hash_table_lookup(sources, tag->path);
+		RelationSource *source = g_hash_table_lookup(sources, tag->path);
 		if (!source || !source->focus || !*tag->inheritance)
 			continue;
 		if (!started)
 		{
-			g_string_append_printf(report, "\n%s\n\n", label);
+			g_string_append_printf(report->text, "\n%s\n\n", label);
 			started = TRUE;
 		}
-		g_string_append_printf(report, "%s:%lu  %s → %s\n", tag->path, tag->line,
-			tag->name, tag->inheritance);
+		insight_ai_relation_append_location(report, tag->path, source->text,
+			&source->checkpoints, tag->line, 0);
+		g_string_append_printf(report->text, "  %s → %s\n", tag->name, tag->inheritance);
 	}
 }
 
@@ -245,25 +258,25 @@ static void scan_run(GTask *task, G_GNUC_UNUSED gpointer object, gpointer data, 
 		remaining -= strlen(source->text);
 		g_hash_table_insert(sources, source->path, source);
 	}
-	GString *report = g_string_new(scan->labels[0]);
-	g_string_append(report, "\n\n");
-	for (guint n = 0; n < scan->sources->len && !g_cancellable_is_cancelled(cancel) && report->len < 60000; n++)
+	InsightAiRelationReport *report = insight_ai_relation_report_new(scan->labels[0]);
+	g_string_append(report->text, "\n\n");
+	for (guint n = 0; n < scan->sources->len && !g_cancellable_is_cancelled(cancel) && report->text->len < 60000; n++)
 	{
 		RelationSource *source = g_ptr_array_index(scan->sources, n);
 		if (source->focus && source->text && source->calls)
 			found += report_calls(report, source, index, sources, cancel, &limited);
 	}
 	if (!found)
-		g_string_append_printf(report, "%s\n", scan->labels[1]);
+		g_string_append_printf(report->text, "%s\n", scan->labels[1]);
 	report_bases(report, index, sources, scan->labels[6], cancel);
-	limited |= report->len >= 60000;
-	g_string_append_printf(report, "\n%s: %u · %s: %zu · %s: %u\n", scan->labels[2],
+	limited |= report->text->len >= 60000;
+	g_string_append_printf(report->text, "\n%s: %u · %s: %zu · %s: %u\n", scan->labels[2],
 		g_hash_table_size(sources), scan->labels[3], insight_index_count(index), scan->labels[4], skipped);
 	if (limited)
-		g_string_append_printf(report, "%s\n", scan->labels[5]);
+		g_string_append_printf(report->text, "%s\n", scan->labels[5]);
 	g_hash_table_unref(sources);
 	insight_index_free(index);
-	g_task_return_pointer(task, g_string_free(report, FALSE), g_free);
+	g_task_return_pointer(task, report, (GDestroyNotify)insight_ai_relation_report_free);
 }
 
 /* EN: Publish result to the captured buffer, marking the dialog ready unless cancelled. data is unused.
@@ -272,14 +285,14 @@ static void scan_done(GObject *window, GAsyncResult *result, G_GNUC_UNUSED gpoin
 {
 	GTask *task = G_TASK(result);
 	RelationScan *scan = g_task_get_task_data(task);
-	gchar *text = g_task_propagate_pointer(task, NULL);
-	if (text)
+	InsightAiRelationReport *report = g_task_propagate_pointer(task, NULL);
+	if (report)
 	{
-		gtk_text_buffer_set_text(scan->output, text, -1);
+		insight_ai_relation_view_report(scan->view, report);
 		g_object_set_data(window, "insight-ai-analysis-ready", GINT_TO_POINTER(TRUE));
 		gtk_dialog_set_response_sensitive(GTK_DIALOG(window), GTK_RESPONSE_APPLY, TRUE);
+		insight_ai_relation_report_free(report);
 	}
-	g_free(text);
 }
 
 /* EN: Start analysis in dialog, recapturing the paths and project scope in context.
@@ -318,8 +331,8 @@ static void start_report(GtkDialog *dialog, const ReportContext *context)
 	}
 	g_hash_table_unref(seen);
 	g_clear_pointer(&members, g_ptr_array_unref);
-	scan->output = g_object_ref(context->output);
-	gtk_text_buffer_set_text(scan->output, insight_tr("Analyzing source relationships…"), -1);
+	scan->view = g_object_ref(context->view);
+	insight_ai_relation_view_reset(scan->view, insight_tr("Analyzing source relationships…"));
 	gtk_dialog_set_response_sensitive(dialog, GTK_RESPONSE_APPLY, FALSE);
 	g_object_set_data(G_OBJECT(dialog), "insight-ai-analysis-ready", NULL);
 	GCancellable *cancel = g_cancellable_new();
@@ -351,8 +364,8 @@ static void report_response(GtkDialog *dialog, gint response, gpointer data)
 		g_free(root);
 		if (!same)
 		{
-			gtk_text_buffer_set_text(context->output,
-				insight_tr("The project changed. Start a new source analysis."), -1);
+			insight_ai_relation_view_reset(context->view,
+				insight_tr("The project changed. Start a new source analysis."));
 			gtk_dialog_set_response_sensitive(dialog, GTK_RESPONSE_APPLY, FALSE);
 			return;
 		}
@@ -385,7 +398,13 @@ void insight_ai_analyze_sources(const GPtrArray *paths, gboolean project)
 		context->project = g_strdup(app->project->file_name);
 		context->root = project_get_base_path();
 	}
-	context->output = g_object_ref(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)));
+	GtkWidget *status = gtk_label_new(NULL);
+	gtk_widget_set_name(status, "insight-ai-relation-navigation-status");
+	gtk_label_set_xalign(GTK_LABEL(status), 0);
+	gtk_label_set_line_wrap(GTK_LABEL(status), TRUE);
+	gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), status, FALSE, FALSE, 4);
+	context->view = g_object_ref(GTK_TEXT_VIEW(view));
+	insight_ai_relation_view_bind(context->view, GTK_LABEL(status), context->project, context->root);
 	g_object_set_data_full(G_OBJECT(dialog), "insight-ai-report-context", context, report_free);
 	g_signal_connect(dialog, "response", G_CALLBACK(report_response), context);
 	gtk_widget_show_all(dialog);

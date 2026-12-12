@@ -157,6 +157,67 @@ static gboolean manage_fixture(G_GNUC_UNUSED gpointer data)
 	return stage++ < 3 ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
 }
 
+/* EN: Activate needle in the report using the keyboard or a simulated click.
+ * RU: Активирует needle в отчёте с клавиатуры или имитацией щелчка. */
+static void activate_source_link(GtkWidget *dialog, const gchar *needle, gboolean mouse)
+{
+	GtkTextView *view = GTK_TEXT_VIEW(named(dialog, "insight-ai-source-relations-text"));
+	GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
+	GtkTextIter search, begin, end;
+	gtk_text_buffer_get_start_iter(buffer, &search);
+	g_assert_true(gtk_text_iter_forward_search(&search, needle, GTK_TEXT_SEARCH_TEXT_ONLY,
+		&begin, &end, NULL));
+	gboolean handled = FALSE;
+	gtk_text_buffer_place_cursor(buffer, &begin);
+	if (mouse)
+	{
+		GdkRectangle rect;
+		gint x, y;
+		gtk_text_view_get_iter_location(view, &begin, &rect);
+		gtk_text_view_buffer_to_window_coords(view, GTK_TEXT_WINDOW_TEXT, rect.x + 1,
+			rect.y + rect.height / 2, &x, &y);
+		GdkEventButton click = {0};
+		click.type = GDK_BUTTON_RELEASE;
+		click.window = gtk_text_view_get_window(view, GTK_TEXT_WINDOW_TEXT);
+		click.button = 1;
+		click.x = x;
+		click.y = y;
+		g_signal_emit_by_name(view, "button-release-event", &click, &handled);
+	}
+	else
+	{
+		GdkEventKey enter = {0};
+		enter.type = GDK_KEY_PRESS;
+		enter.keyval = GDK_KEY_Return;
+		g_signal_emit_by_name(view, "key-press-event", &enter, &handled);
+	}
+	g_assert_true(handled);
+}
+
+/* EN: Jump from analysis to both closed project drafts and verify that no file is written.
+ * RU: Переходит из отчёта к обоим закрытым черновикам и проверяет отсутствие записи на диск. */
+static gboolean check_draft_links(void)
+{
+	GtkWidget *dialog = top("insight-ai-source-relations");
+	if (!dialog || !g_object_get_data(G_OBJECT(dialog), "insight-ai-analysis-ready"))
+		return FALSE;
+	const gchar *leaves[] = {"drafts/second.c", "drafts/first.c"};
+	for (guint n = 0; n < G_N_ELEMENTS(leaves); n++)
+	{
+		check_placement(root, leaves[n], FALSE, FALSE);
+		gchar *needle = g_strconcat(leaves[n], ":1", NULL);
+		activate_source_link(dialog, needle, n == 0);
+		g_free(needle);
+		GeanyDocument *doc = check_placement(root, leaves[n], FALSE, TRUE);
+		g_assert_true(document_get_current() == doc);
+		if (n == 0)
+			g_assert_cmpint(sci_get_current_position(doc->editor->sci), ==, 28);
+		document_set_text_changed(doc, FALSE);
+		g_assert_true(document_close(doc));
+	}
+	return TRUE;
+}
+
 /* EN: Drive each placement mode in the actual GTK editor. data is unused.
  * RU: Проверяет режимы размещения в работающем GTK-редакторе. data не используется. */
 static gboolean placement_ai_step(G_GNUC_UNUSED gpointer data)
@@ -189,7 +250,7 @@ static gboolean placement_ai_step(G_GNUC_UNUSED gpointer data)
 		}
 		case 2:
 		{
-			if (!check_analysis())
+			if (!check_draft_links() || !check_analysis())
 				return G_SOURCE_CONTINUE;
 			GtkWidget *button = named(window, "insight-ai-main-toolbar");
 			g_signal_emit_by_name(button, "clicked");
@@ -252,6 +313,16 @@ static gboolean placement_ai_step(G_GNUC_UNUSED gpointer data)
 			gchar *result = text("insight-ai-source-relations-text");
 			g_assert_nonnull(strstr(result, "first.c:1  ai_target"));
 			g_free(result);
+			GeanyDocument *definition = check_placement(outside, "editor/first.c", FALSE, TRUE);
+			sci_set_text(definition->editor->sci, "// moved\nint ai_target(void) { return 7; }\n");
+			activate_source_link(review, "editor/first.c:1", FALSE);
+			g_assert_true(document_get_current() == definition);
+			g_assert_cmpint(sci_get_current_line(definition->editor->sci), ==, 1);
+			sci_set_text(definition->editor->sci, "// moved\nint ai_target(void) { return 8; }\n");
+			activate_source_link(review, "editor/first.c:1", FALSE);
+			GtkLabel *navigation = GTK_LABEL(named(review, "insight-ai-relation-navigation-status"));
+			g_assert_nonnull(strstr(gtk_label_get_text(navigation), "source line changed"));
+			sci_set_text(definition->editor->sci, "int ai_target(void) { return 7; }\n");
 			GeanyDocument *caller = check_placement(outside, "editor/second.c", FALSE, TRUE);
 			sci_set_text(caller->editor->sci, "int ai_entry(void) { return 5; }\n");
 			gtk_dialog_response(GTK_DIALOG(review), GTK_RESPONSE_APPLY);

@@ -31,6 +31,8 @@ Name the languages and filenames you want in the request, for example `src/main.
 
 **Analyze open source relationships…** starts the report separately from any AI request. If the active file belongs to the project, the report uses its project scope. Otherwise it uses the named standalone tabs. **Analyze again** rereads the report's source scope, including current unsaved edits.
 
+Click an underlined source location in the relationship report, or put the caret on it and press **Enter**. Call rows link to both the call site and the definition. Base-type rows link to the declaration that names the base. A project draft opens from memory. If edits move a line, the editor jumps to its unique exact match. If it cannot identify that line, use **Analyze again**.
+
 Project requests support literal search and targeted file reads within the indexed file list. Each request allows up to four model replies, 256 KiB of read source text and 16 proposed files. The single-buffer Diff/Merge workflow is described below.
 
 ![Project request and source review workflow](../media/project-ai.svg)
