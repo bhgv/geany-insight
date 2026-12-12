@@ -36,15 +36,15 @@ async function ready(port, child, deadline) {
     throw new Error('The development server did not answer on its assigned loopback port.');
 }
 
-/* EN: Start argv in cwd, replacing {port} with an ephemeral loopback port. Return the URL and async cleanup.
- * RU: Запускает argv в cwd с временным loopback-портом вместо {port}. Возвращает URL и очистку. */
-async function start(argv, cwd, timeout) {
+/* EN: Start argv in cwd, replacing {port} with an ephemeral loopback port. Apply environment and return the URL and async cleanup.
+ * RU: Запускает argv в cwd с временным loopback-портом вместо {port}. Применяет environment, возвращает URL и очистку. */
+async function start(argv, cwd, timeout, environment = {}) {
     const port = await loopbackPort();
     const origin = 'http://127.0.0.1:' + port;
     const [program, ...args] = argv.map(value => value.replaceAll('{port}', String(port)));
     const windowsNpm = process.platform === 'win32' && /^(npm|npx)(\.cmd)?$/i.test(program);
     const child = spawn(program, args, {cwd, shell: windowsNpm,
-        env: {...process.env, HOST: '127.0.0.1', PORT: String(port), GEANY_INSIGHT_WEB_PORT: String(port)},
+        env: {...process.env, ...environment, HOST: '127.0.0.1', PORT: String(port), GEANY_INSIGHT_WEB_PORT: String(port)},
         stdio: ['ignore', 'pipe', 'pipe']});
     let size = 0;
     let spawnError;

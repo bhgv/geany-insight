@@ -25,21 +25,19 @@ static void free_sources(gpointer data)
 	g_free(sources);
 }
 
-/* EN: Open data's selected location in its immutable source. button is unused.
- * RU: Открывает выбранную строку data в сохранённом исходнике. button не используется. */
-static void open_location(G_GNUC_UNUSED GtkButton *button, gpointer data)
+/* EN: Display line of path from commit in Git directory under parent.
+ * RU: Показывает line файла path из commit репозитория directory под окном parent. */
+void insight_ai_debug_source_show(GtkWindow *parent, const gchar *directory, const gchar *commit,
+	const gchar *path, guint line)
 {
-	DebugSources *sources = data;
-	const gchar *item = gtk_combo_box_get_active_id(GTK_COMBO_BOX(sources->locations));
-	if (!item || !insight_private_git_object_id(sources->commit))
+	if (!directory || !insight_private_git_object_id(commit) || !insight_ai_language_relative(path, FALSE) || !line)
 		return;
-	gchar **fields = g_strsplit(item, "\t", 2);
-	gchar *entry = g_strconcat("files/", fields[0], NULL);
-	gchar *code = insight_ai_change_git_show(sources->directory, sources->commit, entry);
+	gchar *entry = g_strconcat("files/", path, NULL);
+	gchar *code = insight_ai_change_git_show(directory, commit, entry);
 	if (code)
 	{
-		gchar *title = g_strdup_printf("%.12s · %s:%s", sources->commit, fields[0], fields[1]);
-		GtkWidget *dialog = gtk_dialog_new_with_buttons(title, sources->parent,
+		gchar *title = g_strdup_printf("%.12s · %s:%u", commit, path, line);
+		GtkWidget *dialog = gtk_dialog_new_with_buttons(title, parent,
 			GTK_DIALOG_DESTROY_WITH_PARENT | GTK_DIALOG_MODAL, insight_tr("Close"), GTK_RESPONSE_CLOSE, NULL);
 		gtk_window_set_default_size(GTK_WINDOW(dialog), 840, 500);
 		gtk_widget_set_name(dialog, "insight-ai-debug-source");
@@ -52,8 +50,7 @@ static void open_location(G_GNUC_UNUSED GtkButton *button, gpointer data)
 		gtk_container_add(GTK_CONTAINER(scroll), view);
 		gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), scroll, TRUE, TRUE, 0);
 		GtkTextIter start, end;
-		gint line = (gint)g_ascii_strtoll(fields[1], NULL, 10);
-		gtk_text_buffer_get_iter_at_line(buffer, &start, line - 1);
+		gtk_text_buffer_get_iter_at_line(buffer, &start, MIN(line, (guint)gtk_text_buffer_get_line_count(buffer)) - 1);
 		end = start;
 		gtk_text_iter_forward_to_line_end(&end);
 		gtk_text_buffer_select_range(buffer, &start, &end);
@@ -67,7 +64,22 @@ static void open_location(G_GNUC_UNUSED GtkButton *button, gpointer data)
 		ui_set_statusbar(TRUE, "%s", insight_tr("The committed source is unavailable."));
 	g_free(code);
 	g_free(entry);
-	g_strfreev(fields);
+}
+
+/* EN: Open data's selected location in its immutable source. button is unused.
+ * RU: Открывает выбранную строку data в сохранённом исходнике. button не используется. */
+static void open_location(G_GNUC_UNUSED GtkButton *button, gpointer data)
+{
+	DebugSources *sources = data;
+	const gchar *item = gtk_combo_box_get_active_id(GTK_COMBO_BOX(sources->locations));
+	if (item)
+	{
+		gchar **fields = g_strsplit(item, "\t", 2);
+		if (fields[1])
+			insight_ai_debug_source_show(sources->parent, sources->directory, sources->commit,
+				fields[0], (guint)g_ascii_strtoull(fields[1], NULL, 10));
+		g_strfreev(fields);
+	}
 }
 
 /* EN: Create an initially hidden source picker for parent and private Git directory.

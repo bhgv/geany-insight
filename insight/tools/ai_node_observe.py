@@ -2,12 +2,14 @@
 # EN: Launch local Node scripts with optional debugger observations and TypeScript support.
 # RU: Запускает локальные сценарии Node с отладочными наблюдениями и поддержкой TypeScript.
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -54,9 +56,9 @@ def browser_options(args):
     return options
 
 
-# EN: Open argv's local page in Chromium and replay observations within timeout and checkout root.
-# RU: Открывает локальную страницу argv в Chromium и повторяет observations за timeout внутри root.
-def observe_browser(root, argv, observations, timeout):
+# EN: Replay argv within timeout and root; use optional report, revision and fixture_hash for portable output.
+# RU: Повторяет observations для argv внутри root; report, revision и fixture_hash задают переносимый вывод.
+def observe_browser(root, argv, observations, timeout, *, report=None, revision="", fixture_hash=""):
     options = browser_options(argv[1:])
     entry = Path(argv[0]).resolve(strict=True)
     suffix_ok = entry.suffix.lower() in ('.html', '.htm') or options.dev and entry.name == 'package.json'
@@ -68,7 +70,12 @@ def observe_browser(root, argv, observations, timeout):
     if options.scenario:
         if not options.scenario.is_file() or options.scenario.stat().st_size > 32768:
             raise ValueError('Choose an existing scenario file up to 32 KiB.')
-        plan = json.loads(options.scenario.read_text(encoding='utf-8-sig'))
+        with options.scenario.open('rb') as stream:
+            raw_plan = stream.read(32769)
+        if len(raw_plan) > 32768:
+            raise ValueError('Choose an existing scenario file up to 32 KiB.')
+        plan = json.loads(raw_plan.decode('utf-8-sig'))
+        fixture_hash = fixture_hash or hashlib.sha256(raw_plan).hexdigest()
         if not isinstance(plan, dict):
             raise ValueError('Expected an object for the browser suite.')
     node = shutil.which(os.environ.get('GEANY_INSIGHT_NODE', 'node'))
@@ -93,6 +100,8 @@ def observe_browser(root, argv, observations, timeout):
                                       'record': str(options.record) if options.record else None, 'plan': plan,
                                       'dev': options.dev, 'route': options.route,
                                       'coverage': options.coverage and not observations and not options.record,
+                                      'experimentWorkspace': name, 'python': sys.executable,
+                                      'report': report, 'revision': revision, 'fixtureHash': fixture_hash,
                                       'observations': observations, 'timeout': timeout}), encoding='utf-8')
         return subprocess.call([node, str(helper), str(config)], stdin=subprocess.DEVNULL,
                                timeout=timeout + 4)

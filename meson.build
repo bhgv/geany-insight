@@ -1035,7 +1035,7 @@ libgeany = shared_library('geany',
 	'src/insight-ai-debug-sources.c', 'src/insight-ai-browser-recipe.c', 'src/insight-ai-automatic-recipe.c',
 	'src/insight-ai-automatic-history.c', 'src/insight-ai-automatic-bisect.c',
 	'src/insight-ai-investigation-ui.c', 'src/insight-ai-investigation-run.c', 'src/insight-ai-investigation-patch.c',
-	'src/insight-ai-assurance.c', 'src/insight-ai-assurance-browser.c', 'src/insight-ai-assurance-pin.c',
+	'src/insight-ai-assurance.c', 'src/insight-ai-assurance-browser.c', 'src/insight-ai-assurance-pin.c', 'src/insight-ai-e2e-report.c',
 	'insight/desktop/ai_source_plan.c',
 	'src/insight-directory.c', 'src/insight-directory.h',
 	'insight/desktop/directory_compare.c', 'insight/desktop/directory_compare.h',
@@ -1279,6 +1279,7 @@ install_data(
 
 install_data('insight/examples/workbench.lua', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'examples')
 install_subdir('insight/examples/lua-bus-devices', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'examples')
+install_subdir('insight/examples/browser-e2e', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'examples')
 
 install_subdir('insight/locale', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight')
 install_subdir('insight/docs/media', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'docs')
@@ -1303,7 +1304,8 @@ install_data('insight/tools/ai_automatic_debug.py', 'insight/tools/ai_automatic_
   'insight/tools/ai_automatic_lua.lua', 'insight/tools/ai_automatic_profile.py', 'insight/tools/ai_automatic_regression.py',
   'insight/tools/ai_reduce_browser_scenario.py',
   'insight/tools/ai_node_profile.py', 'insight/tools/ai_project_recipe.py', 'insight/tools/ai_browser_observe.cjs',
-  'insight/tools/ai_browser_server.cjs', 'insight/tools/ai_browser_scenarios.cjs', 'insight/tools/ai_browser_contracts.cjs', 'insight/tools/ai_case_matrix.py',
+  'insight/tools/ai_browser_server.cjs', 'insight/tools/ai_browser_scenarios.cjs', 'insight/tools/ai_browser_contracts.cjs',
+  'insight/tools/ai_browser_experiment.cjs', 'insight/tools/ai_browser_experiment_tabs.cjs', 'insight/tools/ai_browser_experiment.py', 'insight/tools/ai_case_matrix.py',
   'insight/tools/ai_node_observe.py', 'insight/tools/ai_node_observe.cjs', 'insight/tools/ai_swift_observe.py',
   install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'tools')
 

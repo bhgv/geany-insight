@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "experiment": {
+    "seed": {"tables": [{"name": "entries", "columns": [{"name": "key", "type": "TEXT"}], "rows": [["seed"]]}]},
+    "tracePaths": ["/entries"],
+    "traceHeader": "x-request-id"
+  },
+  "cases": [
+    {
+      "name": "Two tabs submit one key",
+      "repeat": 2,
+      "tabs": ["left", "right"],
+      "steps": [
+        {"parallel": [{"tab": "left", "action": "click", "selector": "#send"}, {"tab": "right", "action": "click", "selector": "#send"}]},
+        {"parallel": [{"tab": "left", "action": "text", "selector": "#status", "value": "Saved"}, {"tab": "right", "action": "text", "selector": "#status", "value": "Saved"}]}
+      ],
+      "api": [
+        {"phase": "before", "path": "/entries", "status": 200, "json": {"entries": ["seed"]}},
+        {"path": "/entries", "status": 200, "json": {"entries": ["order-42", "seed"]}}
+      ],
+      "database": [{"table": "entries", "columns": ["key"], "before": [["seed"]], "after": [["order-42"], ["seed"]]}]
+    },
+    {
+      "name": "Reload and retry",
+      "tabs": ["retry"],
+      "steps": [
+        {"tab": "retry", "action": "click", "selector": "#send"},
+        {"tab": "retry", "action": "pause", "milliseconds": 130},
+        {"tab": "retry", "action": "reload"},
+        {"tab": "retry", "action": "click", "selector": "#send"},
+        {"tab": "retry", "action": "text", "selector": "#status", "value": "Saved"}
+      ],
+      "database": [{"table": "entries", "columns": ["key"], "before": [["seed"]], "after": [["order-42"], ["seed"]]}]
+    },
+    {
+      "name": "Rejected key preserves data",
+      "tabs": ["reject"],
+      "allowHttp": [{"path": "/entries", "status": 422}],
+      "steps": [
+        {"tab": "reject", "action": "fill", "selector": "#key", "value": ""},
+        {"tab": "reject", "action": "click", "selector": "#send"},
+        {"tab": "reject", "action": "text", "selector": "#status", "value": "Retry"}
+      ],
+      "api": [{"path": "/entries", "status": 200, "json": {"entries": ["seed"]}}],
+      "database": [{"table": "entries", "columns": ["key"], "before": [["seed"]], "after": [["seed"]]}]
+    }
+  ]
+}

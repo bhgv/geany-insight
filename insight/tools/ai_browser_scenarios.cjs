@@ -217,4 +217,4 @@ async function replay(browser, item) {
     browser.caseResult(failure ? 1 : 0, elapsed, assertion || undefined, failure);
 }
 
-module.exports = {casesOf, installRecorder, replay};
+module.exports = {casesOf, checkStep, installRecorder, pageStep, replay};

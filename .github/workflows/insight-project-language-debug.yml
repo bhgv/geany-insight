@@ -9,6 +9,7 @@ on:
       - src/insight-ai-automatic*
       - src/insight-ai-investigation*
       - src/insight-ai-assurance*
+      - src/insight-ai-e2e-report*
       - src/insight-experiment-environment.*
       - src/insight-ai-language-debug*
       - src/insight-ai-debug-sources.c
@@ -18,12 +19,15 @@ on:
       - insight/tests/ai_automatic_gui.inc
       - insight/tests/ai_investigation_gui.inc
       - insight/tests/ai_language_debug_gui.inc
+      - insight/tests/ai_e2e_report_gui.inc
       - insight/tests/ai_mock_server.py
       - insight/tests/editor_ai_gui_test.c
       - tests/meson.build
       - meson.build
       - insight/tools/ai_*observe*
       - insight/tools/ai_browser_*.cjs
+      - insight/tools/ai_browser_experiment.py
+      - insight/examples/browser-e2e/**
       - insight/tools/ai_case_matrix.py
       - insight/tools/ai_reduce_browser_scenario.py
       - insight/tools/ai_automatic_profile.py

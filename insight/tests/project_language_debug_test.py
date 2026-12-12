@@ -257,6 +257,57 @@ class Projects(unittest.TestCase):
             self.assertIn('BROWSER-CASE\t5. Double submission\t0\t', passed.stdout)
             self.assertIn('BROWSER-CASE\t6. Slow responses\t0\t', passed.stdout)
 
+    # EN: Replay one shipped database fixture before/after repair; assert isolation, trace IDs and CLI parity.
+    # RU: Повторяет поставляемую схему БД до и после исправления, проверяет изоляцию, ID и общий запуск.
+    def test_isolated_browser_experiment(self):
+        if not os.environ.get('GEANY_INSIGHT_CHROMIUM'):
+            self.skipTest('Set GEANY_INSIGHT_CHROMIUM to exercise a real browser')
+        if not shutil.which('node') or subprocess.run(['node', '-e', 'require("node:sqlite")'],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+            self.skipTest('Use the tutorial Node runtime with node:sqlite')
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve() / 'checkout'
+            shutil.copytree(TOOLS.parent / 'examples' / 'browser-e2e', root)
+            scenario = root / 'experiment.json'
+            cli = [sys.executable, '-I', str(TOOLS / 'ai_browser_experiment.py'), '--root', str(root),
+                   '--entry', 'index.html', '--dev', 'node server.cjs', '--scenario', str(scenario),
+                   '--revision', 'a' * 40, '--timeout', '35', '--settle', '120']
+            broken_report = Path(work) / 'broken.tsv'
+            broken = invoke(root, *cli, '--report', str(broken_report))
+            self.assertEqual(broken.returncode, 1, broken.stdout)
+            self.assertIn('rows 3/2', broken.stdout)
+            self.assertIn('before GET /entries · HTTP 200 · expected 200 · JSON matches', broken.stdout)
+            report = broken_report.read_text(encoding='utf-8')
+            self.assertEqual(report.count('before entries (key) · rows 1/1'), 4, report)
+            self.assertIn('E2E\tCASE\tRejected key preserves data\t1\t\t0\t', report)
+            self.assertTrue(report.startswith('E2E-REPORT\t1\t' + 'a' * 40 + '\t'))
+            events = [row.split('\t', 8) for row in report.splitlines() if row.startswith('E2E\t')]
+            tabs = [row for row in events if row[1] == 'BROWSER' and row[3] == '1' and row[2].startswith('Two tabs')]
+            self.assertEqual(len(tabs), 2)
+            self.assertEqual({row[-1].split(' · ')[0] for row in tabs}, {'left', 'right'})
+            for row in tabs:
+                self.assertTrue(row[4])
+                self.assertEqual({entry[5] for entry in events if entry[1] == 'SERVER' and entry[4] == row[4]},
+                                 {'handler', 'database'})
+            aborted = next(row for row in events if row[1] == 'BROWSER' and row[2] == 'Reload and retry' and '1 click' in row[-1])
+            self.assertTrue(aborted[4])
+            self.assertTrue(any(row[1] == 'SERVER' and row[4] == aborted[4] for row in events), report)
+            source = root / 'server.cjs'
+            source.write_text(source.read_text(encoding='utf-8').replace(
+                "const insert = database.prepare('INSERT INTO entries (key) VALUES (?)');",
+                "database.exec('CREATE UNIQUE INDEX one_entry ON entries (key)');\n"
+                "const insert = database.prepare('INSERT INTO entries (key) VALUES (?) ON CONFLICT(key) DO NOTHING');"),
+                encoding='utf-8')
+            fixed_report = Path(work) / 'fixed.tsv'
+            fixed = invoke(root, *cli, '--report', str(fixed_report))
+            self.assertEqual(fixed.returncode, 0, fixed.stdout)
+            self.assertEqual(fixed_report.read_text(encoding='utf-8').count('after entries (key) · rows 2/2'), 3)
+            editor = invoke(root, sys.executable, '-I', str(TOOLS / 'ai_automatic_debug.py'), 'chromium', str(root),
+                            str(root / 'index.html'), '35', '0', '120', '--dev', 'node server.cjs', '--scenario', str(scenario))
+            self.assertEqual(editor.returncode, 0, editor.stdout)
+            self.assertIn('E2E-END\t0', editor.stdout)
+            self.assertFalse(any(root.glob('*.sqlite*')))
+
     # EN: Preserve literal arguments and report both successful and failing commands in a test matrix.
     # RU: Сохраняет буквальные аргументы и показывает успешные и неуспешные команды матрицы тестов.
     def test_command_matrix(self):

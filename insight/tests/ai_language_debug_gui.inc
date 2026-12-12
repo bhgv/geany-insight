@@ -323,6 +323,7 @@ static gboolean language_debug_step(G_GNUC_UNUSED gpointer data)
 			g_assert_nonnull(strstr(log, "BROWSER-CASE\tSubmit form\t0\t"));
 			g_free(log);
 			gtk_widget_destroy(result);
+			check_trace_import();
 		}
 		gtk_widget_destroy(review);
 		gtk_widget_destroy(manual);

@@ -77,6 +77,7 @@ static gboolean timeout(gpointer p) { (void)p;g_error("Editor AI timeout phase %
 #include "insight-ai-investigation.h"
 #include "ai_investigation_gui.inc"
 #include "ai_automatic_gui.inc"
+#include "ai_e2e_report_gui.inc"
 #include "ai_language_debug_gui.inc"
 
 /* EN: Start the GUI with local fixtures. argc and argv select the existing review or toolbar workflow.

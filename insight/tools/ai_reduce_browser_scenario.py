@@ -16,6 +16,8 @@ def load_case(path, name):
     if len(raw) > 32768:
         raise ValueError('Browser scenario exceeds 32 KiB.')
     plan = json.loads(raw.decode('utf-8-sig'))
+    if isinstance(plan, dict) and 'experiment' in plan:
+        raise ValueError('Run the end-to-end plan directly to retain its database and multi-tab contracts.')
     cases = plan.get('cases') if isinstance(plan, dict) and plan.get('version') == 1 else None
     if not isinstance(cases, list) or not 1 <= len(cases) <= 8:
         raise ValueError('Expected a version 1 browser suite with one to eight cases.')

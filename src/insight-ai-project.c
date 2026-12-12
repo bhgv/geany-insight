@@ -10,6 +10,7 @@
 #include "insight-ai.h"
 #include "insight-ai-actions.h"
 #include "insight-ai-drafts.h"
+#include "insight-ai-e2e-report.h"
 #include "insight-ai-changes.h"
 #include "insight-ai-project.h"
 #include "insight-ai-workspace.h"
@@ -336,6 +337,8 @@ static void ai_action(G_GNUC_UNUSED GtkWidget *widget, gpointer data)
 		insight_help_show(NULL, "ai-experiments-tutorial.md");
 	else if (action == 17)
 		insight_help_show(NULL, "automatic-ai-tutorial.md");
+	else if (action == 18)
+		insight_ai_e2e_open();
 	else if (action == 12)
 		insight_help_show(NULL, "ai-project-diagrams.md");
 	else
@@ -404,6 +407,7 @@ void insight_ai_project_init(void)
 		ai_menu_item(menu, "insight-ai-experiment-menu", "AI in an experiment…", 15));
 	ai_menu_item(menu, "insight-ai-experiment-tutorial", "AI and experiments tutorial…", 16);
 	ai_menu_item(menu, "insight-ai-automatic-tutorial", "Automatic AI tutorial…", 17);
+	ai_menu_item(menu, "insight-ai-e2e-open", "Open end-to-end report…", 18);
 	g_object_set_data(G_OBJECT(menu), "experiments",
 		ai_menu_item(menu, "insight-ai-experiments-menu", "Project experiments…", 13));
 	g_object_set_data(G_OBJECT(menu), "pinned-searches",

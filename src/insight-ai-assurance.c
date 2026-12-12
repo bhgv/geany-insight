@@ -4,11 +4,12 @@
 #include "geany.h"
 #include "insight-ai-assurance.h"
 #include "insight-ai-change-git.h"
+#include "insight-ai-e2e-report.h"
 #include "insight-experiment-graph.h"
 #include "insight-i18n.h"
 #include <string.h>
 
-enum { ASSURANCE_PIN = 1, ASSURANCE_GRAPH = 2, ASSURANCE_COLUMNS = 8 };
+enum { ASSURANCE_PIN = 1, ASSURANCE_GRAPH = 2, ASSURANCE_E2E = 3, ASSURANCE_COLUMNS = 8 };
 typedef struct
 {
 	gchar *group, *commit, *id;
@@ -165,7 +166,8 @@ void insight_ai_assurance_show(GtkWidget *parent, const gchar *root,
 	g_free(common_matrix);
 	GtkWidget *dialog = gtk_dialog_new_with_buttons(insight_tr("Checks and trade-offs"), GTK_WINDOW(parent),
 		GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Close"), GTK_RESPONSE_CLOSE,
-		insight_tr("Pinned checks…"), ASSURANCE_PIN, insight_tr("Review impact…"), ASSURANCE_GRAPH, NULL);
+		insight_tr("Pinned checks…"), ASSURANCE_PIN, insight_tr("Review impact…"), ASSURANCE_GRAPH,
+		insight_tr("End-to-end trace"), ASSURANCE_E2E, NULL);
 	gtk_widget_set_name(dialog, "insight-ai-assurance");
 	gtk_window_set_default_size(GTK_WINDOW(dialog), 1100, 470);
 	GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
@@ -208,6 +210,12 @@ void insight_ai_assurance_show(GtkWidget *parent, const gchar *root,
 			insight_ai_pinned_checks(dialog, directory, record, choice->group);
 		else if (response == ASSURANCE_GRAPH && base && strcmp(base, choice->commit))
 			insight_experiment_graph_show(dialog, directory, base, choice->commit, choice->id, root, TRUE);
+		else if (response == ASSURANCE_E2E)
+		{
+			gchar *log = g_key_file_get_string(record, choice->group, "log", NULL);
+			insight_ai_e2e_report(dialog, root, directory, choice->commit, log);
+			g_free(log);
+		}
 	}
 	gtk_widget_destroy(dialog);
 	g_object_unref(comparison.rows);

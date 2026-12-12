@@ -1,0 +1,254 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Run isolated end-to-end fixtures with Chromium, local API assertions and private SQLite snapshots.
+ * RU: Запускает сквозные тесты Chromium с проверками локального API и отдельной SQLite. */
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const {execFile} = require('node:child_process');
+const {promisify} = require('node:util');
+const {createHash} = require('node:crypto');
+const development = require('./ai_browser_server.cjs');
+const {checkStep} = require('./ai_browser_scenarios.cjs');
+const {requestId} = require('./ai_browser_experiment_tabs.cjs');
+const execute = promisify(execFile);
+
+/* EN: Only exact same-origin absolute paths can be used as API/trace targets.
+ * RU: Для API и трассы разрешены только точные абсолютные пути того же сервера. */
+function localPath(value) {
+    return typeof value === 'string' && /^\/(?!\/)[A-Za-z0-9._~/-]{0,299}$/.test(value) &&
+        !value.split('/').some(part => part === '.' || part === '..');
+}
+
+/* EN: Ensure each step addresses a declared tab, with bounded waits and supported actions.
+ * RU: Проверяет, что действие относится к заданной вкладке и использует допустимые ожидания и команды. */
+function validStep(step, tabs) {
+    if (!step || !tabs.has(step.tab) || (step.timeoutMs !== undefined &&
+        (!Number.isInteger(step.timeoutMs) || step.timeoutMs < 100 || step.timeoutMs > 5000)))
+        throw new Error('Each action needs a known tab and a wait between 100 and 5000 milliseconds.');
+    if (step.action === 'pause') {
+        if (!Number.isInteger(step.milliseconds) || step.milliseconds < 1 || step.milliseconds > 3000)
+            throw new Error('Pause must be between 1 and 3000 milliseconds.');
+    } else if (step.action !== 'reload') {
+        checkStep(step);
+    }
+}
+
+/* EN: Validate a versioned plan and optional API expectations before launching the server.
+ * RU: Проверяет версию плана и условия API до запуска сервера. */
+function validate(plan) {
+    const experiment = plan.experiment;
+    if (plan.version !== 1 || !experiment?.seed || !Array.isArray(plan.cases) || plan.cases.length < 1 || plan.cases.length > 8)
+        throw new Error('Expected a version 1 end-to-end plan with a SQLite seed and one to eight cases.');
+    const header = experiment.traceHeader ?? 'x-request-id';
+    if (typeof header !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(header))
+        throw new Error('Use a lowercase HTTP trace header.');
+    const paths = experiment.tracePaths ?? [];
+    if (!Array.isArray(paths) || paths.length > 16 || paths.some(item => !localPath(item)))
+        throw new Error('Use up to sixteen exact local paths for tracing.');
+    const names = new Set();
+    for (const item of plan.cases) {
+        if (!item || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 100 ||
+            /[\u0000-\u001f]/.test(item.name) || names.has(item.name))
+            throw new Error('Each end-to-end case needs a unique name.');
+        names.add(item.name);
+        if (!Array.isArray(item.tabs) || item.tabs.length < 1 || item.tabs.length > 4 ||
+            item.tabs.some(tab => typeof tab !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(tab)))
+            throw new Error('End-to-end cases need one to four named tabs.');
+        const tabs = new Set(item.tabs);
+        if (tabs.size !== item.tabs.length || !Array.isArray(item.steps) || !item.steps.length || item.steps.length > 60 ||
+            (item.repeat !== undefined && (!Number.isInteger(item.repeat) || item.repeat < 1 || item.repeat > 5)))
+            throw new Error('Use unique tabs, one to sixty steps and one to five repeats.');
+        let actions = 0;
+        for (const entry of item.steps) {
+            const steps = entry?.parallel ?? [entry];
+            if (!Array.isArray(steps) || steps.length < 1 || steps.length > 4 || new Set(steps.map(step => step?.tab)).size !== steps.length)
+                throw new Error('Parallel actions must target separate tabs.');
+            for (const step of steps) validStep(step, tabs);
+            actions += steps.length;
+        }
+        const api = item.api ?? [];
+        const allowed = item.allowHttp ?? [];
+        if (actions > 60 || !Array.isArray(allowed) || allowed.length > 16 || allowed.some(entry =>
+            !entry || !localPath(entry.path) || !Number.isInteger(entry.status) || entry.status < 400 || entry.status > 599) ||
+            !Array.isArray(api) || api.length > 16 || api.some(check => !check || !localPath(check.path) ||
+                !Number.isInteger(check.status) || check.status < 100 || check.status > 599 ||
+                (check.phase !== undefined && !['before', 'after'].includes(check.phase))) ||
+            (item.database !== undefined && (!Array.isArray(item.database) || item.database.length > 16)))
+            throw new Error('Invalid bounded API, database or allowed HTTP contracts.');
+    }
+    return {header, paths};
+}
+
+/* EN: Prepare a sanitized, length-limited TSV field for terminal and Geany report consumers.
+ * RU: Готовит ограниченное поле TSV для терминала и окна отчёта Geany. */
+function field(value, limit = 500) {
+    return String(value ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, limit);
+}
+
+/* EN: Return a canonical string of typed JSON for structural API assertions, independent of object key order.
+ * RU: Нормализует JSON для структурной проверки API независимо от порядка ключей. */
+function canonical(value) {
+    if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+    if (value && typeof value === 'object')
+        return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
+    return JSON.stringify(value);
+}
+
+/* EN: Read a bounded API JSON response from a local origin. Redirects and uncontrolled body sizes are rejected.
+ * RU: Читает ограниченный JSON от локального сервера. Перенаправления и большие тела отклоняются. */
+async function apiCheck(origin, check, emit, deadline) {
+    let status;
+    let match = false;
+    const signal = AbortSignal.timeout(Math.max(1, Math.min(3000, deadline - Date.now())));
+    try {
+        const response = await fetch(origin + check.path, {signal, redirect: 'error'});
+        status = response.status;
+        if (!Object.hasOwn(check, 'json')) {
+            await response.body?.cancel();
+            match = status === check.status;
+        } else if (status === check.status && response.body) {
+            const chunks = [];
+            let count = 0;
+            for await (const chunk of response.body) {
+                count += chunk.byteLength;
+                if (count > 65536) throw new Error('API body exceeds 64 KiB.');
+                chunks.push(Buffer.from(chunk));
+            }
+            match = canonical(JSON.parse(Buffer.concat(chunks).toString('utf8'))) === canonical(check.json);
+        } else {
+            await response.body?.cancel();
+        }
+        emit('API', '', match ? 'pass' : 'fail', '', 0, `${check.phase ?? 'after'} GET ${check.path} · HTTP ${status} · expected ${check.status}` +
+            (Object.hasOwn(check, 'json') ? ` · JSON ${match ? 'matches' : 'differs'}` : ''));
+    } catch (error) {
+        emit('API', '', 'fail', '', 0, `${check.phase ?? 'after'} GET ${check.path} · ${error.message}`);
+    }
+    return match;
+}
+
+/* EN: Run the Python SQLite helper under its hard deadline; return its bounded stdout.
+ * RU: Запускает помощник SQLite с ограничением времени и возвращает ограниченный stdout. */
+async function sqlite(config, deadline, ...args) {
+    const helper = path.join(__dirname, 'ai_browser_experiment.py');
+    const {stdout} = await execute(config.python, ['-I', helper, ...args],
+        {timeout: Math.max(1, Math.min(8000, deadline - Date.now())), maxBuffer: 768 * 1024, encoding: 'utf8'});
+    return stdout;
+}
+
+/* EN: Inspect typed before/after snapshots and record their expected counts and bounded example rows.
+ * RU: Сверяет снимки БД до и после, записывает ожидаемое количество и ограниченный пример строк. */
+async function inspectEnvironment(config, state, phase, emit, deadline) {
+    const output = await sqlite(config, deadline, 'inspect', state.database, state.checks, phase);
+    const results = JSON.parse(output);
+    for (const result of results) {
+        const sample = JSON.stringify(result.rows);
+        emit('DATABASE', '', result.ok ? 'pass' : 'fail', '', 0,
+            `${phase} ${result.table} (${result.columns.join(', ')}) · rows ${result.count}/${result.expected} · ${sample.slice(0, 250)}`);
+    }
+    return results.every(result => result.ok);
+}
+
+/* EN: Link typed server events from file to browser requests, preserving only validated project-relative source paths.
+ * RU: Связывает типизированные события сервера из file с запросами и сохраняет проверенные пути исходников. */
+function serverTrace(file, emit) {
+    if (!fs.existsSync(file)) return;
+    const stats = fs.lstatSync(file);
+    if (!stats.isFile() || stats.size > 128 * 1024) {
+        emit('SERVER', '', 'unavailable', '', 0, 'Trace is not a regular file or exceeds 128 KiB.');
+        return;
+    }
+    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/).slice(0, 100)) {
+        if (!line || line.length > 4000) continue;
+        let event;
+        try { event = JSON.parse(line); } catch { continue; }
+        const id = requestId(event?.requestId);
+        if (!id || !['handler', 'log', 'database'].includes(event.kind)) continue;
+        const source = typeof event.source === 'string' && /^[^/\\][^\\:\t\r\n]*$/.test(event.source) &&
+            !event.source.split('/').some(part => !part || part === '.' || part === '..') ? event.source.slice(0, 400) : '';
+        const number = Number.isInteger(event.line) && event.line > 0 && event.line <= 2000000 ? event.line : 0;
+        emit('SERVER', id, event.kind, source, number,
+            [event.event, event.table, event.operation].filter(value => typeof value === 'string').join(' · '));
+    }
+}
+
+/* EN: Run one case/repeat with a new seed, server and browser. Clean up after API and after-state checks.
+ * RU: Запускает повтор сценария с новой БД, сервером и браузером. Очищает ресурсы после проверок. */
+async function runCase(config, item, settings, webRoot, runSession, emit, deadline) {
+    const folder = fs.mkdtempSync(path.join(config.experimentWorkspace, 'fixture-'));
+    const state = {database: path.join(folder, 'experiment.sqlite'), checks: path.join(folder, 'checks.json')};
+    const seed = path.join(folder, 'seed.json');
+    const trace = path.join(folder, 'trace.jsonl');
+    let server;
+    try {
+        fs.writeFileSync(seed, JSON.stringify(config.plan.experiment.seed), {mode: 0o600});
+        fs.writeFileSync(state.checks, JSON.stringify(item.database ?? []), {mode: 0o600});
+        await sqlite(config, deadline, 'seed', state.database, seed);
+        if (!await inspectEnvironment(config, state, 'before', emit, deadline)) return 1;
+        server = await development.start(config.dev, webRoot, Math.max(0.1, Math.min(25, (deadline - Date.now()) / 1000)),
+            {GEANY_EXPERIMENT_DB: state.database, GEANY_EXPERIMENT_TRACE: trace,
+                GEANY_EXPERIMENT_DIR: folder, GEANY_EXPERIMENT_SEED: seed});
+        for (const check of item.api ?? [])
+            if (check.phase === 'before' && !await apiCheck(server.origin, check, emit, deadline)) return 1;
+        const context = {item, header: settings.header, paths: new Set(settings.paths), emit};
+        const observation = await runSession({...config, case: undefined, journey: context,
+            timeout: Math.max(0.1, (deadline - Date.now()) / 1000)}, server.origin, webRoot);
+        let status = observation.status;
+        for (const check of item.api ?? [])
+            if (check.phase !== 'before' && !await apiCheck(server.origin, check, emit, deadline) && !status) status = 1;
+        if (!await inspectEnvironment(config, state, 'after', emit, deadline) && !status) status = 1;
+        serverTrace(trace, emit);
+        return status;
+    } finally {
+        if (server) await server.close();
+        fs.rmSync(folder, {recursive: true, force: true, maxRetries: 3});
+    }
+}
+
+/* EN: Execute a portable experiment and emit sanitized TSV to the ordinary check log and optional report file.
+ * RU: Выполняет переносимый эксперимент, пишет TSV в журнал проверки и необязательный файл отчёта. */
+async function runExperiment(config, webRoot, deadline, runSession) {
+    if (!config.dev || config.record || config.observations.length || !config.experimentWorkspace)
+        throw new Error('End-to-end plans require a local development server and a noninteractive Chromium run.');
+    const settings = validate(config.plan);
+    const hash = config.fixtureHash || createHash('sha256').update(JSON.stringify(config.plan)).digest('hex');
+    const rows = ['E2E-REPORT\t1\t' + (config.revision ?? '') + '\t' + hash];
+    let status = 0;
+    let count = 0;
+    let shortened = false;
+    const browserSummary = [];
+    for (const item of config.plan.cases) {
+        let caseStatus = 0;
+        let failure = '';
+        for (let repetition = 1; repetition <= (item.repeat ?? 1); repetition++) {
+            if (Date.now() >= deadline) { caseStatus = 124; status = 124; break; }
+            const emit = (kind, request, outcome, source, line, detail) => {
+                if (!failure && outcome === 'fail') failure = `${kind} · ${field(detail, 180).split(' · rows ')[0]}`;
+                if (count >= 600 && kind !== 'CASE') { shortened = true; return; }
+                rows.push(['E2E', kind, item.name, repetition, request, outcome, source, line, detail]
+                    .map(value => field(value)).join('\t'));
+                count++;
+            };
+            let result;
+            try {
+                result = await runCase(config, item, settings, webRoot, runSession, emit, deadline);
+            } catch (error) {
+                result = Date.now() >= deadline ? 124 : 2;
+                emit('SETUP', '', result, '', 0, error.stderr || error.message);
+            }
+            emit('CASE', '', result, '', 0, result === 0 ? 'Passed' : result === 1 ? 'Assertion failed' : 'Unavailable');
+            caseStatus = Math.max(caseStatus, result);
+            status = Math.max(status, result);
+        }
+        browserSummary.push(`BROWSER-CASE\t${item.name}\t${caseStatus}\t`);
+        if (caseStatus === 1 && failure) browserSummary.push(`BROWSER-FAIL\t${item.name}\t${JSON.stringify(failure)}`);
+        if (status === 124) break;
+    }
+    if (shortened) rows.push('E2E\tSETUP\t\t0\t\ttruncated\t\t0\tReport detail limit reached.');
+    rows.push(`E2E-END\t${status}`);
+    const encoded = rows.join('\n') + '\n';
+    if (config.report) fs.writeFileSync(config.report, encoded, {flag: 'wx', mode: 0o600});
+    process.stdout.write(encoded + browserSummary.join('\n') + '\n');
+    return status;
+}
+
+module.exports = {runExperiment};

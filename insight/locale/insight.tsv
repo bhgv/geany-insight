@@ -4636,3 +4636,15 @@ Select an experiment with a saved source change.	Выберите экспери
 Could not prepare the pinned project check.	Не удалось подготовить закреплённую проверку проекта.
 Save the experiment snapshot and repeat its pinned checks?	Сохранить снимок эксперимента и повторить его закреплённые проверки?
 Repeat pinned checks on the saved project?	Повторить закреплённые проверки для сохранённого проекта?
+Scenario fingerprint	Отпечаток сценария
+The current project source is unavailable.	Исходник в текущем проекте недоступен.
+No valid end-to-end report was found.	Сквозной отчёт не найден или повреждён.
+End-to-end trace	Сквозная трасса
+Follow request	Проследить запрос
+Show all events	Показать все события
+Open current project source	Открыть текущий исходник проекта
+Open end-to-end report…	Открыть сквозной отчёт…
+Request ID	ID запроса
+Repetition	Повтор сценария
+Details	Подробности
+Event	Событие

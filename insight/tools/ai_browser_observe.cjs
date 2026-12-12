@@ -8,6 +8,8 @@ const os = require('node:os');
 const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
+const {runExperiment} = require('./ai_browser_experiment.cjs');
+const {Journey} = require('./ai_browser_experiment_tabs.cjs');
 const development = require('./ai_browser_server.cjs');
 const {collectCoverage, countRequest, expectedError} = require('./ai_browser_contracts.cjs');
 const {casesOf, installRecorder, replay} = require('./ai_browser_scenarios.cjs');
@@ -87,12 +89,12 @@ class Browser extends Inspector {
     }
 
     /* EN: Send method and params to the owned page unless the browser itself is the target.
-     * RU: Отправляет method и params собственной странице или самому браузеру. */
-    post(method, params = {}) {
+     * RU: Отправляет method и params странице session или самому браузеру. */
+    post(method, params = {}, session = this.session) {
         return new Promise((resolve, reject) => {
             const id = ++this.sequence;
             this.pending.set(id, {resolve, reject});
-            this.socket.send(JSON.stringify({id, method, params, sessionId: this.session}));
+            this.socket.send(JSON.stringify({id, method, params, sessionId: session}));
         });
     }
 
@@ -158,9 +160,11 @@ class Browser extends Inspector {
     /* EN: Resolve a protocol response or collect page events from text.
      * RU: Обрабатывает протокольный ответ или события страницы из text. */
     receive(text) {
-        const {id, method, params} = JSON.parse(text);
+        const {id, method, params, sessionId} = JSON.parse(text);
         if (id) {
             super.receive(text);
+        } else if (this.journey) {
+            this.journey.event(method, params, sessionId);
         } else if (method === 'Debugger.scriptParsed' && this.scripts.size < 3000) {
             const file = this.fileAt(params.url);
             if (!file) return;
@@ -211,6 +215,11 @@ class Browser extends Inspector {
     /* EN: Create one blank page, enable runtime evidence and arm the first source point before navigation.
      * RU: Создаёт пустую страницу, включает сбор событий и ставит точку перед загрузкой. */
     async start() {
+        if (this.config.journey) {
+            this.journey = new Journey(this, this.config.journey);
+            await this.journey.run();
+            return;
+        }
         const {targetId} = await this.post('Target.createTarget', {url: 'about:blank'});
         const {sessionId} = await this.post('Target.attachToTarget', {targetId, flatten: true});
         this.session = sessionId;
@@ -313,7 +322,10 @@ async function runSession(config, origin, webRoot) {
     try {
         return await new Promise(resolve => {
             const browser = new Browser(config, child, origin, webRoot,
-                status => resolve({status, time: browser.caseTime}));
+                status => {
+                    browser.journey?.finishRequests();
+                    resolve({status, time: browser.caseTime});
+                });
             child.stderr.on('data', chunk => {
                 if (stderr.length < 5000) stderr += chunk.toString().slice(0, 5000 - stderr.length);
             });
@@ -338,11 +350,13 @@ async function runSession(config, origin, webRoot) {
 /* EN: Run config against a static or development server, replaying each case in a fresh browser.
  * RU: Запускает config на статическом или dev-сервере, повторяя сценарии в чистых браузерах. */
 async function run(config) {
-    const cases = config.plan != null ? casesOf(config.plan) : null;
     config.logBudget = {remaining: 15000};
     config.coverageBudget = {remaining: 36};
     const webRoot = fs.realpathSync(config.dev ? process.cwd() : path.dirname(config.entry));
     const deadline = Date.now() + config.timeout * 1000;
+    if (config.plan?.experiment !== undefined)
+        return runExperiment(config, webRoot, deadline, runSession);
+    const cases = config.plan != null ? casesOf(config.plan) : null;
     const server = config.dev ? await development.start(config.dev, webRoot, Math.min(config.timeout, 25)) :
         await listen(webRoot);
     const origin = config.dev ? server.origin : 'http://127.0.0.1:' + server.address().port;

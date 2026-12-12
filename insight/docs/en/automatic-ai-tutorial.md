@@ -321,3 +321,25 @@ Use the [complete form, local server and scenario suite](../ru/automatic-ai-tuto
 5. Open **Checks and trade-offs** to compare saved branches by checks, median time, peak heap and changed lines. Time and memory are available when the run collected them. Choose limits and pin checks for a branch. Save an affected file and confirm the offered background rerun. Its report shows changes since the last successful check.
 
 ![Form assertions, source evidence and the next saved edit](../media/automatic-form-assurance.svg)
+
+## Submit from two tabs, trace the duplicate and verify there is one database row
+
+Copy the [browser end-to-end example](../../examples/browser-e2e) into a project. Its local development server uses Node.js 24 and the private SQLite fixture provided by the runner. In Geany, choose Chromium, `index.html`, and `750 --dev 'node server.cjs' --scenario experiment.json` with a 45-second timeout.
+
+1. Run the original version. Two tabs submit the same order key and the browser observes two requests. The API and database checks fail because the final state contains two copies of that key. The seeded row survives each run, and the fixture starts fresh for every case and repeat.
+2. In **Checks and trade-offs → End-to-end trace**, select a POST and choose **Follow request**. The report links its request ID to the server handler and its SQLite write. Open the source of a server event from the report.
+3. Repair the server in a separate branch. Add `CREATE UNIQUE INDEX one_entry ON entries (key)` at initialization and change the insertion to `INSERT INTO entries (key) VALUES (?) ON CONFLICT(key) DO NOTHING`. Rerun the same plan. Both the parallel submission and reload-and-retry cases should leave the seed and one order row. The rejected-key case checks that a 422 response leaves the original seed alone.
+4. Use this same command in a fresh CI checkout. Archive the TSV even if the assertions fail. From Geany’s AI toolbar, use **Open end-to-end report…**. The CI report shows the revision and links to current project files; reports from saved editor trials open their committed snapshots.
+
+```sh
+python3 insight/tools/ai_browser_experiment.py \
+  --root insight/examples/browser-e2e --entry index.html \
+  --dev 'node server.cjs' --scenario insight/examples/browser-e2e/experiment.json \
+  --timeout 45 --report form-e2e.tsv
+```
+
+Configure `GEANY_INSIGHT_CHROMIUM` if needed and pass `--build` for projects that require a build command. The sample exits with `1` before the repair and `0` after it. Use a new filename for each report.
+
+![Two browser tabs, request correlation and the final SQLite state](../media/browser-e2e-trace.svg)
+
+Use `GEANY_EXPERIMENT_DB` for the private database and `GEANY_EXPERIMENT_TRACE` for structured JSONL from your server. Propagate the incoming `X-Request-Id` in `handler`, `log`, and `database` events. Include project-relative `source` and `line` for navigation. The plan supports up to four tabs, parallel groups across different tabs, reloads and bounded waits. SQLite expectations are unordered row sets with multiplicity. API checks use exact same-origin GET paths, optional expected JSON and an explicit before phase when needed. Use fixture data in report samples.
