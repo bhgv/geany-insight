@@ -8,6 +8,9 @@
 
 gboolean insight_ai_experiment_apply(const gchar *directory, const gchar *id, const gchar *root,
 	const gchar *base, const gchar *request, const gchar *summary, const GPtrArray *files, GKeyFile *settings, GError **error);
+gboolean insight_ai_experiment_apply_background(const gchar *directory, const gchar *id, const gchar *root,
+	const gchar *expected, const gchar *base, const gchar *request, const gchar *summary,
+	const GPtrArray *sources, GError **error);
 void insight_ai_variants_show(const gchar *project, const gchar *root, const gchar *directory, const gchar *first_branch,
 	const gchar *base, const gchar *request, const GPtrArray *answers, GKeyFile *settings, gboolean check);
 void insight_ai_experiment_show(GtkWidget *parent, const gchar *project, const gchar *root,

@@ -75,12 +75,18 @@ static gboolean decode_files(GKeyFile *key, InsightAiAnswer *answer, gboolean so
 	return TRUE;
 }
 
-/* EN: Run python helper for r, honoring cancel. Return an owned reply or set error.
- * RU: Выполняет helper через python для r с поддержкой cancel. Возвращает ответ или устанавливает error. */
-InsightAiAnswer *insight_ai_request(const gchar *python,const gchar *helper,const InsightAiRequest *r,GCancellable *cancel,GError **error) {
+/* EN: Run python helper for r with optional probe support, honoring cancel. Return a reply or error.
+ * RU: Запускает helper через python для r с поддержкой probe по выбору и отменой cancel. Возвращает ответ или error. */
+InsightAiAnswer *insight_ai_request_with_probe(const gchar *python, const gchar *helper, const InsightAiRequest *r,
+ gboolean probe, GCancellable *cancel, GError **error)
+{
  const gchar *names[]={"endpoint","model","key","question","context","code","history","location","attachments","workspace"};const gchar *values[]={r->endpoint,r->model,r->key,r->question,r->context,r->code,r->history,r->location,r->attachments,r->workspace};const gsize limits[]={2048,256,8192,16384,65536,131072,65536,16384,786432,786432};GString *input=g_string_new("{");
  for(guint i=0;i<G_N_ELEMENTS(names);i++) { if(values[i] && (strlen(values[i])>limits[i] || !g_utf8_validate(values[i],-1,NULL))) { g_string_free(input,TRUE);g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_INVALID_ARGUMENT,"Assistant input exceeds its UTF-8 size limit.");return NULL; }if(i) g_string_append_c(input,',');quoted(input,names[i]);g_string_append_c(input,':');quoted(input,values[i]); }
- g_string_append(input, r->source_files ? ",\"source_files\":true}" : "}");
+ if (r->source_files)
+  g_string_append(input, ",\"source_files\":true");
+ if (probe)
+  g_string_append(input, ",\"debug_probe\":true");
+ g_string_append_c(input, '}');
  const gchar *argv[]={python,"-I",helper,NULL};GSubprocess *p=g_subprocess_newv(argv,G_SUBPROCESS_FLAGS_STDIN_PIPE|G_SUBPROCESS_FLAGS_STDOUT_PIPE|G_SUBPROCESS_FLAGS_STDERR_SILENCE,error);if(!p) { g_string_free(input,TRUE);return NULL; }
  gboolean ok=g_output_stream_write_all(g_subprocess_get_stdin_pipe(p),input->str,input->len,NULL,cancel,error) && g_output_stream_close(g_subprocess_get_stdin_pipe(p),cancel,error);memset(input->str,0,input->len);g_string_free(input,TRUE);GString *out=g_string_new(NULL);gchar buffer[8192];
  while(ok) { gssize n=g_input_stream_read(g_subprocess_get_stdout_pipe(p),buffer,sizeof buffer,cancel,error);if(n<0) { ok=FALSE;break; }if(!n) break;if(out->len+(gsize)n>2u*1024u*1024u) { g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_NO_SPACE,"Assistant response exceeds the transport limit.");ok=FALSE;break; }g_string_append_len(out,buffer,n); }
@@ -102,4 +108,13 @@ InsightAiAnswer *insight_ai_request(const gchar *python,const gchar *helper,cons
   a = NULL;
  }
  g_key_file_unref(key);return a;
+}
+
+
+/* EN: Run python helper for r with cancellation and return a reply or error.
+ * RU: Запускает helper через python для r с отменой cancel и возвращает ответ или error. */
+InsightAiAnswer *insight_ai_request(const gchar *python, const gchar *helper, const InsightAiRequest *r,
+ GCancellable *cancel, GError **error)
+{
+ return insight_ai_request_with_probe(python, helper, r, FALSE, cancel, error);
 }

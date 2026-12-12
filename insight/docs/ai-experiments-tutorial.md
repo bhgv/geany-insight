@@ -14,3 +14,5 @@ The exercises also cover merge rehearsals, replay metadata, local GDB from a sav
 В практикуме также разобраны пробное слияние, параметры повторного запуска, локальный GDB для сохранённых проверок, сравнение вариантов ИИ и обмен текстовыми патчами.
 
 ![Merge rehearsal / Пробное слияние](media/experiment-merge-rehearsal.svg)
+
+[Automatic AI tutorial / Практикум по автоматическому ИИ](automatic-ai-tutorial.md)

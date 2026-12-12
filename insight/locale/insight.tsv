@@ -4399,3 +4399,43 @@ Export from the selected commit through the branch tip.	Экспортирова
 Experiment patch exported.	Патч эксперимента экспортирован.
 The selected commits cannot be exported as a text patch.	Выбранные коммиты нельзя экспортировать в текстовый патч.
 The text patch does not apply to the saved project snapshot.	Текстовый патч не удалось применить к сохранённому снимку проекта.
+Semi-automatic	Полуавтоматический
+Automatic	Автоматический
+Choose how the assistant handles edits and local checks.	Выберите режим правок и локальных проверок.
+Automatic AI experiment	Автоматический эксперимент ИИ
+Run automatic experiment	Запустить автоматический эксперимент
+Commands run in a separate checkout. The model receives relevant sources and check output. The report is saved locally.	Команды выполняются в отдельной копии. Модель получает нужные исходники и вывод проверок. Отчёт сохраняется локально.
+Working directory (relative)	Рабочий каталог (относительный)
+Build command (optional)	Команда сборки (необязательно)
+Test command	Команда тестов
+Program to debug (relative path, optional)	Программа для отладки (путь относительно проекта)
+Benchmark command (optional)	Команда замера (необязательно)
+Maximum AI attempts	Максимум попыток ИИ
+Seconds per local command	Лимит секунд на локальную команду
+Choose an existing working directory relative to the project.	Укажите существующий рабочий каталог относительно проекта.
+Choose an executable path inside the project.	Укажите путь к исполняемому файлу внутри проекта.
+Set a test command for benchmarking, or an executable for debugging.	Укажите команду тестов для замеров или программу для отладки.
+Check the quotes in the program arguments.	Проверьте кавычки в аргументах программы.
+Open the project to start an automatic experiment.	Откройте проект для автоматического эксперимента.
+Automatic AI · baseline	Автоматический ИИ · исходная версия
+Automatic AI · attempt %u	Автоматический ИИ · попытка %u
+Running automatic checks and AI attempts in a separate checkout…	Проверки и попытки ИИ выполняются в отдельной копии…
+Automatic experiment results are saved.	Результаты автоматического эксперимента сохранены.
+Automatic AI report	Отчёт автоматического ИИ
+This experiment has no automatic AI report.	У эксперимента нет отчёта автоматического ИИ.
+Automatic experiment cancelled. Completed trials are saved.	Автоматический эксперимент отменён. Завершённые попытки сохранены.
+A verified candidate is ready for review.	Проверенная попытка готова к просмотру.
+The baseline remains selected.	По результатам выбрана исходная версия.
+No candidate passed the configured checks.	Ни один вариант не прошёл настроенные проверки.
+Review AI changes	Просмотреть правки ИИ
+Median time	Медиана времени
+Selected	Выбран
+Outcome	Результат
+Build	Сборка
+GDB	GDB
+Test	Тест
+Benchmark	Замер
+Sample	Замер
+Timed out	Тайм-аут
+Attempt %u	Попытка %u
+Automatic AI tutorial…	Практикум по автоматическому ИИ…

@@ -7,6 +7,7 @@
 #include "../insight/desktop/ai_client.h"
 
 gchar *insight_ai_workspace_experiment(const gchar *root, const gchar *directory, const gchar *id, GError **error);
+gchar *insight_ai_workspace_experiment_disk(const gchar *root, const gchar *directory, const gchar *id, GError **error);
 gchar *insight_ai_workspace_capture(const gchar *root, const gchar *origin, GError **error);
 gchar *insight_ai_workspace_relative(const gchar *root, const gchar *path);
 GPtrArray *insight_ai_workspace_prepare_edits(GFile *root, const GPtrArray *files, GError **error);

@@ -13,6 +13,7 @@ typedef struct
 	gboolean recorded;
 } InsightExperimentCheck;
 
+gchar *insight_experiment_process_argv(const gchar *cwd, const gchar *const *argv, GCancellable *cancel, gint *status);
 gchar *insight_experiment_process_log(const gchar *cwd, const gchar *command, GCancellable *cancel, gint *status);
 gchar *insight_experiment_build_directory(const gchar *files, const gchar *subdir);
 InsightExperimentCheck insight_experiment_execute(const gchar *directory, const gchar *id, const gchar *commit,

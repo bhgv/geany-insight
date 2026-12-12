@@ -435,11 +435,14 @@ def request(data):
     if workspace:
         actions = runpy.run_path(str(Path(__file__).with_name('ai_project_actions.py')))
         system = actions['WORKSPACE_SYSTEM']
+        if data.get('debug_probe') is True:
+            system += '\n' + actions['DEBUG_PROBE_SYSTEM']
     messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': content}]
     if workspace:
         messages.append({'role': 'user', 'content': json.dumps({'project_files': workspace.paths},
                                                                 ensure_ascii=False)})
-        return project_request(workspace, messages, endpoint, model, key, actions['encode_action'])
+        encoder = actions['encode_debug_probe'] if data.get('debug_probe') is True else actions['encode_action']
+        return project_request(workspace, messages, endpoint, model, key, encoder)
     content = provider_answer(endpoint, model, key, messages)
     structured = structured_answer(content)
     if not isinstance(structured, dict) or not isinstance(structured.get('explanation'), str):

@@ -111,6 +111,31 @@ class Handler(BaseHTTPRequestHandler):
                     changed = changed.replace('int value = 2;', 'int value = 3;')
                 answer = {'explanation': 'Updated the two independent functions.',
                           'files': [{'path': 'source.c', 'text': changed}]}
+        if data['model'] == 'automatic':
+            messages = data['messages']
+            context = json.loads(messages[1]['content'])['console']
+            if len(messages) == 3:
+                answer = {'read': ['source.c']}
+            else:
+                source = json.loads(messages[-1]['content'])['requested_sources'][0]['text']
+                if 'return 0;' in source and 'Fixture frames' not in context:
+                    assert 'Fixture inferior failed' in context
+                    assert 'debugger-probe' in messages[0]['content']
+                    answer = {'explanation': 'Inspect the failing value.', 'files': [],
+                              'action': {'kind': 'debugger-probe', 'at': {'path': 'source.c', 'line': 3},
+                                         'step': 'next'}}
+                else:
+                    if 'return 0;' in source:
+                        assert 'Fixture frames: line 3 after next' in context
+                        old, new = 'return 0;', 'return 2;'
+                    elif 'return 2;' in source:
+                        assert 'Current benchmark median:' in context
+                        old, new = 'return 2;', 'return 3;'
+                    else:
+                        assert 'return 3;' in source
+                        old, new = 'return 3;', 'return 1;'
+                    answer = {'explanation': 'Fixture attempt ' + new,
+                              'files': [{'path': 'source.c', 'text': source.replace(old, new)}]}
         if data['model'] == 'experiment-fix':
             content = json.loads(data['messages'][1]['content'])
             assert 'fixture failure' in content['console']

@@ -104,3 +104,5 @@ The context menu provides **Undo prompt**, **Redo prompt** and **Select current 
 After API cancellation or failure, the sent request is restored into an empty prompt for correction and retry. A newer draft is preserved. Recovery never sends automatically. Undo/Redo are disabled during an active request. Per-project sent-request history remains separate from editing history.
 
 Initial geometry fitting stops when the user minimizes/maximizes the window and leaves already maximized windows unchanged.
+
+[Automatic debugging and benchmark tutorial](automatic-ai-tutorial.md)

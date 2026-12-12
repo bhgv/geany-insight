@@ -49,17 +49,11 @@ static void build_process_group(G_GNUC_UNUSED gpointer data)
 }
 #endif
 
-/* EN: Run command from cwd, capturing a bounded combined output and setting status.
- * cancel terminates the child. Return owned UTF-8 output.
- * RU: Запускает command из cwd, собирает ограниченный объединённый вывод и задаёт status.
- * cancel останавливает процесс. Возвращает выделенный вывод UTF-8. */
-gchar *insight_experiment_process_log(const gchar *cwd, const gchar *command, GCancellable *cancel, gint *status)
+/* EN: Run argv in cwd, capturing bounded output and status. cancel terminates the child.
+ * RU: Запускает argv в cwd, собирает ограниченный вывод и status. cancel останавливает процесс. */
+gchar *insight_experiment_process_argv(const gchar *cwd, const gchar *const *argv,
+	GCancellable *cancel, gint *status)
 {
-#ifdef G_OS_WIN32
-	const gchar *argv[] = {"cmd.exe", "/D", "/S", "/C", command, NULL};
-#else
-	const gchar *argv[] = {"/bin/sh", "-c", command, NULL};
-#endif
 	GSubprocessLauncher *launcher = g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE |
 		G_SUBPROCESS_FLAGS_STDERR_MERGE);
 	g_subprocess_launcher_set_cwd(launcher, cwd);
@@ -113,6 +107,18 @@ gchar *insight_experiment_process_log(const gchar *cwd, const gchar *command, GC
 	g_string_free(output, TRUE);
 	g_object_unref(child);
 	return valid;
+}
+
+/* EN: Run command in cwd using the platform shell with cancel, returning the log and status.
+ * RU: Выполняет command в cwd через оболочку платформы с cancel, возвращая вывод и status. */
+gchar *insight_experiment_process_log(const gchar *cwd, const gchar *command, GCancellable *cancel, gint *status)
+{
+#ifdef G_OS_WIN32
+	const gchar *argv[] = {"cmd.exe", "/D", "/S", "/C", command, NULL};
+#else
+	const gchar *argv[] = {"/bin/sh", "-c", command, NULL};
+#endif
+	return insight_experiment_process_argv(cwd, argv, cancel, status);
 }
 
 /* EN: Resolve subdir below files without following symlinks or leaving the detached checkout.

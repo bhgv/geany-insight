@@ -75,20 +75,23 @@ static gboolean same_version(const TransferVersion *a, const TransferVersion *b)
 	return a->mode == b->mode && !g_strcmp0(a->text, b->text);
 }
 
-/* EN: Verify that file in root still matches expected and can be changed without dropping editor data.
- * When allow_done is TRUE a file already at wanted is eligible for recovery after a partial run.
- * RU: Проверяет, что file в root совпадает с expected и правка сохранит данные редактора.
- * При allow_done допускает уже восстановленную версию wanted после прерванного переноса. */
+/* EN: Check file against expected, or wanted for recovery, under root. editor checks open buffers.
+ * Return current and report conflicting state through error.
+ * RU: Сверяет file с expected или wanted при восстановлении в root. editor проверяет открытые буферы.
+ * Возвращает current и записывает конфликт в error. */
 static gboolean check_target(const gchar *root, TransferFile *file, const TransferVersion *expected,
-	const TransferVersion *wanted, gboolean allow_done, TransferVersion *current, GError **error)
+	const TransferVersion *wanted, gboolean allow_done, gboolean editor, TransferVersion *current, GError **error)
 {
-	gchar *path = insight_experiment_source_path(root, file->relative, TRUE);
-	GeanyDocument *doc = path ? document_find_by_filename(path) : NULL;
-	gboolean busy = path && (insight_ai_drafts_project_has(path) ||
-		(DOC_VALID(doc) && (doc->changed || doc->readonly)));
-	g_free(path);
-	if (busy)
-		return transfer_error(error, "Save or close the open source before transferring", file->relative);
+	if (editor)
+	{
+		gchar *path = insight_experiment_source_path(root, file->relative, TRUE);
+		GeanyDocument *doc = path ? document_find_by_filename(path) : NULL;
+		gboolean busy = path && (insight_ai_drafts_project_has(path) ||
+			(DOC_VALID(doc) && (doc->changed || doc->readonly)));
+		g_free(path);
+		if (busy)
+			return transfer_error(error, "Save or close the open source before transferring", file->relative);
+	}
 	if (!insight_transfer_read(root, file->relative, current, error))
 		return FALSE;
 	return same_version(current, expected) || (allow_done && same_version(current, wanted)) ||
@@ -147,11 +150,11 @@ static gboolean write_target(GFile *file, const TransferVersion *current, const 
 	return ok;
 }
 
-/* EN: Apply files under root as one reviewed operation. restore uses their before versions.
- * Validate the entire set before changing it, recover written paths on error, and retain Git snapshots.
- * RU: Применяет files внутри root одним переносом. При restore возвращает прежние версии.
- * Сначала проверяет весь набор, при сбое восстанавливает записанные пути и сохраняет снимки Git. */
-gboolean insight_transfer_files(const gchar *root, GPtrArray *files, gboolean restore, GError **error)
+/* EN: Transfer files in root, reversing them if restore. editor enables open-buffer checks.
+ * Report failures through error and recover previously written files when possible.
+ * RU: Переносит files в root в обратном направлении при restore. editor включает проверку буферов.
+ * Записывает сбои в error и по возможности восстанавливает записанные файлы. */
+static gboolean transfer_files(const gchar *root, GPtrArray *files, gboolean restore, gboolean editor, GError **error)
 {
 	GArray *written = g_array_new(FALSE, FALSE, sizeof(guint));
 	gboolean ok = TRUE;
@@ -163,7 +166,7 @@ gboolean insight_transfer_files(const gchar *root, GPtrArray *files, gboolean re
 			const TransferVersion *expected = restore ? &file->after : &file->before;
 			const TransferVersion *target = restore ? &file->before : &file->after;
 			TransferVersion current = {0};
-			ok = check_target(root, file, expected, target, restore, &current, error);
+			ok = check_target(root, file, expected, target, restore, editor, &current, error);
 			if (ok && pass && !same_version(&current, target))
 			{
 				GFile *native = transfer_file(root, file->relative);
@@ -194,6 +197,20 @@ gboolean insight_transfer_files(const gchar *root, GPtrArray *files, gboolean re
 	}
 	g_array_unref(written);
 	return ok;
+}
+
+/* EN: Transfer files under root with editor checks; restore reverses the write. Report error on failure.
+ * RU: Переносит files под root с проверкой редактора; restore меняет направление. При сбое задаёт error. */
+gboolean insight_transfer_files(const gchar *root, GPtrArray *files, gboolean restore, GError **error)
+{
+	return transfer_files(root, files, restore, TRUE, error);
+}
+
+/* EN: Transfer files in a private unopened root without GTK. restore reverses the write; error reports failures.
+ * RU: Переносит files под root в новой закрытой копии без GTK. restore меняет направление; error описывает сбой. */
+gboolean insight_transfer_files_background(const gchar *root, GPtrArray *files, gboolean restore, GError **error)
+{
+	return transfer_files(root, files, restore, FALSE, error);
 }
 
 /* EN: Refresh open buffers and project Git after files were transferred under root; restore reverses direction.

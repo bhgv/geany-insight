@@ -81,12 +81,15 @@ static void reload_experiment_buffers(const gchar *root, const GPtrArray *files)
 	}
 }
 
-/* EN: Write and commit sources in experiment id, tied to base and request/summary in directory.
- * settings preserves chosen check commands. root must be the experiment files folder. On failure report error and keep the working project untouched.
- * RU: Записывает и коммитит sources в эксперимент id, связывает base и request/summary в directory.
- * settings хранит выбранные команды. root должен быть папкой файлов эксперимента. При сбое задаёт error, исходный проект остаётся нетронутым. */
-gboolean insight_ai_experiment_apply(const gchar *directory, const gchar *id, const gchar *root,
-	const gchar *base, const gchar *request, const gchar *summary, const GPtrArray *sources, GKeyFile *settings, GError **error)
+/* EN: Commit checked sources in id at expected in directory. root is its files folder.
+ * Record the original review base, request, summary and settings; reload clean GTK tabs if reload.
+ * Return success or set error; rollback writes on a failed commit.
+ * RU: Коммитит проверенные sources в id на expected из directory. root — папка files.
+ * Записывает base, request, summary и settings; перечитывает вкладки при reload.
+ * Возвращает успех либо задаёт error; при сбое коммита восстанавливает файлы. */
+static gboolean apply_sources(const gchar *directory, const gchar *id, const gchar *root,
+	const gchar *expected, const gchar *base, const gchar *request, const gchar *summary,
+	const GPtrArray *sources, GKeyFile *settings, gboolean reload, GError **error)
 {
 	if (!insight_ai_sources_validate(sources, error))
 		return FALSE;
@@ -94,7 +97,7 @@ gboolean insight_ai_experiment_apply(const gchar *directory, const gchar *id, co
 	gchar *files_root = tree ? g_build_filename(tree, "files", NULL) : NULL;
 	gchar *tip = insight_experiment_tip(directory, id);
 	const gchar *status_args[] = {"status", "--porcelain", "--untracked-files=all", NULL};
-	gchar *status = tree && !g_strcmp0(root, files_root) && !g_strcmp0(tip, base) ?
+	gchar *status = tree && !g_strcmp0(root, files_root) && !g_strcmp0(tip, expected) ?
 		experiment_git(directory, tree, status_args) : NULL;
 	GPtrArray *files = status && !*status ? capture_changes(root, sources, error) : NULL;
 	if (!files && (!error || !*error))
@@ -113,7 +116,9 @@ gboolean insight_ai_experiment_apply(const gchar *directory, const gchar *id, co
 	gboolean staged = files && insight_experiment_store(directory, "ai-experiments", id, record);
 	if (files && !staged)
 		g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not save the AI experiment request.");
-	gboolean written = staged && insight_transfer_files(root, files, FALSE, error);
+	gboolean (*transfer)(const gchar *, GPtrArray *, gboolean, GError **) =
+		reload ? insight_transfer_files : insight_transfer_files_background;
+	gboolean written = staged && transfer(root, files, FALSE, error);
 	gboolean ok = written && insight_experiment_commit(directory, id);
 	if (ok)
 	{
@@ -126,13 +131,14 @@ gboolean insight_ai_experiment_apply(const gchar *directory, const gchar *id, co
 		else
 			ok = FALSE;
 		g_free(commit);
-		reload_experiment_buffers(root, files);
+		if (reload)
+			reload_experiment_buffers(root, files);
 		if (!ok)
 			g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "The branch was saved, but its AI review record could not be finalized.");
 	}
 	else if (written)
 	{
-		gboolean restored = insight_transfer_files(root, files, TRUE, NULL);
+		gboolean restored = transfer(root, files, TRUE, NULL);
 		const gchar *unstage[] = {"reset", "--mixed", "HEAD", NULL};
 		g_free(experiment_git(directory, tree, unstage));
 		g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, restored ?
@@ -145,4 +151,25 @@ gboolean insight_ai_experiment_apply(const gchar *directory, const gchar *id, co
 	g_free(files_root);
 	g_free(tree);
 	return ok;
+}
+
+
+/* EN: Save sources and its request/summary and settings to id in directory/root at base. Report error on failure.
+ * RU: Сохраняет sources, request/summary и settings в id из directory/root на base. При сбое задаёт error. */
+gboolean insight_ai_experiment_apply(const gchar *directory, const gchar *id, const gchar *root,
+	const gchar *base, const gchar *request, const gchar *summary, const GPtrArray *sources,
+	GKeyFile *settings, GError **error)
+{
+	return apply_sources(directory, id, root, base, base, request, summary, sources, settings, TRUE, error);
+}
+
+/* EN: Save sources in a fresh background branch id at expected; record base, request and summary for review.
+ * directory/root locate the worktree. Return success or set error; this entry point has no GTK side effects.
+ * RU: Сохраняет sources в новой фоновой ветке id на expected и записывает base, request и summary для просмотра.
+ * directory/root определяют копию. Возвращает успех либо error без обращения к GTK. */
+gboolean insight_ai_experiment_apply_background(const gchar *directory, const gchar *id, const gchar *root,
+	const gchar *expected, const gchar *base, const gchar *request, const gchar *summary,
+	const GPtrArray *sources, GError **error)
+{
+	return apply_sources(directory, id, root, expected, base, request, summary, sources, NULL, FALSE, error);
 }

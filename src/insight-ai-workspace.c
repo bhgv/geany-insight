@@ -61,11 +61,11 @@ gchar *insight_ai_workspace_relative(const gchar *root, const gchar *path)
 }
 
 /* EN: Serialize root and owned paths, capturing origin, buffers and optionally relations.
- * Return the manifest or set error on overflow.
+ * If editor_context is enabled, include editor state. Return the manifest or set error on overflow.
  * RU: Сериализует root и переданные во владение paths, включая origin, буферы и по выбору relations.
- * Возвращает манифест или задаёт error при превышении лимита. */
+ * При editor_context добавляет данные редактора. Возвращает манифест либо error при превышении лимита. */
 static gchar *capture_paths(const gchar *root, const gchar *origin, GPtrArray *paths,
-	gboolean include_relations, GError **error)
+	gboolean include_relations, gboolean editor_context, GError **error)
 {
 	GHashTable *eligible = g_hash_table_new(g_str_hash, g_str_equal);
 	GHashTable *added = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
@@ -80,7 +80,7 @@ static gchar *capture_paths(const gchar *root, const gchar *origin, GPtrArray *p
 	GString *list = g_string_new(NULL);
 	gsize editor_bytes = 0;
 	GeanyDocument *selected_doc = origin ? document_find_by_filename(origin) : NULL;
-	for (guint index = 0; index <= documents_array->len; index++)
+	for (guint index = 0; editor_context && index <= documents_array->len; index++)
 	{
 		GeanyDocument *doc = index == 0 ? selected_doc : g_ptr_array_index(documents_array, index - 1);
 		if (!DOC_VALID(doc))
@@ -124,7 +124,7 @@ static gchar *capture_paths(const gchar *root, const gchar *origin, GPtrArray *p
 			g_string_append_printf(list, "%s ", encoded);
 			g_free(encoded);
 			g_hash_table_add(added, name);
-			gchar *draft = insight_ai_drafts_text(g_ptr_array_index(paths, i));
+			gchar *draft = editor_context ? insight_ai_drafts_text(g_ptr_array_index(paths, i)) : NULL;
 			if (draft)
 			{
 				gsize size = strlen(draft);
@@ -169,12 +169,15 @@ static gchar *capture_paths(const gchar *root, const gchar *origin, GPtrArray *p
  * RU: Возвращает индексированную область root с origin и возможной ошибкой лимита error. */
 gchar *insight_ai_workspace_capture(const gchar *root, const gchar *origin, GError **error)
 {
-	return capture_paths(root, origin, insight_workbench_source_paths(NULL, 10000), TRUE, error);
+	return capture_paths(root, origin, insight_workbench_source_paths(NULL, 10000), TRUE, TRUE, error);
 }
 
-/* EN: Capture files under the experiment root from directory and id. Returns a manifest or error.
- * RU: Собирает файлы root эксперимента id в directory. Возвращает манифест либо error. */
-gchar *insight_ai_workspace_experiment(const gchar *root, const gchar *directory, const gchar *id, GError **error)
+/* EN: Capture existing source paths in directory/id under root, using open buffers if editor_context is set.
+ * Return the manifest or set error. With editor_context off, only disk I/O is used.
+ * RU: Собирает файлы directory/id под root, с буферами при editor_context. Возвращает манифест либо error.
+ * При выключенном editor_context используются только данные диска. */
+static gchar *capture_experiment(const gchar *root, const gchar *directory, const gchar *id,
+	gboolean editor_context, GError **error)
 {
 	GPtrArray *names = insight_experiment_paths(directory, id, NULL, FALSE);
 	GPtrArray *paths = g_ptr_array_new_with_free_func(g_free);
@@ -185,7 +188,21 @@ gchar *insight_ai_workspace_experiment(const gchar *root, const gchar *directory
 			g_ptr_array_add(paths, path);
 	}
 	g_ptr_array_unref(names);
-	return capture_paths(root, NULL, paths, FALSE, error);
+	return capture_paths(root, NULL, paths, FALSE, editor_context, error);
+}
+
+/* EN: Return a manifest of directory/id rooted at root with open buffers, or set error.
+ * RU: Возвращает манифест directory/id из root с открытыми буферами либо задаёт error. */
+gchar *insight_ai_workspace_experiment(const gchar *root, const gchar *directory, const gchar *id, GError **error)
+{
+	return capture_experiment(root, directory, id, TRUE, error);
+}
+
+/* EN: Return a disk-only manifest of a fresh worktree directory/id rooted at root, or set error.
+ * RU: Возвращает дисковый манифест новой копии directory/id из root либо задаёт error. */
+gchar *insight_ai_workspace_experiment_disk(const gchar *root, const gchar *directory, const gchar *id, GError **error)
+{
+	return capture_experiment(root, directory, id, FALSE, error);
 }
 
 /* EN: Resolve file under root through real directories only. Return an owned file or NULL.

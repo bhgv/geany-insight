@@ -92,3 +92,5 @@ Choose **Debug saved check…** from the journal or after finding the first fail
 Choose two to four variants when starting **AI in an experiment…**. The assistant requests independent plans against the same committed snapshot. When checks are enabled, the comparison runs the test command on the baseline and each usable answer. It uses the build command if no test is configured. Double-click the baseline to see its command output, or a variant to review its diff and checks.
 
 In **Project experiments**, choose **Export experiment patch…** and select the first commit. The `.patch` contains the text changes through the tip and per-commit file statistics. On another machine, open a project with a compatible saved base, use **Import experiment patch…**, and run your checks in the resulting branch. The supported limit is 64 commits and 8 MiB of UTF-8 patch text.
+
+[Automatic debugging and benchmark tutorial](automatic-ai-tutorial.md)

@@ -2,6 +2,29 @@
 /* EN: Request one or more AI source plans from a shared editor snapshot.
  * RU: Запрашивает один или несколько вариантов исходников по одному снимку редактора. */
 
+/* EN: Release request p, including the credential and project manifest.
+ * RU: Освобождает запрос p, включая ключ подключения и список проекта. */
+static void request_free(gpointer p)
+{
+ Request *r=p;
+ if(r->key)
+  memset(r->key,0,strlen(r->key));
+ g_free(r->endpoint);
+ g_free(r->model);
+ g_free(r->key);
+ g_free(r->python);
+ g_free(r->helper);
+ g_free(r->question);
+ g_free(r->context);
+ g_free(r->base);
+ g_free(r->history);
+ g_free(r->location);
+ g_free(r->attachments);
+ g_free(r->workspace);
+ insight_ai_answer_free(r->answer);
+ g_clear_pointer(&r->variants,g_ptr_array_unref);
+ g_free(r);
+}
 /* EN: Send data's request in task with cancel. object is unused. Alternative requests share the same workspace.
  * RU: Отправляет запрос data из task с отменой cancel. object не используется. Варианты используют один снимок. */
 static void worker(GTask *task, G_GNUC_UNUSED gpointer object, gpointer data, GCancellable *cancel)

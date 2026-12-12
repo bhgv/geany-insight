@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="244" viewBox="0 0 720 244" role="img" aria-labelledby="title description">
+  <title id="title">Automatic AI experiment / Автоматический эксперимент ИИ</title>
+  <desc id="description">Build and debug a saved revision, generate an edit, test it and measure its speed before review.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0 7 3.5 0 7z" fill="#46617e"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="718" height="242" rx="16" fill="#f3f7fc" stroke="#bccadb"/>
+  <g fill="none" stroke="#46617e" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M214 66H262"/>
+    <path d="M454 66H502"/>
+    <path d="M600 99v48"/>
+    <path d="M505 180h-48"/>
+    <path d="M265 180h-48"/>
+  </g>
+  <g stroke-width="1.5">
+    <rect x="25" y="35" width="189" height="62" rx="10" fill="#e1edfb" stroke="#6385ad"/>
+    <rect x="265" y="35" width="189" height="62" rx="10" fill="#e1edfb" stroke="#6385ad"/>
+    <rect x="505" y="35" width="189" height="62" rx="10" fill="#ece7f9" stroke="#8c75b7"/>
+    <rect x="505" y="149" width="189" height="62" rx="10" fill="#e4f2e9" stroke="#648c71"/>
+    <rect x="265" y="149" width="189" height="62" rx="10" fill="#e4f2e9" stroke="#648c71"/>
+    <rect x="25" y="149" width="189" height="62" rx="10" fill="#ffffff" stroke="#6385ad"/>
+  </g>
+  <g font-family="sans-serif" fill="#17283c" font-size="16" font-weight="600" text-anchor="middle">
+    <text x="120" y="61">Saved revision<tspan x="120" dy="21" font-size="13" font-weight="400">Сохранённый коммит</tspan></text>
+    <text x="360" y="61">Build and GDB<tspan x="360" dy="21" font-size="13" font-weight="400">Сборка и GDB</tspan></text>
+    <text x="600" y="61">AI edit in Git<tspan x="600" dy="21" font-size="13" font-weight="400">Правка ИИ в Git</tspan></text>
+    <text x="600" y="175">Verify tests<tspan x="600" dy="21" font-size="13" font-weight="400">Выполнить тесты</tspan></text>
+    <text x="360" y="175">Measure performance<tspan x="360" dy="21" font-size="13" font-weight="400">Измерить скорость</tspan></text>
+    <text x="120" y="175">Review selected diff<tspan x="120" dy="21" font-size="13" font-weight="400">Просмотреть дифф</tspan></text>
+  </g>
+</svg>

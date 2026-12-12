@@ -1,0 +1,241 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Select the automatic workflow in the assistant and confirm its local run recipe.
+ * RU: Выбирает автоматический режим помощника и подтверждает локальные команды. */
+
+static const gchar automatic_preferences[] = "f9eed1e4-e91d-4695-a2dc-7a864ad8f455";
+
+/* EN: Add the mode selector to bar and default it to the existing review workflow.
+ * RU: Добавляет к bar переключатель и по умолчанию выбирает обычный режим просмотра. */
+static GtkWidget *assistant_mode_selector(GtkWidget *bar)
+{
+	GtkWidget *mode = gtk_combo_box_text_new();
+	gtk_widget_set_name(mode, "insight-ai-run-mode");
+	gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode), "review", insight_tr("Semi-automatic"));
+	gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode), "automatic", insight_tr("Automatic"));
+	gtk_combo_box_set_active_id(GTK_COMBO_BOX(mode), "review");
+	gtk_widget_set_tooltip_text(mode, insight_tr("Choose how the assistant handles edits and local checks."));
+	gtk_box_pack_start(GTK_BOX(bar), mode, FALSE, FALSE, 0);
+	return mode;
+}
+
+/* EN: Put a labeled field in row of grid. name identifies the entry; value is its starting text.
+ * RU: Размещает подписанное поле в row сетки grid. name — имя элемента, value — начальный текст. */
+static GtkWidget *automatic_field(GtkGrid *grid, gint row, const gchar *label, const gchar *name, const gchar *value)
+{
+	GtkWidget *title = gtk_label_new(insight_tr(label));
+	gtk_label_set_xalign(GTK_LABEL(title), 0);
+	gtk_grid_attach(grid, title, 0, row, 1, 1);
+	GtkWidget *entry = gtk_entry_new();
+	gtk_entry_set_text(GTK_ENTRY(entry), value ? value : "");
+	gtk_entry_set_max_length(GTK_ENTRY(entry), 4096);
+	gtk_widget_set_hexpand(entry, TRUE);
+	gtk_widget_set_name(entry, name);
+	gtk_label_set_mnemonic_widget(GTK_LABEL(title), entry);
+	gtk_grid_attach(grid, entry, 1, row, 1, 1);
+	return entry;
+}
+
+/* EN: Add a numeric entry in row of grid using label/name, initial value and inclusive min/max.
+ * RU: Добавляет числовое поле в row сетки grid с label/name, исходным value и границами min/max. */
+static GtkWidget *automatic_number(GtkGrid *grid, gint row, const gchar *label, const gchar *name,
+	guint min, guint max, guint value)
+{
+	GtkWidget *title = gtk_label_new(insight_tr(label));
+	gtk_label_set_xalign(GTK_LABEL(title), 0);
+	gtk_grid_attach(grid, title, 0, row, 1, 1);
+	GtkWidget *spin = gtk_spin_button_new_with_range(min, max, 1);
+	gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin), value);
+	gtk_widget_set_name(spin, name);
+	gtk_widget_set_halign(spin, GTK_ALIGN_START);
+	gtk_grid_attach(grid, spin, 1, row, 1, 1);
+	return spin;
+}
+
+/* EN: Validate the relative folder and executable in job and parse its optional launch arguments.
+ * Return a translated validation error or NULL after accepting the recipe.
+ * RU: Проверяет относительные пути и аргументы запуска job. Возвращает сообщение либо NULL при успехе. */
+static const gchar *validate_automatic(InsightAiAutomatic *job)
+{
+	gchar *cwd = insight_experiment_build_directory(job->root, job->cwd);
+	if (!cwd)
+		return "Choose an existing working directory relative to the project.";
+	g_free(cwd);
+	if (*job->executable)
+	{
+		gchar *target = insight_experiment_source_path(job->root, job->executable, TRUE);
+		if (!target)
+			return "Choose an executable path inside the project.";
+		g_free(target);
+	}
+	if (!*job->test && (*job->benchmark || !*job->executable))
+		return "Set a test command for benchmarking, or an executable for debugging.";
+	g_strfreev(job->arguments);
+	job->arguments = NULL;
+	if (*job->argument_text && !g_shell_parse_argv(job->argument_text, NULL, &job->arguments, NULL))
+		return "Check the quotes in the program arguments.";
+	return NULL;
+}
+
+/* EN: Ask parent to approve job's run recipe. Return TRUE after valid settings are captured and remembered.
+ * RU: Запрашивает подтверждение команд job в parent. Возвращает TRUE и сохраняет допустимые настройки. */
+static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job)
+{
+	GKeyFile *prefs = insight_experiment_load(job->directory, "automatic-settings", automatic_preferences);
+	gchar *build_dir = NULL, *test_dir = NULL;
+	gchar *build = insight_experiment_configured_command(0, job->root, &build_dir);
+	gchar *test = insight_experiment_configured_command(1, job->root, &test_dir);
+	const gchar *cwd = build && *build ? build_dir : test_dir;
+	GtkWidget *dialog = gtk_dialog_new_with_buttons(insight_tr("Automatic AI experiment"), parent,
+		GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Cancel"), GTK_RESPONSE_CANCEL,
+		insight_tr("Run automatic experiment"), GTK_RESPONSE_ACCEPT, NULL);
+	gtk_widget_set_name(dialog, "insight-ai-automatic-options");
+	gtk_window_set_default_size(GTK_WINDOW(dialog), 760, -1);
+	GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+	GtkWidget *note = gtk_label_new(insight_tr("Commands run in a separate checkout. The model receives relevant sources and check output. The report is saved locally."));
+	gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
+	gtk_box_pack_start(GTK_BOX(box), note, FALSE, FALSE, 8);
+	GtkWidget *grid = gtk_grid_new();
+	gtk_container_set_border_width(GTK_CONTAINER(grid), 12);
+	gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
+	gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
+	gtk_box_pack_start(GTK_BOX(box), grid, FALSE, FALSE, 0);
+	const gchar *keys[] = {"cwd", "build", "test", "executable", "arguments", "benchmark"};
+	const gchar *labels[] = {"Working directory (relative)", "Build command (optional)",
+		"Test command", "Program to debug (relative path, optional)", "Program arguments", "Benchmark command (optional)"};
+	const gchar *defaults[] = {cwd, build, !g_strcmp0(test_dir, cwd) ? test : NULL, NULL, NULL, NULL};
+	gchar **values[] = {&job->cwd, &job->build, &job->test, &job->executable, &job->argument_text, &job->benchmark};
+	GtkWidget *fields[G_N_ELEMENTS(keys)];
+	for (guint n = 0; n < G_N_ELEMENTS(keys); n++)
+	{
+		gchar *value = prefs ? g_key_file_get_string(prefs, "recipe", keys[n], NULL) : NULL;
+		gchar *name = g_strdup_printf("insight-ai-automatic-%s", keys[n]);
+		fields[n] = automatic_field(GTK_GRID(grid), (gint)n, labels[n], name, value ? value : defaults[n]);
+		g_free(name);
+		g_free(value);
+	}
+	g_free(build_dir);
+	g_free(test_dir);
+	g_free(build);
+	g_free(test);
+	gint count = prefs ? g_key_file_get_integer(prefs, "recipe", "attempts", NULL) : 2;
+	gint limit = prefs ? g_key_file_get_integer(prefs, "recipe", "timeout", NULL) : 120;
+	GtkWidget *attempts = automatic_number(GTK_GRID(grid), 6, "Maximum AI attempts", "insight-ai-automatic-attempts",
+		1, 3, CLAMP(count, 1, 3));
+	GtkWidget *timeout = automatic_number(GTK_GRID(grid), 7, "Seconds per local command", "insight-ai-automatic-timeout",
+		5, 1800, CLAMP(limit, 5, 1800));
+	GtkWidget *warning = gtk_label_new("");
+	gtk_label_set_line_wrap(GTK_LABEL(warning), TRUE);
+	gtk_box_pack_start(GTK_BOX(box), warning, FALSE, FALSE, 0);
+	gtk_dialog_add_action_widget(GTK_DIALOG(dialog), insight_panel_help_button("automatic-ai-tutorial.md"), GTK_RESPONSE_HELP);
+	gtk_widget_show_all(dialog);
+	gboolean accepted = FALSE;
+	gint response;
+	while ((response = gtk_dialog_run(GTK_DIALOG(dialog))) == GTK_RESPONSE_ACCEPT || response == GTK_RESPONSE_HELP)
+	{
+		if (response == GTK_RESPONSE_HELP)
+			continue;
+		for (guint n = 0; n < G_N_ELEMENTS(keys); n++)
+		{
+			g_free(*values[n]);
+			*values[n] = g_strstrip(g_strdup(gtk_entry_get_text(GTK_ENTRY(fields[n]))));
+		}
+		const gchar *problem = validate_automatic(job);
+		if (problem)
+		{
+			gtk_label_set_text(GTK_LABEL(warning), insight_tr(problem));
+			continue;
+		}
+		job->attempts = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(attempts));
+		job->timeout = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(timeout));
+		if (!prefs)
+			prefs = g_key_file_new();
+		for (guint n = 0; n < G_N_ELEMENTS(keys); n++)
+			g_key_file_set_string(prefs, "recipe", keys[n], *values[n]);
+		g_key_file_set_integer(prefs, "recipe", "attempts", (gint)job->attempts);
+		g_key_file_set_integer(prefs, "recipe", "timeout", (gint)job->timeout);
+		insight_experiment_store(job->directory, "automatic-settings", automatic_preferences, prefs);
+		accepted = TRUE;
+		break;
+	}
+	gtk_widget_destroy(dialog);
+	g_clear_pointer(&prefs, g_key_file_unref);
+	return accepted;
+}
+
+/* EN: Finish result from assistant object, opening the saved report. data is unused.
+ * RU: Завершает result помощника object и открывает сохранённый отчёт. data не используется. */
+static void automatic_done(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gpointer data)
+{
+	Assistant *a = g_object_get_data(object, STATE);
+	InsightAiAutomatic *job = g_task_get_task_data(G_TASK(result));
+	GError *error = NULL;
+	gboolean saved = g_task_propagate_boolean(G_TASK(result), &error);
+	if (!a->closed)
+	{
+		a->busy = FALSE;
+		g_clear_object(&a->cancel);
+		controls(a);
+		status(a, saved ? "Automatic experiment results are saved." : error->message);
+		if (saved)
+			insight_ai_automatic_report(GTK_WIDGET(assistant_parent(a)), job->project, job->root, job->directory, job->id);
+	}
+	g_clear_error(&error);
+}
+
+/* EN: Start a new automatic experiment for a and question, using a saved snapshot and the chosen model.
+ * RU: Запускает автоматический эксперимент для a и question на сохранённом снимке с выбранной моделью. */
+static void start_automatic(Assistant *a, const gchar *question)
+{
+	if (!app->project || a->search_only ||
+		(a->project_file && g_strcmp0(a->project_file, app->project->file_name)))
+	{
+		status(a, "Open the project to start an automatic experiment.");
+		return;
+	}
+	InsightAiAutomatic *job = g_new0(InsightAiAutomatic, 1);
+	job->project = g_strdup(app->project->file_name);
+	job->root = project_get_base_path();
+	job->directory = insight_project_db_history_path(app->configdir, job->project);
+	GtkWidget *window = g_object_ref(a->window);
+	gboolean configured = job->root && configure_automatic(assistant_parent(a), job);
+	gchar *current_root = app->project ? project_get_base_path() : NULL;
+	gboolean same = app->project && !g_strcmp0(app->project->file_name, job->project) && !g_strcmp0(current_root, job->root);
+	g_free(current_root);
+	if (!configured || !same || a->closed || !prompt_record(a, question))
+	{
+		insight_ai_automatic_free(job);
+		g_object_unref(window);
+		return;
+	}
+	insight_project_git_flush();
+	job->base = insight_experiment_tip(job->directory, a->workspace_experiment);
+	job->id = job->base ? insight_experiment_create_at(job->directory, insight_tr("Automatic AI · baseline"), job->base) : NULL;
+	if (!job->id)
+	{
+		status(a, "Could not create the experiment from local Git history.");
+		insight_ai_automatic_free(job);
+		g_object_unref(window);
+		return;
+	}
+	job->python = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->python)));
+	job->helper = g_build_filename(app->datadir, "insight", "tools", "ai_client.py", NULL);
+	job->endpoint = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->endpoint)));
+	job->model = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->model)));
+	job->key = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->key)));
+	job->question = g_strdup(question);
+	job->context = text(a->context);
+	job->location = a->location ? insight_ai_workspace_relative(job->root, a->location) : NULL;
+	job->attachments = attachment_manifest(a);
+	save_settings(a);
+	insight_ai_console_set_prompt(a->question, "");
+	a->busy = TRUE;
+	a->cancel = g_cancellable_new();
+	controls(a);
+	status(a, "Running automatic checks and AI attempts in a separate checkout…");
+	GTask *task = g_task_new(window, a->cancel, automatic_done, NULL);
+	g_task_set_check_cancellable(task, FALSE);
+	g_task_set_task_data(task, job, insight_ai_automatic_free);
+	g_task_run_in_thread(task, insight_ai_automatic_worker);
+	g_object_unref(task);
+	g_object_unref(window);
+}

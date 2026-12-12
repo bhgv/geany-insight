@@ -7,6 +7,7 @@
 #include "document.h"
 #include "insight-ai-drafts.h"
 #include "insight-ai-experiment.h"
+#include "insight-ai-automatic.h"
 #include "insight-ai-search.h"
 #include "insight-ai-workspace.h"
 #include "insight-diff.h"
@@ -306,6 +307,16 @@ static void import_experiment(G_GNUC_UNUSED GtkButton *button, gpointer data)
 	}
 	g_free(id);
 	g_object_unref(view->window);
+}
+
+/* EN: Open the automatic AI journal for the selected experiment in data. button is unused.
+ * RU: Открывает отчёт автоматического ИИ для выбранного эксперимента из data. button не используется. */
+static void show_experiment_automatic(G_GNUC_UNUSED GtkWidget *button, gpointer data)
+{
+	ExperimentView *view = data;
+	const gchar *id = gtk_combo_box_get_active_id(GTK_COMBO_BOX(view->branches));
+	if (id)
+		insight_ai_automatic_report(view->window, view->project, view->root, view->directory, id);
 }
 
 #include "insight-experiments-window.inc"
