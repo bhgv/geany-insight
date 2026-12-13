@@ -207,6 +207,8 @@ static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job, 
 		}
 		g_free(job->language);
 		job->language = g_strdup(gtk_combo_box_get_active_id(GTK_COMBO_BOX(language)));
+		job->attempts = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(attempts));
+		job->timeout = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(timeout));
 		const gchar *problem = validate_automatic(job);
 		if (problem)
 		{
@@ -215,8 +217,6 @@ static gboolean configure_automatic(GtkWindow *parent, InsightAiAutomatic *job, 
 		}
 		job->regression = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(regression));
 		job->profile = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(profile));
-		job->attempts = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(attempts));
-		job->timeout = (guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(timeout));
 		if (!prefs)
 			prefs = g_key_file_new();
 		for (guint n = 0; n < G_N_ELEMENTS(keys); n++)

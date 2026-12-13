@@ -7,6 +7,10 @@
 #ifdef HAVE_CLANG_CPP
 #include "clang_calls.h"
 #include "class_report.h"
+/* EN: Clang's analyzer headers define PACKAGE as a function-like macro on older SDKs.
+ * RU: Заголовки старых SDK Clang определяют собственный функциональный макрос PACKAGE. */
+#pragma push_macro("PACKAGE")
+#undef PACKAGE
 #include <clang/AST/CXXInheritance.h>
 #include <clang/AST/Attr.h>
 #include <clang/Sema/Lookup.h>
@@ -33,6 +37,7 @@ extern "C" {
 #include <clang/Lex/Lexer.h>
 #include <clang/Tooling/Tooling.h>
 #include <llvm/ADT/SmallString.h>
+#pragma pop_macro("PACKAGE")
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -397,9 +402,22 @@ static std::vector<std::string> flags_for(const gchar *path,const gchar *root,co
 static clang::tooling::FileContentMappings mappings(const gchar *path,GHashTable *overlays) {
  clang::tooling::FileContentMappings files;gsize bytes=0;if(overlays) {GHashTableIter it;gpointer key,value;g_hash_table_iter_init(&it,overlays);while(g_hash_table_iter_next(&it,&key,&value)) if(value && strcmp((const gchar *)key,path) && files.size()<256 && bytes+strlen((const gchar *)value)<=32u*1024u*1024u) {files.emplace_back((const gchar *)key,(const gchar *)value);bytes+=strlen((const gchar *)value);}}return files;
 }
+/* EN: Return a size/time stamp for path, or "missing" when its metadata is unavailable.
+ * RU: Возвращает отметку размера и времени файла path или "missing" при отсутствии метаданных. */
 static std::string file_stamp(const gchar *path) {
- GFile *file=g_file_new_for_path(path);GFileInfo *info=g_file_query_info(file,"standard::size,time::modified,time::modified-usec",G_FILE_QUERY_INFO_NONE,nullptr,nullptr);g_object_unref(file);if(!info) return "missing";
- gchar *value=g_strdup_printf("%"G_GUINT64_FORMAT":%"G_GUINT64_FORMAT":%u",(guint64)g_file_info_get_size(info),g_file_info_get_attribute_uint64(info,G_FILE_ATTRIBUTE_TIME_MODIFIED),g_file_info_get_attribute_uint32(info,G_FILE_ATTRIBUTE_TIME_MODIFIED_USEC));g_object_unref(info);std::string result=value;g_free(value);return result;
+ GFile *file = g_file_new_for_path(path);
+ GFileInfo *info = g_file_query_info(file, "standard::size,time::modified,time::modified-usec",
+     G_FILE_QUERY_INFO_NONE, nullptr, nullptr);
+ g_object_unref(file);
+ if (!info) return "missing";
+ gchar *value = g_strdup_printf("%" G_GUINT64_FORMAT ":%" G_GUINT64_FORMAT ":%u",
+     (guint64) g_file_info_get_size(info),
+     g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED),
+     g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_TIME_MODIFIED_USEC));
+ std::string result = value;
+ g_free(value);
+ g_object_unref(info);
+ return result;
 }
 static void preprocessing(clang::ASTUnit &ast,Calls &data,const gchar *path,const gchar *text,InsightClangResult *result,GCancellable *cancel) {
  auto *record=ast.getPreprocessor().getPreprocessingRecord();if(!record) return;auto &sm=ast.getSourceManager();gsize length=strlen(text);std::set<std::string> includes;

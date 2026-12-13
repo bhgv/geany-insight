@@ -68,6 +68,19 @@ class FixtureService {
         return this.running.origin;
     }
 
+    /* EN: Replace the server command from version while keeping the database, receiver and browser origin.
+     * RU: Переключает сервер на version, сохраняя БД, получателя и адрес браузера. */
+    async switchVersion(version, directory) {
+        const port = this.running.port;
+        await this.close();
+        this.config = {...this.config, dev: version.command};
+        this.webRoot = directory;
+        this.env = {...this.env, GEANY_EXPERIMENT_COMPONENT_VERSION: version.version ?? 'default'};
+        await this.launch(port);
+        this.emit('SERVICE', '', 'switched', '', 0, 'Server version ' + this.env.GEANY_EXPERIMENT_COMPONENT_VERSION);
+        return true;
+    }
+
     /* EN: Return the test-only header for the selected request, using the browser's own trace ID as proof of arrival.
      * RU: Возвращает заголовок только для выбранного запроса и связывает контрольную точку с ID браузера. */
     stamp(route, method, id) {

@@ -45,7 +45,7 @@ function validate(plan) {
         throw new Error('Expected a version 1 end-to-end plan with a SQLite seed and one to eight cases.');
     const engine = experiment.engine ?? 'sqlite';
     if (!['sqlite', 'postgresql'].includes(engine)) throw new Error('Supported fixture engines are SQLite and PostgreSQL.');
-    for (const list of [experiment.setup ?? [], experiment.migrations ?? []])
+    for (const list of [experiment.setup ?? [], experiment.migrations ?? [], experiment.rollback ?? [], experiment.recovery ?? []])
         if (!Array.isArray(list) || list.length > 12 || list.some(file => !sourceLocation(file, 1)[0] || !file.endsWith('.sql')))
             throw new Error('Use up to twelve relative .sql files for setup or migrations.');
     const header = experiment.traceHeader ?? 'x-request-id';
@@ -91,6 +91,10 @@ function validate(plan) {
                 (check.target !== undefined && (check.target !== 'receiver' || !item.delivery))) ||
             (item.database !== undefined && (!Array.isArray(item.database) || item.database.length > 16)))
             throw new Error('Invalid bounded API, database or allowed HTTP contracts.');
+        if (item.steps.some(step => step.action === 'rollback-delivery') && !experiment.rollback?.length)
+            throw new Error('Declare rollback SQL before scheduling rollback-delivery.');
+        if (item.steps.some(step => step.action === 'requeue-delivery') && !experiment.recovery?.length)
+            throw new Error('Declare recovery SQL before scheduling requeue-delivery.');
         validateDelivery(item, experiment.delivery);
         validateRace(item);
     }
@@ -255,7 +259,7 @@ async function runCase(config, item, settings, webRoot, runSession, emit, deadli
         database = settings.engine === 'postgresql' ? await openPostgres(folder, data.seed, deadline) :
             await openSQLite(config, folder, seed, checks, deadline);
         emit('DATABASE', '', 'ready', '', 0, `Fresh ${database.name} fixture`);
-        const defer = item.delivery?.migrateAt === 'worker-start';
+        const defer = item.delivery?.migrateAt;
         const migrate = async () => await applyScripts(database, data.migrations ?? [], webRoot, 'migration', emit) &&
             await inspectEnvironment(database, checks, 'migrated', emit);
         if (!await applyScripts(database, data.setup ?? [], webRoot, 'old schema', emit) ||
@@ -284,16 +288,33 @@ async function runCase(config, item, settings, webRoot, runSession, emit, deadli
             return passed;
         };
         if (!await verify('before')) return 1;
-        const context = {item, header: settings.header, paths: new Set(settings.paths), emit, service, isDeliveryAction,
-            deliveryStep: action => delivery.perform(() => delivery.step(action, defer ? migrate : async () => true,
+        /* EN: Run a delivery action with the owned server and database for this case.
+         * RU: Выполняет шаг доставки на сервере и БД текущего сценария. */
+        const deliveryStep = action => delivery.perform(async () => {
+            if (action.action === 'switch-server') {
+                const version = item.delivery.versions[action.version];
+                return service.switchVersion(version, componentDirectory(webRoot, version));
+            }
+            if (action.action === 'migrate-delivery') return migrate();
+            if (action.action === 'requeue-delivery')
+                return applyScripts(database, data.recovery, webRoot, 'requeue', emit);
+            if (action.action === 'rollback-delivery')
+                return applyScripts(database, data.rollback, webRoot, 'rollback', emit);
+            return delivery.step(action, defer === 'worker-start' ? migrate : async () => true,
                 async (phase, report, until) => {
                     const matches = await inspectEnvironment(database, checks, phase, report ? emit : () => {});
                     return await verify(phase, report, until) && matches;
-                })),
-            recovered: async () => await inspectEnvironment(database, checks, 'recovered', emit) && await verify('recovered')};
+                });
+        });
+        const context = {item, header: settings.header, paths: new Set(settings.paths), emit, service, isDeliveryAction,
+            deliveryStep, recovered: async () => await inspectEnvironment(database, checks, 'recovered', emit) && await verify('recovered')};
         const observation = await runSession({...config, case: undefined, journey: context,
             timeout: Math.max(0.1, (deadline - Date.now()) / 1000)}, origin, webRoot);
         let status = observation.status;
+        if (delivery?.transport && !delivery.transport.applied()) {
+            emit('TRANSPORT', '', 'fail', '', 0, 'The planned transport fault was never observed.');
+            status ||= 1;
+        }
         if (!await verify('after') && !status) status = 1;
         if (!await inspectEnvironment(database, checks, 'after', emit) && !status) status = 1;
         return status;
@@ -331,6 +352,7 @@ async function runExperiment(config, webRoot, deadline, runSession) {
     let shortened = false;
     const browserSummary = [];
     let candidate = null;
+    let failing = null;
     for (const item of cases) {
         let caseStatus = 0;
         let failure = '';
@@ -350,6 +372,7 @@ async function runExperiment(config, webRoot, deadline, runSession) {
                     .map(value => field(value)).join('\t')});
                 count++;
             };
+            if (item.schedule) emit('SCHEDULE', '', 'planned', '', 0, item.schedule);
             let result;
             try {
                 result = await runCase(config, item, settings, webRoot, runSession, emit, deadline);
@@ -357,6 +380,7 @@ async function runExperiment(config, webRoot, deadline, runSession) {
                 result = Date.now() >= deadline ? 124 : 2;
                 emit('SETUP', '', result, '', 0, error.stderr || error.message);
             }
+            if (result === 1 && !failing) failing = item;
             if (result === 1 && observed && signature(observed) && !candidate)
                 candidate = {item, observed};
             emit('CASE', '', result, '', 0, result === 0 ? 'Passed' : result === 1 ? 'Assertion failed' : 'Unavailable');
@@ -381,6 +405,11 @@ async function runExperiment(config, webRoot, deadline, runSession) {
         } catch (error) {
             rows.push(['E2E', 'RACE', candidate.item.name, '1', '', 'unavailable', '', '0', field(error.message), ''].join('\t'));
         }
+    }
+    if (failing && !rows.some(row => row.startsWith('E2E-RACE-PLAN\t'))) {
+        const {raceReduction: _enabled, ...experiment} = config.plan.experiment;
+        const replay = Buffer.from(JSON.stringify({version: 1, experiment, cases: [{...failing, repeat: 1}]}, null, 2) + '\n');
+        if (replay.length <= 32768) rows.push('E2E-FAIL-PLAN\t1\t' + replay.toString('base64'));
     }
     if (shortened) rows.push('E2E\tSETUP\t\t0\t\ttruncated\t\t0\tReport detail limit reached.');
     rows.push(`E2E-END\t${status}`);

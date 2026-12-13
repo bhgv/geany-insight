@@ -23,7 +23,14 @@ gboolean insight_ai_automatic_rule_file(InsightAiAutomatic *job, const gchar *fi
 {
 	g_clear_pointer(&job->rules, g_free);
 	if (!file || !*file)
-		return TRUE;
+	{
+		gchar *defaults = g_build_filename(job->root, ".geany-insight-ai.ini", NULL);
+		gboolean exists = g_file_test(defaults, G_FILE_TEST_EXISTS);
+		g_free(defaults);
+		if (!exists)
+			return insight_ai_automatic_rules(job, error);
+		file = ".geany-insight-ai.ini";
+	}
 	gchar *path = g_path_is_absolute(file) ? g_strdup(file) : g_build_filename(job->root, file, NULL);
 	GStatBuf info;
 	gsize length = 0;
@@ -41,6 +48,18 @@ gboolean insight_ai_automatic_rule_file(InsightAiAutomatic *job, const gchar *fi
 	return insight_ai_automatic_rules(job, error);
 }
 
+/* EN: Match command text against exact literals allowed for the current recipe.
+ * RU: Сравнивает текст команды command с явно разрешёнными командами текущего рецепта. */
+static gboolean allowed_command(const gchar *command, gchar **allow)
+{
+	if (!command || !*command)
+		return TRUE;
+	for (guint n = 0; allow && allow[n]; n++)
+		if (!strcmp(command, allow[n]))
+			return TRUE;
+	return FALSE;
+}
+
 /* EN: Decode job's frozen rules and validate required stages and minimum timing gain.
  * RU: Разбирает закреплённые правила job и проверяет обязательные этапы и минимальный выигрыш. */
 gboolean insight_ai_automatic_rules(InsightAiAutomatic *job, GError **error)
@@ -50,6 +69,7 @@ gboolean insight_ai_automatic_rules(InsightAiAutomatic *job, GError **error)
 	g_clear_pointer(&job->input_paths, g_strfreev);
 	job->minimum_gain = 3;
 	job->required = 0;
+	job->independent_candidates = FALSE;
 	if (!job->rules || !*job->rules)
 		return TRUE;
 	GKeyFile *rules = g_key_file_new();
@@ -61,7 +81,9 @@ gboolean insight_ai_automatic_rules(InsightAiAutomatic *job, GError **error)
 		valid = keys != NULL;
 		for (guint n = 0; valid && n < count; n++)
 			valid = !strcmp(keys[n], "allow") || !strcmp(keys[n], "protect") ||
-				!strcmp(keys[n], "require") || !strcmp(keys[n], "minimum-gain") || !strcmp(keys[n], "inputs");
+				!strcmp(keys[n], "require") || !strcmp(keys[n], "minimum-gain") || !strcmp(keys[n], "inputs") ||
+				!strcmp(keys[n], "commands") || !strcmp(keys[n], "max-seconds") ||
+				!strcmp(keys[n], "max-attempts") || !strcmp(keys[n], "independent-candidates");
 		g_strfreev(keys);
 	}
 	if (valid)
@@ -71,6 +93,32 @@ gboolean insight_ai_automatic_rules(InsightAiAutomatic *job, GError **error)
 		job->input_paths = g_key_file_get_string_list(rules, "rules", "inputs", NULL, NULL);
 		for (guint n = 0; valid && job->input_paths && job->input_paths[n]; n++)
 			valid = n < 64 && insight_ai_language_relative(job->input_paths[n], FALSE);
+		if (g_key_file_has_key(rules, "rules", "commands", NULL))
+		{
+			gchar **commands = g_key_file_get_string_list(rules, "rules", "commands", NULL, NULL);
+			valid = valid && commands && g_strv_length(commands) <= 24 &&
+				allowed_command(job->build, commands) && allowed_command(job->test, commands) &&
+				allowed_command(job->benchmark, commands);
+			g_strfreev(commands);
+		}
+		const gchar *limits[] = {"max-seconds", "max-attempts"};
+		guint *settings[] = {&job->timeout, &job->attempts};
+		const guint lows[] = {5, 1}, highs[] = {1800, 3};
+		for (guint n = 0; valid && n < G_N_ELEMENTS(limits); n++)
+			if (g_key_file_has_key(rules, "rules", limits[n], NULL))
+			{
+				guint cap = (guint)g_key_file_get_integer(rules, "rules", limits[n], NULL);
+				valid = cap >= lows[n] && cap <= highs[n];
+				if (valid)
+					*settings[n] = MIN(*settings[n], cap);
+			}
+		if (g_key_file_has_key(rules, "rules", "independent-candidates", NULL))
+		{
+			GError *problem = NULL;
+			job->independent_candidates = g_key_file_get_boolean(rules, "rules", "independent-candidates", &problem);
+			valid = valid && !problem;
+			g_clear_error(&problem);
+		}
 		gchar **stages = g_key_file_get_string_list(rules, "rules", "require", NULL, NULL);
 		for (guint n = 0; stages && stages[n] && valid; n++)
 		{

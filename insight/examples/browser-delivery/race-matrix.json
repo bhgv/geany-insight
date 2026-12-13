@@ -1,0 +1,450 @@
+{
+  "version": 1,
+  "experiment": {
+    "seed": {
+      "tables": []
+    },
+    "setup": [
+      "queue-v1.sql"
+    ],
+    "migrations": [
+      "queue-v2.sql",
+      "race-queue.sql"
+    ],
+    "raceReduction": 5,
+    "tracePaths": [
+      "/orders"
+    ],
+    "delivery": {
+      "startMs": 1700000000000,
+      "receiver": {
+        "version": "one-failure",
+        "command": [
+          "node",
+          "receiver.cjs",
+          "1"
+        ]
+      },
+      "worker": {
+        "version": "v2",
+        "command": [
+          "node",
+          "race-worker.cjs"
+        ],
+        "checkpoint": "before-result"
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "Generated lease schedules",
+      "tabs": [
+        "order"
+      ],
+      "delivery": {
+        "server": {
+          "version": "v1",
+          "command": [
+            "node",
+            "server-v1.cjs"
+          ]
+        },
+        "migrateAt": "worker-start",
+        "race": {
+          "first": {
+            "version": "v2",
+            "command": [
+              "node",
+              "race-worker.cjs"
+            ],
+            "checkpoint": "before-result"
+          },
+          "second": {
+            "version": "v2",
+            "command": [
+              "node",
+              "race-worker.cjs"
+            ],
+            "checkpoint": "before-result"
+          },
+          "invariant": "after"
+        }
+      },
+      "steps": [
+        {
+          "action": "text",
+          "tab": "order",
+          "selector": "#status",
+          "value": "Ready"
+        },
+        {
+          "action": "click",
+          "tab": "order",
+          "selector": "#send"
+        },
+        {
+          "action": "text",
+          "tab": "order",
+          "selector": "#status",
+          "value": "Queued"
+        },
+        {
+          "action": "start-race-worker",
+          "worker": "first"
+        },
+        {
+          "action": "hold-worker",
+          "worker": "first"
+        },
+        {
+          "action": "pause",
+          "tab": "order",
+          "milliseconds": 80
+        },
+        {
+          "action": "advance-clock",
+          "milliseconds": 30000
+        },
+        {
+          "action": "race-slot"
+        },
+        {
+          "action": "observe-delivery",
+          "check": "both-decided",
+          "source": "race-worker.cjs",
+          "line": 71
+        }
+      ],
+      "database": [
+        {
+          "table": "decisions",
+          "columns": [
+            "actor"
+          ],
+          "delivery:both-decided": [
+            [
+              "first"
+            ],
+            [
+              "second"
+            ]
+          ]
+        },
+        {
+          "table": "decisions",
+          "columns": [
+            "actor",
+            "attempt",
+            "state",
+            "outcome"
+          ],
+          "after": [
+            [
+              "first",
+              1,
+              "pending",
+              "rejected"
+            ],
+            [
+              "second",
+              2,
+              "sent",
+              "accepted"
+            ]
+          ]
+        },
+        {
+          "table": "jobs",
+          "columns": [
+            "id",
+            "state",
+            "attempt"
+          ],
+          "after": [
+            [
+              "order-42-notice",
+              "sent",
+              2
+            ]
+          ]
+        }
+      ],
+      "api": [
+        {
+          "target": "receiver",
+          "path": "/state",
+          "status": 200,
+          "json": {
+            "attempts": [
+              {
+                "id": "order-42-notice",
+                "ms": 1700000000000,
+                "accepted": 0
+              },
+              {
+                "id": "order-42-notice",
+                "ms": 1700000030000,
+                "accepted": 1
+              }
+            ],
+            "effects": [
+              {
+                "id": "order-42-notice",
+                "message": "Order order-42"
+              }
+            ]
+          }
+        }
+      ],
+      "raceMatrix": {
+        "budget": 3,
+        "groups": [
+          {
+            "id": "first-result",
+            "steps": [
+              {
+                "action": "resume-worker",
+                "worker": "first",
+                "waitForResult": true
+              }
+            ]
+          },
+          {
+            "id": "second-claim",
+            "steps": [
+              {
+                "action": "start-race-worker",
+                "worker": "second"
+              },
+              {
+                "action": "hold-worker",
+                "worker": "second"
+              }
+            ]
+          },
+          {
+            "id": "second-result",
+            "after": [
+              "second-claim"
+            ],
+            "steps": [
+              {
+                "action": "resume-worker",
+                "worker": "second",
+                "waitForResult": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Renew, expire and reject a late renewal",
+      "tabs": [
+        "order"
+      ],
+      "delivery": {
+        "server": {
+          "version": "v1",
+          "command": [
+            "node",
+            "server-v1.cjs"
+          ]
+        },
+        "migrateAt": "worker-start",
+        "race": {
+          "first": {
+            "version": "v2",
+            "command": [
+              "node",
+              "race-worker.cjs"
+            ],
+            "checkpoint": "before-result"
+          },
+          "second": {
+            "version": "v2",
+            "command": [
+              "node",
+              "race-worker.cjs"
+            ],
+            "checkpoint": "before-result"
+          },
+          "invariant": "after"
+        }
+      },
+      "steps": [
+        {
+          "action": "text",
+          "tab": "order",
+          "selector": "#status",
+          "value": "Ready"
+        },
+        {
+          "action": "click",
+          "tab": "order",
+          "selector": "#send"
+        },
+        {
+          "action": "text",
+          "tab": "order",
+          "selector": "#status",
+          "value": "Queued"
+        },
+        {
+          "action": "start-race-worker",
+          "worker": "first"
+        },
+        {
+          "action": "hold-worker",
+          "worker": "first"
+        },
+        {
+          "action": "pause",
+          "tab": "order",
+          "milliseconds": 80
+        },
+        {
+          "action": "advance-clock",
+          "milliseconds": 29999
+        },
+        {
+          "action": "renew-worker-lease",
+          "worker": "first",
+          "milliseconds": 30001
+        },
+        {
+          "action": "observe-delivery",
+          "check": "renewed"
+        },
+        {
+          "action": "advance-clock",
+          "milliseconds": 30001
+        },
+        {
+          "action": "renew-worker-lease",
+          "worker": "first",
+          "milliseconds": 30000,
+          "expect": "rejected"
+        },
+        {
+          "action": "start-race-worker",
+          "worker": "second"
+        },
+        {
+          "action": "hold-worker",
+          "worker": "second"
+        },
+        {
+          "action": "resume-worker",
+          "worker": "second",
+          "waitForResult": true
+        },
+        {
+          "action": "resume-worker",
+          "worker": "first",
+          "waitForResult": true
+        },
+        {
+          "action": "observe-delivery",
+          "check": "both-decided",
+          "source": "race-worker.cjs",
+          "line": 71
+        }
+      ],
+      "database": [
+        {
+          "table": "decisions",
+          "columns": [
+            "actor"
+          ],
+          "delivery:both-decided": [
+            [
+              "first"
+            ],
+            [
+              "second"
+            ]
+          ]
+        },
+        {
+          "table": "decisions",
+          "columns": [
+            "actor",
+            "attempt",
+            "state",
+            "outcome"
+          ],
+          "after": [
+            [
+              "first",
+              1,
+              "pending",
+              "rejected"
+            ],
+            [
+              "second",
+              2,
+              "sent",
+              "accepted"
+            ]
+          ]
+        },
+        {
+          "table": "jobs",
+          "columns": [
+            "id",
+            "state",
+            "attempt"
+          ],
+          "after": [
+            [
+              "order-42-notice",
+              "sent",
+              2
+            ]
+          ]
+        },
+        {
+          "table": "jobs",
+          "columns": [
+            "state",
+            "lease_until"
+          ],
+          "delivery:renewed": [
+            [
+              "sending",
+              1700000060000
+            ]
+          ]
+        }
+      ],
+      "api": [
+        {
+          "target": "receiver",
+          "path": "/state",
+          "status": 200,
+          "json": {
+            "attempts": [
+              {
+                "id": "order-42-notice",
+                "ms": 1700000000000,
+                "accepted": 0
+              },
+              {
+                "id": "order-42-notice",
+                "ms": 1700000060000,
+                "accepted": 1
+              }
+            ],
+            "effects": [
+              {
+                "id": "order-42-notice",
+                "message": "Order order-42"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

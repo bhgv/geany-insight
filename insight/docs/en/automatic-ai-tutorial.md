@@ -381,3 +381,17 @@ Open `races.json` from [browser-delivery](../../examples/browser-delivery) in th
 ![Lease expiry and a late result from the old worker](../media/browser-race-timeline.svg)
 
 `start-race-worker`, `hold-worker`, and `resume-worker` address `first` and `second`. Each worker writes its point and generation atomically to `GEANY_EXPERIMENT_RACE_HELD` and waits for the matching release in `GEANY_EXPERIMENT_RACE_RESUME`. `raceOrders` expands up to six named sequences at `race-slot`. Use `invariant: "after"` or a named delivery checkpoint and a `raceReduction` budget from zero to eight replays.
+
+## Generated lease schedules, lost replies and verified combinations
+
+Open **AI Assistant → Experiment practice labs** and copy the browser-delivery exercise into a fresh folder. Run `race-matrix.json` or `transport.json` with `index.html` and `--dev 'node server-v1.cjs'`. The first experiment generates up to six schedules from `raceMatrix.groups` and their `after` dependencies. It also checks a successful lease renewal and rejection after expiry. The second injects loss of a reply after the receiver writes, verifies a producer upgrade and rollback, and requeues a failed job after retry exhaustion.
+
+`observe-delivery` records an immediate API or database invariant. Give it optional `source` and `line` for source navigation. `resume-worker` can set `waitForResult` to synchronize on the worker's durable result. Use `reducible: true` for a clock advance that may be removable. Select a case and repetition and click a timeline event to select its row. Open the source, save the case as JSON, or send the visible rows to an editable AI investigation.
+
+![From a failed invariant to compared evidence](../media/experiment-evidence-flow.svg)
+
+Store the project's automatic rules in `.geany-insight-ai.ini`. `commands` lists the exact configured build, test and benchmark command strings. `max-seconds` and `max-attempts` cap the recipe, while `independent-candidates=true` generates each proposal from the original saved revision. Java, Python, Lua, Bash and ash also appear in the saved experiment debugger. Java uses JDI, Python uses its tracing adapter and ash can use BusyBox.
+
+Use `ai_experiment_workflow.py run --base BASE --candidate FIX --recipe checks.json --out report.json --history runs` to run a repository recipe in Git worktrees. It can select checks from changed paths and observed coverage, alternate warm benchmarks, report percentiles and run a temporary mutation with `--mutation`. Use `combine` with `--take REV:PATH`, `--patch` and `--branch` to verify selected changes together. For a Geany private `history.git`, use `--subdir files` and `--register NAME` to add the verified branch to the experiment catalogue. The project's work report exports Markdown and HTML for a selected period.
+
+Use `ai_experiment_evidence.py compare BEFORE AFTER` for the first divergence, `extract REPORT` for the saved case, `coverage RECIPE REPORT` to seed observed paths, and `--format html history RUNS` to summarize failures by revision and recipe. Each command supports `--out FILE` before the command.

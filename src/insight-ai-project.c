@@ -23,6 +23,10 @@
 #include "utils.h"
 #include "../insight/desktop/ai_source_plan.h"
 
+#include <errno.h>
+#include <glib/gstdio.h>
+#include "insight-ai-practice.inc"
+
 typedef struct
 {
 	const GPtrArray *files;
@@ -339,6 +343,8 @@ static void ai_action(G_GNUC_UNUSED GtkWidget *widget, gpointer data)
 		insight_help_show(NULL, "automatic-ai-tutorial.md");
 	else if (action == 18)
 		insight_ai_e2e_open();
+	else if (action == 19)
+		ai_practice();
 	else if (action == 12)
 		insight_help_show(NULL, "ai-project-diagrams.md");
 	else
@@ -407,6 +413,7 @@ void insight_ai_project_init(void)
 		ai_menu_item(menu, "insight-ai-experiment-menu", "AI in an experiment…", 15));
 	ai_menu_item(menu, "insight-ai-experiment-tutorial", "AI and experiments tutorial…", 16);
 	ai_menu_item(menu, "insight-ai-automatic-tutorial", "Automatic AI tutorial…", 17);
+	ai_menu_item(menu, "insight-ai-practice-menu", "Experiment practice labs", 19);
 	ai_menu_item(menu, "insight-ai-e2e-open", "Open end-to-end report…", 18);
 	g_object_set_data(G_OBJECT(menu), "experiments",
 		ai_menu_item(menu, "insight-ai-experiments-menu", "Project experiments…", 13));

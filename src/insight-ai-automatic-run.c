@@ -179,7 +179,9 @@ void insight_ai_automatic_append_log(GString *log, const gchar *phase, gint stat
 	if (log->len >= LOG_LIMIT)
 		return;
 	g_string_append_printf(log, "\n%s (%d)\n", phase, status);
-	gsize budget = MIN((gsize)(24 * 1024), LOG_LIMIT - MIN(log->len, LOG_LIMIT));
+	gboolean replay = strstr(output, "\nE2E-RACE-PLAN\t1\t") ||
+		strstr(output, "\nE2E-FAIL-PLAN\t1\t");
+	gsize budget = replay ? 80 * 1024 : MIN((gsize)(24 * 1024), LOG_LIMIT - MIN(log->len, LOG_LIMIT));
 	gsize length = strlen(output);
 	const gchar *start = output + (length > budget ? length - budget : 0);
 	while ((*start & 0xC0) == 0x80)

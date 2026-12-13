@@ -4650,3 +4650,27 @@ Details	Подробности
 Event	Событие
 Elapsed (ms)	Прошло (мс)
 Save race replay…	Сохранить сценарий гонки…
+Experiment practice labs	Практикумы по экспериментам
+Find the cause of a form failure	Найти причину сбоя формы
+Retry a request after the server commits	Повторить запрос после записи сервера
+Recover a worker after delivery	Восстановить воркер после доставки
+Check generated lease schedules	Проверить сгенерированные порядки событий аренды
+Lose an acknowledgement and roll back a producer	Потерять подтверждение и откатить производителя
+Open tutorial	Открыть практикум
+Copy example…	Скопировать пример…
+Choose the parent folder for the practice copy	Выбрать родительскую папку для копии примера
+Experiment language debugger	Отладчик эксперимента
+Investigate trace with AI…	Разобрать трассу с ИИ…
+Save failing scenario…	Сохранить сбойный сценарий…
+Select a case below. Click an event on its timeline to select the trace row.	Выберите сценарий ниже. Нажмите на событие на шкале, чтобы выделить строку трассы.
+Find the first failing invariant in this trace, explain the cause, and propose a fix and a regression check.	Найди в трассе первое нарушение инварианта, объясни причину и предложи исправление и регрессионную проверку.
+Server	Сервер
+Worker	Воркер
+Receiver	Получатель
+Database	База данных
+Checks	Проверки
+Compare with another trace…	Сравнить с другой трассой…
+First difference	Первое расхождение
+Choose a complete end-to-end report.	Выберите полный сквозной отчёт.
+Trace comparison	Сравнение трасс
+The recorded events match.	Записанные события совпадают.

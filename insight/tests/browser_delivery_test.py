@@ -36,6 +36,20 @@ def events(records, case, kind):
     return [record for record in records if record[1] == kind and record[2] == case]
 
 
+# EN: Guard the deliberately broken training worker's result update and write it into path.
+# RU: Защищает запись результата учебного воркера и сохраняет правку в path.
+def fence(path):
+    before = ("db.prepare('UPDATE jobs SET state=?, next_due=?, lease_until=0 WHERE id=?')\n"
+              "            .run(state, due, job.id)")
+    after = ('db.prepare("UPDATE jobs SET state=?, next_due=?, lease_until=0 WHERE id=? " +\n'
+             '                "AND attempt=? AND state=\'sending\' AND lease_until>?")\n'
+             '            .run(state, due, job.id, job.attempt, now())')
+    source = path.read_text(encoding='utf-8')
+    assert before in source
+    source = source.replace(before, after, 1)
+    path.write_text(source, encoding='utf-8')
+
+
 class DeliveryFixture(unittest.TestCase):
     # EN: Verify the shipped broken receiver and repeat with a transactionally deduplicating receiver.
     # RU: Воспроизводит дубль получателя из примера и повторяет проверку с транзакционным устранением дублей.
@@ -101,16 +115,7 @@ class DeliveryFixture(unittest.TestCase):
             replay, _ = exercise(root, work / 'replay.tsv', reduced)
             self.assertEqual(replay.returncode, 1, replay.stdout[-6000:])
             self.assertIn('after decisions (actor, attempt, state, outcome)', replay.stdout)
-            path = root / 'race-worker.cjs'
-            before = """db.prepare('UPDATE jobs SET state=?, next_due=?, lease_until=0 WHERE id=?')
-            .run(state, due, job.id)"""
-            after = """db.prepare("UPDATE jobs SET state=?, next_due=?, lease_until=0 WHERE id=? " +
-                "AND attempt=? AND state='sending' AND lease_until>?")
-            .run(state, due, job.id, job.attempt, now())"""
-            source = path.read_text(encoding='utf-8')
-            self.assertIn(before, source)
-            source = source.replace(before, after, 1)
-            path.write_text(source, encoding='utf-8')
+            fence(root / 'race-worker.cjs')
             fixed, events_after = exercise(root, work / 'fixed.tsv', 'races.json')
             self.assertEqual(fixed.returncode, 0, fixed.stdout[-8000:])
             self.assertEqual(len([row for row in events_after if row[1] == 'CASE' and row[5] == '0']), 3)
@@ -118,6 +123,41 @@ class DeliveryFixture(unittest.TestCase):
             self.assertEqual(len([row for row in events_after if row[1] == 'WORKER' and 'second token 2 sent accepted' in row[8]]), 3)
             replay, _ = exercise(root, work / 'fixed-replay.tsv', reduced)
             self.assertEqual(replay.returncode, 0, replay.stdout[-8000:])
+
+
+    # EN: Check generated lease orders, renewal expiry, lost replies, rollback and dead-letter recovery.
+    # RU: Проверяет порядки аренды, истечение продления, потерю ответа, откат и восстановление очереди.
+    def test_controlled_schedule_transport_and_recovery(self):
+        if not os.environ.get('GEANY_INSIGHT_CHROMIUM') or not shutil.which('node') or subprocess.run(
+                ['node', '-e', 'require("node:sqlite")'], capture_output=True).returncode:
+            self.skipTest('Set Chromium and use Node with node:sqlite')
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            root = folder / 'checkout'
+            shutil.copytree(INSIGHT / 'examples' / 'browser-delivery', root)
+            broken, rows = exercise(root, folder / 'broken.tsv', 'transport.json')
+            self.assertEqual(broken.returncode, 1, broken.stdout[-4000:])
+            fault = events(rows, 'Receiver persists before connection loss', 'TRANSPORT')
+            self.assertEqual([row[5] for row in fault], ['drop-response'])
+            self.assertIn('delivery:unique-effect', broken.stdout)
+            self.assertIn('Recover a dead-letter job after three failed sends\t1\t\t0', broken.stdout)
+            receiver = root / 'receiver.cjs'
+            receiver.write_text(receiver.read_text(encoding='utf-8')
+                .replace('effects (id TEXT,', 'effects (id TEXT PRIMARY KEY,')
+                .replace('INSERT INTO effects VALUES (?, ?)', 'INSERT INTO effects VALUES (?, ?) ON CONFLICT(id) DO NOTHING'),
+                encoding='utf-8')
+            fixed, rows = exercise(root, folder / 'fixed.tsv', 'transport.json')
+            self.assertEqual(fixed.returncode, 0, fixed.stdout[-4000:])
+            switched = [row for row in events(rows, 'Rollback the producer while retaining jobs', 'SERVICE')
+                        if row[5] == 'switched']
+            self.assertEqual([row[8] for row in switched], ['Server version v2', 'Server version v1'])
+            fence(root / 'race-worker.cjs')
+            matrix, rows = exercise(root, folder / 'matrix.tsv', 'race-matrix.json')
+            self.assertEqual(matrix.returncode, 0, matrix.stdout[-4000:])
+            self.assertEqual(len([row for row in rows if row[1] == 'SCHEDULE']), 3)
+            lease = events(rows, 'Renew, expire and reject a late renewal', 'INVARIANT')
+            self.assertEqual([row[8] for row in lease if 'lease renewal' in row[8]],
+                             ['first lease renewal · accepted', 'first lease renewal · rejected'])
 
 
 if __name__ == '__main__':

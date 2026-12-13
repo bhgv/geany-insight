@@ -1,0 +1,448 @@
+{
+  "version": 1,
+  "experiment": {
+    "seed": {
+      "tables": []
+    },
+    "setup": [
+      "queue-v1.sql"
+    ],
+    "migrations": [
+      "queue-v2.sql",
+      "queue-expand.sql"
+    ],
+    "rollback": [
+      "queue-rollback.sql"
+    ],
+    "tracePaths": [
+      "/orders"
+    ],
+    "delivery": {
+      "startMs": 1700000000000,
+      "receiver": {
+        "version": "demo",
+        "command": [
+          "node",
+          "receiver.cjs"
+        ]
+      },
+      "worker": {
+        "version": "v2",
+        "command": [
+          "node",
+          "worker-v2.cjs"
+        ]
+      }
+    },
+    "recovery": [
+      "queue-requeue.sql"
+    ]
+  },
+  "cases": [
+    {
+      "name": "Receiver persists before connection loss",
+      "tabs": [
+        "order"
+      ],
+      "delivery": {
+        "transport": {
+          "mode": "drop-response"
+        }
+      },
+      "steps": [
+        {
+          "action": "fill",
+          "tab": "order",
+          "selector": "#key",
+          "value": "order-42"
+        },
+        {
+          "action": "click",
+          "tab": "order",
+          "selector": "#send"
+        },
+        {
+          "action": "text",
+          "tab": "order",
+          "selector": "#status",
+          "value": "Queued order-42-notice"
+        },
+        {
+          "action": "start-worker"
+        },
+        {
+          "action": "await-delivery",
+          "check": "eligible"
+        },
+        {
+          "action": "advance-clock",
+          "milliseconds": 1000
+        },
+        {
+          "action": "observe-delivery",
+          "check": "unique-effect",
+          "source": "receiver.cjs",
+          "line": 24
+        }
+      ],
+      "api": [
+        {
+          "phase": "delivery:unique-effect",
+          "target": "receiver",
+          "path": "/state",
+          "status": 200,
+          "json": {
+            "attempts": [
+              {
+                "id": "order-42-notice",
+                "ms": 1700000000000,
+                "accepted": 1
+              },
+              {
+                "id": "order-42-notice",
+                "ms": 1700000001000,
+                "accepted": 1
+              }
+            ],
+            "effects": [
+              {
+                "id": "order-42-notice",
+                "message": "Order order-42"
+              }
+            ]
+          }
+        }
+      ],
+      "database": [
+        {
+          "table": "jobs",
+          "columns": [
+            "id",
+            "state",
+            "attempt"
+          ],
+          "delivery:eligible": [
+            [
+              "order-42-notice",
+              "pending",
+              1
+            ]
+          ],
+          "after": [
+            [
+              "order-42-notice",
+              "sent",
+              2
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Rollback the producer while retaining jobs",
+      "tabs": [
+        "order"
+      ],
+      "delivery": {
+        "migrateAt": "manual",
+        "versions": [
+          {
+            "version": "v2",
+            "command": [
+              "node",
+              "server-v1.cjs",
+              "v2"
+            ]
+          },
+          {
+            "version": "v1",
+            "command": [
+              "node",
+              "server-v1.cjs"
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "action": "fill",
+          "tab": "order",
+          "selector": "#key",
+          "value": "before"
+        },
+        {
+          "action": "click",
+          "tab": "order",
+          "selector": "#send"
+        },
+        {
+          "action": "text",
+          "tab": "order",
+          "selector": "#status",
+          "value": "Queued before-notice"
+        },
+        {
+          "action": "migrate-delivery"
+        },
+        {
+          "action": "switch-server",
+          "version": 0
+        },
+        {
+          "action": "fill",
+          "tab": "order",
+          "selector": "#key",
+          "value": "middle"
+        },
+        {
+          "action": "click",
+          "tab": "order",
+          "selector": "#send"
+        },
+        {
+          "action": "text",
+          "tab": "order",
+          "selector": "#status",
+          "value": "Queued middle-notice"
+        },
+        {
+          "action": "switch-server",
+          "version": 1
+        },
+        {
+          "action": "rollback-delivery"
+        },
+        {
+          "action": "fill",
+          "tab": "order",
+          "selector": "#key",
+          "value": "after"
+        },
+        {
+          "action": "click",
+          "tab": "order",
+          "selector": "#send"
+        },
+        {
+          "action": "text",
+          "tab": "order",
+          "selector": "#status",
+          "value": "Queued after-notice"
+        },
+        {
+          "action": "start-worker"
+        },
+        {
+          "action": "await-delivery",
+          "check": "all-sent"
+        }
+      ],
+      "api": [
+        {
+          "phase": "after",
+          "target": "receiver",
+          "path": "/state",
+          "status": 200,
+          "json": {
+            "attempts": [
+              {
+                "id": "after-notice",
+                "ms": 1700000000000,
+                "accepted": 1
+              },
+              {
+                "id": "before-notice",
+                "ms": 1700000000000,
+                "accepted": 1
+              },
+              {
+                "id": "middle-notice",
+                "ms": 1700000000000,
+                "accepted": 1
+              }
+            ],
+            "effects": [
+              {
+                "id": "after-notice",
+                "message": "Order after"
+              },
+              {
+                "id": "before-notice",
+                "message": "Order before"
+              },
+              {
+                "id": "middle-notice",
+                "message": "Order middle"
+              }
+            ]
+          }
+        }
+      ],
+      "database": [
+        {
+          "table": "jobs",
+          "columns": [
+            "id",
+            "state",
+            "attempt"
+          ],
+          "delivery:all-sent": [
+            [
+              "after-notice",
+              "sent",
+              1
+            ],
+            [
+              "before-notice",
+              "sent",
+              1
+            ],
+            [
+              "middle-notice",
+              "sent",
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Recover a dead-letter job after three failed sends",
+      "tabs": [
+        "order"
+      ],
+      "delivery": {
+        "receiver": {
+          "version": "recovers-after-three",
+          "command": [
+            "node",
+            "receiver.cjs",
+            "3"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "action": "fill",
+          "tab": "order",
+          "selector": "#key",
+          "value": "order-42"
+        },
+        {
+          "action": "click",
+          "tab": "order",
+          "selector": "#send"
+        },
+        {
+          "action": "text",
+          "tab": "order",
+          "selector": "#status",
+          "value": "Queued order-42-notice"
+        },
+        {
+          "action": "start-worker"
+        },
+        {
+          "action": "await-delivery",
+          "check": "first-backoff"
+        },
+        {
+          "action": "advance-clock",
+          "milliseconds": 1000
+        },
+        {
+          "action": "await-delivery",
+          "check": "second-backoff"
+        },
+        {
+          "action": "advance-clock",
+          "milliseconds": 2000
+        },
+        {
+          "action": "observe-delivery",
+          "check": "dead-letter",
+          "source": "worker-v2.cjs",
+          "line": 59
+        },
+        {
+          "action": "requeue-delivery"
+        },
+        {
+          "action": "await-delivery",
+          "check": "recovered"
+        }
+      ],
+      "api": [
+        {
+          "phase": "after",
+          "target": "receiver",
+          "path": "/state",
+          "status": 200,
+          "json": {
+            "attempts": [
+              {
+                "id": "order-42-notice",
+                "ms": 1700000000000,
+                "accepted": 0
+              },
+              {
+                "id": "order-42-notice",
+                "ms": 1700000001000,
+                "accepted": 0
+              },
+              {
+                "id": "order-42-notice",
+                "ms": 1700000003000,
+                "accepted": 0
+              },
+              {
+                "id": "order-42-notice",
+                "ms": 1700000003000,
+                "accepted": 1
+              }
+            ],
+            "effects": [
+              {
+                "id": "order-42-notice",
+                "message": "Order order-42"
+              }
+            ]
+          }
+        }
+      ],
+      "database": [
+        {
+          "table": "jobs",
+          "columns": [
+            "state",
+            "attempt"
+          ],
+          "delivery:first-backoff": [
+            [
+              "pending",
+              1
+            ]
+          ],
+          "delivery:second-backoff": [
+            [
+              "pending",
+              2
+            ]
+          ],
+          "delivery:dead-letter": [
+            [
+              "failed",
+              3
+            ]
+          ],
+          "delivery:recovered": [
+            [
+              "sent",
+              1
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

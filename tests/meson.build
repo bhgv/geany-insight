@@ -875,8 +875,10 @@ test('Insight automatic AI language adapters and GDB timeout', find_program('pyt
   args: [meson.project_source_root() / 'insight/tests/automatic_debug_test.py'], timeout: 55)
 test('Insight Swift and Node debugging adapters', find_program('python3'),
   args: [meson.project_source_root() / 'insight/tests/swift_node_debug_test.py'], timeout: 55)
+test('Insight portable experiment workflow and evidence', find_program('python3'),
+  args: [meson.project_source_root() / 'insight/tests/experiment_workflow_test.py'], timeout: 65)
 test('Insight browser delivery, virtual clock and rolling compatibility', find_program('python3'),
-  args: [meson.project_source_root() / 'insight/tests/browser_delivery_test.py'], timeout: 165)
+  args: [meson.project_source_root() / 'insight/tests/browser_delivery_test.py'], timeout: 220)
 test('Insight project npm, Chromium and SwiftPM debugger checks', find_program('python3'),
   args: [meson.project_source_root() / 'insight/tests/project_language_debug_test.py'], timeout: 175)
 test('Insight automatic TypeScript and semi-automatic debugger review GUI', editor_ai_test,

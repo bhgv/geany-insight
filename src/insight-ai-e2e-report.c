@@ -7,6 +7,7 @@
 #include "editor.h"
 #include "insight-ai-change-git.h"
 #include "insight-ai-e2e-report.h"
+#include "insight-ai.h"
 #include "insight-ai-language-debug.h"
 #include "insight-experiment-git.h"
 #include "insight-i18n.h"
@@ -16,7 +17,7 @@
 #include <string.h>
 
 enum { KIND, CASE, RUN, REQUEST, RESULT, SOURCE, LINE, DETAILS, ELAPSED, COLUMNS };
-enum { FILTER_REQUEST = 1, SHOW_SOURCE = 2, CLEAR_FILTER = 3, SAVE_RACE = 4 };
+enum { FILTER_REQUEST = 1, SHOW_SOURCE = 2, CLEAR_FILTER = 3, SAVE_RACE = 4, INVESTIGATE_TRACE = 5, COMPARE_TRACE = 6 };
 
 typedef struct
 {
@@ -152,17 +153,19 @@ static void filter_request(TraceView *view, gboolean enabled)
 	gtk_tree_model_filter_refilter(view->filter);
 }
 
-/* EN: Extract the bounded UTF-8 plan from the portable report or embedded check log.
- * RU: Извлекает ограниченный сценарий UTF-8 из переносимого отчёта или журнала проверки. */
-static gchar *race_plan(const gchar *text)
+#include "insight-ai-e2e-timeline.inc"
+#include "insight-ai-e2e-compare.inc"
+
+/* EN: Extract the bounded UTF-8 plan with prefix from a portable report or embedded check log.
+ * RU: Извлекает ограниченный сценарий UTF-8 по prefix из отчёта или журнала проверки. */
+static gchar *replay_plan(const gchar *text, const gchar *prefix)
 {
-	const gchar prefix[] = "E2E-RACE-PLAN\t1\t";
 	const gchar *line = text;
 	while (line && *line)
 	{
 		if (g_str_has_prefix(line, prefix))
 		{
-			line += sizeof prefix - 1;
+			line += strlen(prefix);
 			gsize length = strcspn(line, "\r\n");
 			if (!length || length > 43700)
 				return NULL;
@@ -182,13 +185,13 @@ static gchar *race_plan(const gchar *text)
 	return NULL;
 }
 
-/* EN: Save plan only to the destination chosen in the file dialog under parent.
- * RU: Сохраняет plan только в выбранный пользователем файл окна parent. */
-static void save_race(GtkWidget *parent, const gchar *plan)
+/* EN: Save plan to the chosen destination under parent, using race to select the filename.
+ * RU: Сохраняет plan в выбранный файл из окна parent. race задаёт имя по умолчанию. */
+static void save_replay(GtkWidget *parent, const gchar *plan, gboolean race)
 {
-	GtkWidget *dialog = gtk_file_chooser_dialog_new(insight_tr("Save race replay…"), GTK_WINDOW(parent),
+	GtkWidget *dialog = gtk_file_chooser_dialog_new(insight_tr(race ? "Save race replay…" : "Save failing scenario…"), GTK_WINDOW(parent),
 		GTK_FILE_CHOOSER_ACTION_SAVE, insight_tr("Cancel"), GTK_RESPONSE_CANCEL, insight_tr("Save"), GTK_RESPONSE_ACCEPT, NULL);
-	gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog), "race-replay.json");
+	gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog), race ? "race-replay.json" : "failing-scenario.json");
 	gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog), TRUE);
 	if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT)
 	{
@@ -224,10 +227,17 @@ void insight_ai_e2e_report(GtkWidget *parent, const gchar *root, const gchar *di
 		insight_tr("Follow request"), FILTER_REQUEST, insight_tr("Show all events"), CLEAR_FILTER,
 		insight_tr(directory ? "Open recorded source" : "Open current project source"), SHOW_SOURCE, NULL);
 	gtk_widget_set_name(view.dialog, "insight-ai-e2e-report");
-	gchar *plan = race_plan(text);
+	GtkWidget *compare = gtk_dialog_add_button(GTK_DIALOG(view.dialog), insight_tr("Compare with another trace…"), COMPARE_TRACE);
+	gtk_widget_set_name(compare, "insight-ai-e2e-compare");
+	gchar *plan = replay_plan(text, "E2E-RACE-PLAN\t1\t");
+	gboolean race = plan != NULL;
+	if (!plan)
+		plan = replay_plan(text, "E2E-FAIL-PLAN\t1\t");
+	if (root && app->project)
+		gtk_dialog_add_button(GTK_DIALOG(view.dialog), insight_tr("Investigate trace with AI…"), INVESTIGATE_TRACE);
 	if (plan)
 	{
-		GtkWidget *button = gtk_dialog_add_button(GTK_DIALOG(view.dialog), insight_tr("Save race replay…"), SAVE_RACE);
+		GtkWidget *button = gtk_dialog_add_button(GTK_DIALOG(view.dialog), insight_tr(race ? "Save race replay…" : "Save failing scenario…"), SAVE_RACE);
 		gtk_widget_set_name(button, "insight-ai-e2e-save-race");
 	}
 	gtk_window_set_default_size(GTK_WINDOW(view.dialog), 1120, 570);
@@ -246,6 +256,15 @@ void insight_ai_e2e_report(GtkWidget *parent, const gchar *root, const gchar *di
 			gtk_cell_renderer_text_new(), "text", column, NULL);
 	}
 	g_signal_connect(view.table, "row-activated", G_CALLBACK(activate_source), &view);
+	GtkWidget *timeline = gtk_drawing_area_new();
+	gtk_widget_set_name(timeline, "insight-ai-e2e-timeline");
+	gtk_widget_set_size_request(timeline, -1, 180);
+	gtk_widget_set_tooltip_text(timeline, insight_tr("Select a case below. Click an event on its timeline to select the trace row."));
+	gtk_widget_add_events(timeline, GDK_BUTTON_PRESS_MASK);
+	g_signal_connect(timeline, "draw", G_CALLBACK(timeline_draw), &view);
+	g_signal_connect(timeline, "button-press-event", G_CALLBACK(timeline_click), &view);
+	g_signal_connect_swapped(gtk_tree_view_get_selection(GTK_TREE_VIEW(view.table)), "changed", G_CALLBACK(gtk_widget_queue_draw), timeline);
+	gtk_box_pack_start(GTK_BOX(box), timeline, FALSE, TRUE, 0);
 	GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
 	gtk_container_add(GTK_CONTAINER(scroll), view.table);
 	gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
@@ -256,9 +275,35 @@ void insight_ai_e2e_report(GtkWidget *parent, const gchar *root, const gchar *di
 		if (response == SHOW_SOURCE)
 			open_source(&view);
 		else if (response == SAVE_RACE && plan)
-			save_race(view.dialog, plan);
+			save_replay(view.dialog, plan, race);
+		else if (response == COMPARE_TRACE)
+			compare_trace(view.dialog, GTK_TREE_MODEL(rows));
+		else if (response == INVESTIGATE_TRACE)
+		{
+			GString *context = g_string_new(NULL);
+			GtkTreeModel *model = gtk_tree_view_get_model(GTK_TREE_VIEW(view.table));
+			GtkTreeIter row;
+			for (gboolean have = gtk_tree_model_get_iter_first(model, &row); have && context->len < 10000;
+				have = gtk_tree_model_iter_next(model, &row))
+			{
+				gchar *name, *kind, *result, *source, *details;
+				guint line;
+				gtk_tree_model_get(model, &row, CASE, &name, KIND, &kind, RESULT, &result, SOURCE, &source,
+					LINE, &line, DETAILS, &details, -1);
+				g_string_append_printf(context, "%s · %s · %s · %s:%u · %s\n", name, kind, result, source, line, details);
+				g_free(name);
+				g_free(kind);
+				g_free(result);
+				g_free(source);
+				g_free(details);
+			}
+			gtk_widget_hide(view.dialog);
+			insight_ai_open_trace_experiment(context->str);
+			g_string_free(context, TRUE);
+		}
 		else
 			filter_request(&view, response == FILTER_REQUEST);
+		gtk_widget_queue_draw(timeline);
 		if (!gtk_widget_get_visible(view.dialog))
 			break;
 	}

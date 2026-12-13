@@ -30,10 +30,10 @@ def case_env(case):
     return env
 
 
-# EN: Load the matrix at path and validate unique scenario names, literal argv and repeat counts.
-# RU: Загружает матрицу path и проверяет уникальность имён, аргументы argv и число повторов.
-def case_matrix(path):
-    data = json.loads(Path(path).read_text(encoding='utf-8-sig'))
+# EN: Load the matrix at path or from frozen text and validate unique scenario names, literal argv and repeat counts.
+# RU: Загружает матрицу path или закреплённый text и проверяет уникальность имён, аргументы argv и число повторов.
+def case_matrix(path, text=None):
+    data = json.loads(Path(path).read_text(encoding='utf-8-sig') if text is None else text)
     cases = data.get('cases') if isinstance(data, dict) and data.get('version') == 1 else None
     if not isinstance(cases, list) or not 1 <= len(cases) <= 8:
         raise ValueError('Expected one to eight version 1 command cases.')
@@ -59,16 +59,16 @@ def case_matrix(path):
     return cases
 
 
-# EN: Execute argv with env before deadline, returning status, duration and a bounded output tail.
-# RU: Выполняет argv с env до deadline, возвращает код, длительность и ограниченный вывод.
-def command(argv, deadline, env):
+# EN: Execute argv with env in cwd before deadline, returning status, duration and a bounded output tail.
+# RU: Выполняет argv с env в cwd до deadline, возвращает код, длительность и ограниченный вывод.
+def command(argv, deadline, env, cwd=None):
     start = time.monotonic()
     status = 124
     with tempfile.TemporaryFile() as output:
         try:
             if deadline > start:
                 status = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=output,
-                                        stderr=subprocess.STDOUT, timeout=deadline - start, env=env).returncode
+                                        stderr=subprocess.STDOUT, timeout=deadline - start, env=env, cwd=cwd).returncode
         except subprocess.TimeoutExpired:
             pass
         except OSError as error:

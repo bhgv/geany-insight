@@ -32,6 +32,11 @@ const gchar *insight_ai_language_backend(const gchar *path)
 	const gchar *suffix = path ? strrchr(path, '.') : NULL;
 	if (!suffix)
 		return NULL;
+	const gchar *extensions[] = {".py", ".lua", ".java", ".sh", ".bash", ".ash"};
+	const gchar *backends[] = {"python", "lua", "java", "bash", "bash", "ash"};
+	for (guint n = 0; n < G_N_ELEMENTS(extensions); n++)
+		if (!g_ascii_strcasecmp(suffix, extensions[n]))
+			return backends[n];
 	if (!g_ascii_strcasecmp(suffix, ".swift"))
 		return "swift";
 	if (!g_ascii_strcasecmp(suffix, ".ts") || !g_ascii_strcasecmp(suffix, ".tsx") ||
@@ -45,12 +50,11 @@ const gchar *insight_ai_language_backend(const gchar *path)
 	return NULL;
 }
 
-/* EN: Preserve job's Swift or Node launch settings and checks across automatic and reviewed changes.
- * RU: Сохраняет параметры запуска и проверок job для Swift или Node между автоматикой и просмотром. */
+/* EN: Preserve job's language launch settings and checks across automatic and reviewed changes.
+ * RU: Сохраняет параметры запуска и проверок выбранного языка job между автоматикой и просмотром. */
 GKeyFile *insight_ai_language_settings(const InsightAiAutomatic *job)
 {
-	if (g_strcmp0(job->language, "swift") && g_strcmp0(job->language, "javascript") &&
-		g_strcmp0(job->language, "typescript") && g_strcmp0(job->language, "chromium"))
+	if (!job->language || !job->executable || !*job->executable || !strcmp(job->language, "gdb"))
 		return NULL;
 	GKeyFile *settings = g_key_file_new();
 	g_key_file_set_string(settings, "language-debug", "backend", job->language);
@@ -67,8 +71,8 @@ GKeyFile *insight_ai_language_settings(const InsightAiAutomatic *job)
 	return settings;
 }
 
-/* EN: Return a suggested Swift or Node entry from the diff with base, falling back to commit's files.
- * RU: Возвращает предлагаемый вход Swift или Node из разницы с base либо из списка файлов commit. */
+/* EN: Return a suggested language entry from the diff with base, falling back to commit's files.
+ * RU: Возвращает предлагаемый файл запуска из разницы с base либо из списка файлов commit. */
 gchar *insight_ai_language_entry(const gchar *directory, const gchar *commit, const gchar *base)
 {
 	if (!insight_private_git_object_id(commit))
@@ -297,7 +301,7 @@ void insight_ai_language_debug(GtkWidget *parent, const gchar *directory, const 
 	view->python = running && running->python ? g_strdup(running->python) : g_find_program_in_path("python3");
 	if (!view->python)
 		view->python = g_strdup("python");
-	GtkWidget *dialog = view->dialog = gtk_dialog_new_with_buttons(insight_tr("Swift, Node and Chromium debugger"),
+	GtkWidget *dialog = view->dialog = gtk_dialog_new_with_buttons(insight_tr("Experiment language debugger"),
 		GTK_WINDOW(parent), GTK_DIALOG_DESTROY_WITH_PARENT, insight_tr("Close"), GTK_RESPONSE_CLOSE, NULL);
 	gtk_window_set_default_size(GTK_WINDOW(dialog), 900, 600);
 	gtk_widget_set_name(dialog, "insight-ai-language-debug");
@@ -321,9 +325,9 @@ void insight_ai_language_debug(GtkWidget *parent, const gchar *directory, const 
 	gtk_box_pack_start(GTK_BOX(box), config, FALSE, FALSE, 0);
 	view->language = gtk_combo_box_text_new();
 	gtk_widget_set_name(view->language, "insight-ai-language-backend");
-	const gchar *ids[] = {"swift", "javascript", "typescript", "chromium"};
+	const gchar *ids[] = {"swift", "javascript", "typescript", "chromium", "python", "lua", "java", "bash", "ash"};
 	const gchar *labels[] = {"Swift (LLDB)", "JavaScript (Node.js)", "TypeScript (Node.js)",
-		insight_tr("JavaScript / TypeScript (Chromium)")};
+		insight_tr("JavaScript / TypeScript (Chromium)"), "Python", "Lua", "Java (JDI)", "Bash", "ash"};
 	for (guint n = 0; n < G_N_ELEMENTS(ids); n++)
 		gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(view->language), ids[n], labels[n]);
 	gtk_combo_box_set_active_id(GTK_COMBO_BOX(view->language), backend ? backend : "swift");

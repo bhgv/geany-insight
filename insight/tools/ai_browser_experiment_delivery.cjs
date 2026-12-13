@@ -8,15 +8,16 @@ const {randomUUID} = require('node:crypto');
 const {setTimeout: wait} = require('node:timers/promises');
 const development = require('./ai_browser_server.cjs');
 const {sourceLocation} = require('./ai_browser_experiment_fault.cjs');
+const {openTransport, validTransport} = require('./ai_browser_experiment_transport.cjs');
 const {requestId} = require('./ai_browser_experiment_tabs.cjs');
-const ACTIONS = new Set(['start-worker', 'restart-worker-at-fault', 'advance-clock', 'await-delivery']);
+const ACTIONS = new Set(['start-worker', 'restart-worker-at-fault', 'advance-clock', 'await-delivery', 'observe-delivery', 'switch-server', 'migrate-delivery', 'rollback-delivery', 'requeue-delivery']);
 const CHECK = /^delivery:[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const MAX_ADVANCE = 7 * 86400000;
 
 /* EN: Return whether name is a delivery controller action, rather than a browser-tab action.
  * RU: Проверяет, относится ли name к управлению доставкой, а не к действию вкладки. */
 function isDeliveryAction(name) {
-    return ACTIONS.has(name) || name === 'start-race-worker' || name === 'hold-worker' || name === 'resume-worker';
+    return ACTIONS.has(name) || name === 'start-race-worker' || name === 'hold-worker' || name === 'resume-worker' || name === 'renew-worker-lease';
 }
 
 /* EN: Accept only a bounded literal argv for the owned component and its optional version label.
@@ -40,13 +41,18 @@ function validateDelivery(item, objects) {
         (delivery.receiver !== undefined && !validComponent(delivery.receiver)) ||
         (delivery.worker !== undefined && !validComponent(delivery.worker)) ||
         (delivery.server !== undefined && !validComponent(delivery.server)) ||
-        (delivery.migrateAt !== undefined && delivery.migrateAt !== 'worker-start') ||
+        (delivery.migrateAt !== undefined && !['worker-start', 'manual'].includes(delivery.migrateAt)) ||
+        (delivery.versions !== undefined && (!Array.isArray(delivery.versions) || !delivery.versions.length ||
+            delivery.versions.length > 4 || delivery.versions.some(component => !validComponent(component)))) ||
+        !validTransport(delivery.transport) ||
         (delivery.fault !== undefined && delivery.fault !== 'after-send') ||
         (objects.startMs !== undefined && (!Number.isSafeInteger(objects.startMs) || objects.startMs < 0 ||
             objects.startMs > 4102444800000)))
         throw new Error('Declare valid receiver and worker commands, versions and a delivery clock.');
     let started = false;
     let restarted = false;
+    let migrated = false;
+    let rolledBack = false;
     const checks = new Set();
     for (const step of actions) {
         if (step.timeoutMs !== undefined && (!Number.isInteger(step.timeoutMs) || step.timeoutMs < 100 || step.timeoutMs > 5000))
@@ -63,13 +69,25 @@ function validateDelivery(item, objects) {
         } else if (step.action === 'advance-clock') {
             if (!Number.isInteger(step.milliseconds) || step.milliseconds < 1 || step.milliseconds > MAX_ADVANCE)
                 throw new Error('Advance the virtual clock by one millisecond to seven days.');
+        } else if (step.action === 'switch-server') {
+            if (!Number.isInteger(step.version) || !delivery.versions?.[step.version])
+                throw new Error('Select a declared server version by its zero-based index.');
+        } else if (step.action === 'requeue-delivery') {
+            if (!started) throw new Error('Start the delivery worker before requeuing jobs.');
+        } else if (step.action === 'migrate-delivery') {
+            if (delivery.migrateAt !== 'manual' || migrated) throw new Error('Schedule one manual migration.');
+            migrated = true;
+        } else if (step.action === 'rollback-delivery') {
+            if (delivery.migrateAt !== 'manual' || !migrated || rolledBack)
+                throw new Error('Schedule rollback after the manual migration.');
+            rolledBack = true;
         } else {
             const phase = 'delivery:' + step.check;
             if (!CHECK.test(phase) || !phases.includes(phase)) throw new Error('Choose a declared delivery checkpoint.');
             checks.add(phase);
         }
     }
-    if (!started || (delivery.fault && !restarted) || phases.some(phase => !checks.has(phase)))
+    if (!started || (delivery.migrateAt === 'manual' && !migrated) || (delivery.fault && !restarted) || phases.some(phase => !checks.has(phase)))
         throw new Error('Start the worker and schedule all declared delivery checkpoints and faults.');
 }
 
@@ -147,7 +165,8 @@ class Delivery {
     async open() {
         this.receiver = await this.launch(this.options.receiver ?? this.fixture.receiver, 'receiver');
         this.origin = this.receiver.origin;
-        this.env.GEANY_EXPERIMENT_RECEIVER_URL = this.origin;
+        if (this.options.transport) this.transport = await openTransport(this.origin, this.options.transport, this.emit);
+        this.env.GEANY_EXPERIMENT_RECEIVER_URL = this.transport?.origin ?? this.origin;
     }
 
     /* EN: Wait for predicate within the scenario and this action's deadline; report whether it became true.
@@ -213,6 +232,11 @@ class Delivery {
                 const tick = read(this.tick);
                 return tick?.generation === this.generation && tick.nowMs === this.time;
             }, timeout);
+        } else if (action.action === 'observe-delivery') {
+            const phase = 'delivery:' + action.check;
+            ok = await verify(phase, true, this.deadline);
+            const [file, line] = sourceLocation(action.source, action.line);
+            this.emit('INVARIANT', '', ok ? 'pass' : 'fail', file, line, action.check);
         } else {
             const phase = 'delivery:' + action.check;
             ok = await this.until(deadline => verify(phase, false, deadline), timeout);
@@ -252,7 +276,11 @@ class Delivery {
         try {
             if (this.worker) await this.worker.close();
         } finally {
-            if (this.receiver) await this.receiver.close();
+            try {
+                await this.transport?.close();
+            } finally {
+                if (this.receiver) await this.receiver.close();
+            }
         }
     }
 }

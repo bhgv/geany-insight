@@ -14,8 +14,8 @@ typedef struct
  * RU: Проверяет, поддерживает ли ручной повтор отладчик backend. */
 static gboolean manual_language(const gchar *backend)
 {
-	return !g_strcmp0(backend, "swift") || !g_strcmp0(backend, "javascript") ||
-		!g_strcmp0(backend, "typescript") || !g_strcmp0(backend, "chromium");
+	const gchar *ids[] = {"swift", "javascript", "typescript", "chromium", "java", "python", "lua", "bash", "ash", NULL};
+	return backend && g_strv_contains(ids, backend);
 }
 
 /* EN: Refresh data's journal and actions from the worker on the GTK thread.

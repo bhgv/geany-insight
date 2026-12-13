@@ -14,6 +14,8 @@ const generation = process.env.GEANY_EXPERIMENT_WORKER_GENERATION;
 const point = process.env.GEANY_EXPERIMENT_RACE_POINT;
 const marker = process.env.GEANY_EXPERIMENT_RACE_HELD;
 const resume = process.env.GEANY_EXPERIMENT_RACE_RESUME;
+const renewal = process.env.GEANY_EXPERIMENT_RACE_RENEW;
+const renewed = process.env.GEANY_EXPERIMENT_RACE_RENEWED;
 let busy = false;
 let lastTick;
 let held = false;
@@ -38,6 +40,18 @@ function claim(at) {
     }
 }
 
+/* EN: Use command to extend job only while this attempt still owns an active lease.
+ * RU: Продлевает аренду job по command, если текущая попытка всё ещё владеет действующей арендой. */
+function renew(job, command) {
+    const at = now();
+    const result = db.prepare("UPDATE jobs SET lease_until=max(lease_until, ?) " +
+        "WHERE id=? AND attempt=? AND state='sending' AND lease_until>?")
+        .run(at + command.milliseconds, job.id, job.attempt, at);
+    const line = Number(new Error().stack.split('\n')[1].match(/:(\d+):\d+\)?$/)?.[1] ?? 0);
+    publish(renewed, {serial: command.serial, token, generation, outcome: result.changes ? 'accepted' : 'rejected',
+        source: 'race-worker.cjs', line});
+}
+
 /* EN: Hold this process once before persisting a result, and wait for its matching resume record.
  * RU: Один раз приостанавливает процесс перед записью результата и ждёт адресного разрешения продолжить. */
 async function checkpoint(job) {
@@ -45,7 +59,15 @@ async function checkpoint(job) {
     held = true;
     const line = Number(new Error().stack.split('\n')[1].match(/:(\d+):\d+\)?$/)?.[1] ?? 0);
     publish(marker, {token, generation, requestId: job.request_id, point, nowMs: now(), source: 'race-worker.cjs', line});
+    let lastRenewal = '';
     while (true) {
+        if (renewal && fs.existsSync(renewal)) {
+            const command = JSON.parse(fs.readFileSync(renewal, 'utf8'));
+            if (command.serial !== lastRenewal && command.token === token && command.generation === generation) {
+                renew(job, command);
+                lastRenewal = command.serial;
+            }
+        }
         if (fs.existsSync(resume)) {
             const command = JSON.parse(fs.readFileSync(resume, 'utf8'));
             if (command.token === token && command.generation === generation) return;
@@ -59,18 +81,22 @@ async function checkpoint(job) {
 function result(job, accepted) {
     const state = accepted ? 'sent' : 'pending';
     const due = accepted ? 0 : now() + 1000;
+    let outcome;
     db.exec('BEGIN IMMEDIATE');
     try {
         const updated = db.prepare('UPDATE jobs SET state=?, next_due=?, lease_until=0 WHERE id=?')
             .run(state, due, job.id);
-        const outcome = updated.changes ? 'accepted' : 'rejected';
+        outcome = updated.changes ? 'accepted' : 'rejected';
         db.prepare('INSERT INTO decisions VALUES (?, ?, ?, ?)').run(name, job.attempt, state, outcome);
         db.exec('COMMIT');
-        trace(job.request_id, 'worker', `${name} token ${job.attempt} ${state} ${outcome}`);
     } catch (error) {
         db.exec('ROLLBACK');
         throw error;
     }
+    trace(job.request_id, 'worker', `${name} token ${job.attempt} ${state} ${outcome}`);
+    const marker = process.env.GEANY_EXPERIMENT_RACE_RESULT;
+    if (marker) publish(marker, {token, generation, requestId: job.request_id, outcome, source: 'race-worker.cjs',
+        line: Number(new Error().stack.split('\n')[1].match(/:(\d+):\d+\)?$/)?.[1] ?? 0)});
 }
 
 /* EN: Submit the logical notification once for this attempt, then hold at the result boundary if armed.

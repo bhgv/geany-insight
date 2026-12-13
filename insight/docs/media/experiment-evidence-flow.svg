@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="210" viewBox="0 0 1000 210" role="img" aria-labelledby="title description">
+  <title id="title">Experiment evidence and independent revisions</title>
+  <desc id="description">An invariant failure yields a replay, run on the original revision and a candidate, then compared.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path fill="#485973" d="M0 0L8 4 0 8z"/></marker>
+  </defs>
+  <rect x="2" y="2" width="996" height="206" rx="14" fill="#f3f6fb"/>
+  <g stroke="#485973" stroke-width="2" fill="none" marker-end="url(#arrow)">
+    <path d="M218 105H283"/><path d="M463 105 L527 57"/><path d="M463 105 L527 153"/>
+    <path d="M707 57 L776 105"/><path d="M707 153 L776 105"/>
+  </g>
+  <g fill="#e1edff" stroke="#6484b2" stroke-width="1.5">
+    <rect x="31" y="76" width="187" height="57" rx="8"/><rect x="283" y="76" width="180" height="57" rx="8"/>
+    <rect x="527" y="28" width="180" height="57" rx="8"/><rect x="527" y="124" width="180" height="57" rx="8"/>
+    <rect x="776" y="76" width="189" height="57" rx="8"/>
+  </g>
+  <g fill="#172848" font-family="sans-serif" font-size="16" text-anchor="middle">
+    <text x="124" y="110">Invariant failure</text><text x="373" y="110">Replay</text>
+    <text x="618" y="62">Original revision</text><text x="618" y="158">Candidate revision</text>
+    <text x="869" y="110">Compare evidence</text>
+  </g>
+</svg>

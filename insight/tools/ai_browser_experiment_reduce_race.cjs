@@ -8,12 +8,16 @@ const fs = require('node:fs');
  * RU: Возвращает сборщик нарушений инварианта и подтверждённых пауз и возобновлений для item. */
 function evidence(item) {
     const phase = item.delivery.race.invariant === 'after' ? 'after' : 'delivery:' + item.delivery.race.invariant;
-    const expected = item.steps.filter(step => step.action === 'hold-worker' || step.action === 'resume-worker')
-        .map(step => (step.action === 'hold-worker' ? 'held ' : 'resumed ') + step.worker);
+    const extraWorkers = new Set(Object.keys(item.delivery.race.optionalWorkers ?? {}));
+    const expected = item.steps.filter(step => (step.action === 'hold-worker' || step.action === 'resume-worker') &&
+        !extraWorkers.has(step.worker)).map(step => (step.action === 'hold-worker' ? 'held ' : 'resumed ') + step.worker);
     const state = {signature: new Set(), gates: new Set(), expected};
     const assertions = new Map();
     state.emit = (kind, _request, outcome, _source, _line, detail) => {
-        if (kind === 'RACE' && (outcome === 'held' || outcome === 'resumed')) state.gates.add(outcome + ' ' + detail.split(' · ')[0]);
+        if (kind === 'RACE' && (outcome === 'held' || outcome === 'resumed')) {
+            const worker = detail.split(' · ')[0];
+            if (!extraWorkers.has(worker)) state.gates.add(outcome + ' ' + worker);
+        }
         if ((kind === 'API' || kind === 'DATABASE') && detail.startsWith(phase + ' ')) {
             const position = (assertions.get(kind) ?? 0) + 1;
             assertions.set(kind, position);
@@ -30,11 +34,23 @@ function signature(state) {
         JSON.stringify([[...state.signature].sort(), [...state.gates].sort()]) : '';
 }
 
-/* EN: Protect scheduling actions and checkpoints; tab actions can be tested for deletion.
- * RU: Сохраняет планирование и контрольные проверки, разрешая проверять удаление действий вкладок. */
+/* EN: Allow deletion of tab actions and explicitly reducible clock advances; preserve checkpoints.
+ * RU: Разрешает удалять действия вкладок и отмеченные сдвиги часов, сохраняя контрольные точки. */
 function optional(step) {
     const entries = step.parallel ?? [step];
-    return entries.every(entry => entry.tab && entry.action !== 'reload');
+    return entries.every(entry => (entry.tab && (entry.action !== 'reload' || entry.reducible === true)) ||
+        (entry.reducible === true && entry.action === 'advance-clock'));
+}
+
+/* EN: Return step groups removable together, keeping each optional worker's controller actions atomic.
+ * RU: Собирает группы удаляемых шагов, объединяя все действия каждого необязательного воркера. */
+function removable(steps, race) {
+    const groups = steps.filter(optional).map(step => [step]);
+    for (const name of Object.keys(race.optionalWorkers ?? {})) {
+        const stepsForWorker = steps.filter(step => step.worker === name);
+        if (stepsForWorker.length) groups.push(stepsForWorker);
+    }
+    return groups;
 }
 
 /* EN: Reduce one failing case with bounded fresh replays and emit a portable plan with reduction disabled.
@@ -43,12 +59,12 @@ async function reduceRace(config, item, original, limit, deadline, replay) {
     let retained = [...item.steps];
     const target = signature(original);
     let tries = 0;
-    let width = Math.max(1, Math.ceil(retained.filter(optional).length / 2));
+    let width = Math.max(1, Math.ceil(removable(retained, item.delivery.race).length / 2));
     while (target && tries < limit && Date.now() + 1200 < deadline && width >= 1) {
-        const candidates = retained.filter(optional);
+        const candidates = removable(retained, item.delivery.race);
         let removed = false;
         for (let offset = 0; offset < candidates.length && tries < limit && Date.now() + 1200 < deadline; offset += width) {
-            const dropped = new Set(candidates.slice(offset, offset + width));
+            const dropped = new Set(candidates.slice(offset, offset + width).flat());
             const remaining = retained.filter(entry => !dropped.has(entry));
             const next = {...item, steps: remaining, repeat: 1};
             const observed = evidence(next);

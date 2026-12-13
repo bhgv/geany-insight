@@ -528,7 +528,7 @@ libgeany_la_SOURCES += \
 	insight-ai-relation-links.c insight-ai-relation-links.h \
 	insight-project-git.c insight-project-git.h \
 	insight-ai-changes.c insight-ai-changes.h insight-ai-change-git.c insight-ai-change-git.h insight-ai-editor-popup.c \
-	insight-ai-project.c insight-ai-project.h insight-ai-workspace.c insight-ai-workspace.h \
+	insight-ai-project.c insight-ai-project.h insight-ai-practice.inc insight-ai-workspace.c insight-ai-workspace.h \
 	insight-source-variants.c insight-source-variants.h insight-source-variant-chooser.inc insight-source-variant-git.c insight-source-variant-git.h \
 	insight-ai-actions.c insight-ai-actions.h insight-ai-source-graph.c insight-ai-work-report.c \
 	insight-experiments.c insight-experiments.h insight-experiments-window.inc \
@@ -543,10 +543,10 @@ libgeany_la_SOURCES += \
 	insight-experiment-graph-snapshot.c insight-experiment-graph-index.c insight-experiment-graph-impact.c \
 	insight-experiment-advanced.h insight-experiment-preview.c insight-experiment-patch.c insight-experiment-debug.c \
 	insight-experiment-environment.c insight-experiment-environment.h insight-ai-variants.c \
-	insight-ai-automatic.h insight-ai-automatic.c insight-ai-automatic-run.c insight-ai-automatic-report.c \
+	insight-ai-automatic.h insight-ai-automatic.c insight-ai-automatic-trials.inc insight-ai-automatic-run.c insight-ai-automatic-report.c \
 	insight-ai-automatic-recipe.c insight-ai-automatic-bisect.c insight-ai-automatic-history.c \
 	insight-ai-investigation.h insight-ai-investigation-ui.c insight-ai-investigation-run.c insight-ai-investigation-patch.c \
-	insight-ai-assurance.h insight-ai-assurance.c insight-ai-assurance-browser.c insight-ai-assurance-pin.c insight-ai-e2e-report.c insight-ai-e2e-report.h \
+	insight-ai-assurance.h insight-ai-assurance.c insight-ai-assurance-browser.c insight-ai-assurance-pin.c insight-ai-e2e-report.c insight-ai-e2e-report.h insight-ai-e2e-timeline.inc insight-ai-e2e-compare.inc \
 	insight-ai-automatic-checkpoint-ui.inc insight-ai-automatic-console.inc insight-ai-automatic-record.inc insight-ai-automatic-ui.inc insight-ai-project-recipe.inc insight-ai-automatic-compare.inc insight-ai-automatic-cases.inc insight-ai-automatic-compose.inc insight-ai-automatic-live.inc insight-ai-automatic-control.c \
 	insight-ai-automatic-model.c insight-ai-automatic-model.h insight-ai-language-debug.c insight-ai-debug-sources.c insight-ai-browser-recipe.c insight-ai-language-launch.inc insight-ai-language-debug.h \
 	insight-ai-work-report-history.inc insight-ai-work-report-diff.inc insight-ai-work-report-files.inc insight-ai-work-report-journal.inc insight-ai-work-report-export.inc \

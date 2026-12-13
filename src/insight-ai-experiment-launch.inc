@@ -216,3 +216,11 @@ void insight_ai_open_experiment(void)
 	g_free(relative);
 	g_free(root);
 }
+
+/* EN: Open an isolated assistant with trace rows as context and an editable investigation request.
+ * RU: Открывает изолированного помощника с трассой context и редактируемым запросом на разбор. */
+void insight_ai_open_trace_experiment(const gchar *context)
+{
+	start_ai_experiment(main_widgets.window, context,
+		insight_tr("Find the first failing invariant in this trace, explain the cause, and propose a fix and a regression check."), NULL);
+}

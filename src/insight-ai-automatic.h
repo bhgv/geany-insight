@@ -39,7 +39,7 @@ typedef struct
 	gchar **allow_paths, **deny_paths, **input_paths;
 	GKeyFile *checkpoint;
 	guint minimum_gain, required;
-	gboolean regression, profile;
+	gboolean regression, profile, independent_candidates;
 	InsightAiControl *control;
 	gchar **arguments;
 	guint attempts, timeout;

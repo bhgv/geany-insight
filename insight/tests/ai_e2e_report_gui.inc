@@ -32,6 +32,8 @@ static gboolean trace_fixture_step(gpointer data)
 	{
 		g_assert_cmpint(gtk_tree_model_iter_n_children(model, NULL), ==, 5);
 		g_assert_nonnull(named(dialog, "insight-ai-e2e-save-race"));
+		g_assert_nonnull(named(dialog, "insight-ai-e2e-timeline"));
+		g_assert_nonnull(named(dialog, "insight-ai-e2e-compare"));
 		g_assert_cmpstr(gtk_tree_view_column_get_title(gtk_tree_view_get_column(table, 0)), ==, "Elapsed (ms)");
 		g_assert_true(gtk_tree_model_get_iter_first(model, &row));
 		gchar *elapsed = NULL;
