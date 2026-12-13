@@ -2954,7 +2954,10 @@ Enter a profile name, complete HTTP(S) endpoint, model ID and Python executable.
 There are already 16 profiles. Remove one in AI Connections before adding another.	Уже создано 16 профилей. Перед добавлением удалите один из них в окне «Подключения ИИ».
 Could not start Python. Select a working Python 3 executable.	Не удалось запустить Python. Укажите рабочий исполняемый файл Python 3.
 Could not reach the provider. Check the URL, network and TLS certificates.	Нет связи с провайдером. Проверьте URL, сеть и сертификаты TLS.
-Access denied (401/403). Check the API key and permissions for the model.	Доступ запрещён (401/403). Проверьте ключ API и права на модель.
+Authentication failed (401). Check the API key used by this profile.	Не удалось подтвердить ключ (401). Проверьте ключ API, используемый этим профилем.
+Payment required (402). Check your API account balance.	Требуется оплата (402). Проверьте баланс аккаунта API.
+Access denied (403). Check provider restrictions and model permissions.	Доступ запрещён (403). Проверьте ограничения провайдера и доступ к модели.
+Request rejected (400/422). Check the model ID and endpoint compatibility.	Запрос отклонён (400/422). Проверьте идентификатор модели и совместимость адреса API.
 API or model not found (404). Check the complete URL and model ID.	API или модель не найдены (404). Проверьте полный URL и ID модели.
 Request limited (429). Check API quota and rate limits.	Запрос ограничен (429). Проверьте квоту API и ограничения частоты запросов.
 Connection verified.	Подключение проверено.

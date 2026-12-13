@@ -218,6 +218,7 @@ def source_files_checked(items):
 def provider_answer(endpoint, model, key, messages):
     payload = json.dumps({'model': model, 'messages': messages, 'stream': False}, ensure_ascii=False).encode('utf-8')
     headers = {'Content-Type': 'application/json', 'Accept': 'application/json', 'Accept-Encoding': 'identity'}
+    key = key.strip()
     if key:
         headers['Authorization'] = 'Bearer ' + key
     opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=ssl.create_default_context()))

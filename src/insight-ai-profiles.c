@@ -168,8 +168,14 @@ static void probe_done(GObject *object, GAsyncResult *result, gpointer data)
  else if (error && g_str_has_prefix(error->message, "Provider HTTP status "))
  {
   guint64 code = g_ascii_strtoull(error->message + strlen("Provider HTTP status "), NULL, 10);
-  if (code == 401 || code == 403)
-   message = "Access denied (401/403). Check the API key and permissions for the model.";
+  if (code == 401)
+   message = "Authentication failed (401). Check the API key used by this profile.";
+  else if (code == 402)
+   message = "Payment required (402). Check your API account balance.";
+  else if (code == 403)
+   message = "Access denied (403). Check provider restrictions and model permissions.";
+  else if (code == 400 || code == 422)
+   message = "Request rejected (400/422). Check the model ID and endpoint compatibility.";
   else if (code == 404)
    message = "API or model not found (404). Check the complete URL and model ID.";
   else if (code == 429)
