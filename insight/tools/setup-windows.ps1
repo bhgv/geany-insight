@@ -438,11 +438,16 @@ exit "${statuses[1]}"
         } catch {
             if (Test-Path -LiteralPath $buildLog) {
                 $firstFailure = Select-String -LiteralPath $buildLog -Pattern '^\s*FAILED:' | Select-Object -First 1
-                $firstError = Select-String -LiteralPath $buildLog -Pattern '(?:fatal error:(?!:)|\berror:(?!:)|undefined reference|cannot find -l|out of memory|cannot allocate memory|Killed signal terminated program)' |
+                # EN: Skip GCC/Clang source excerpts. They can contain strings that look like errors.
+                # RU: Пропускаем строки исходника из GCC/Clang, в которых может быть текст, похожий на ошибку.
+                $sourceExcerpt = '^\s*(?:\d+\s*)?\|'
+                $buildErrorPattern = '\berror:(?!:)|undefined reference|cannot find -l|out of memory|cannot allocate memory|Killed signal terminated program'
+                $firstError = Get-Content -LiteralPath $buildLog | ForEach-Object { $_ -replace '\x1b\[[0-9;]*[mK]', '' } |
+                    Where-Object { $_ -notmatch $sourceExcerpt -and $_ -match $buildErrorPattern } |
                     Select-Object -First 1
                 if ($firstFailure) { Write-Host "[First failed command] $($firstFailure.Line.Trim())" }
-                if ($firstError) { Write-Host "[First build error] $($firstError.Line.Trim())" }
-                if ($firstError -and $firstError.Line -match 'out of memory|cannot allocate memory|Killed signal terminated program') {
+                if ($firstError) { Write-Host "[First build error] $($firstError.Trim())" }
+                if ($firstError -and $firstError -match 'out of memory|cannot allocate memory|Killed signal terminated program') {
                     Write-Host '[Recovery] Rerun the same build command with -Jobs 1. Keep the build directory to reuse completed objects.'
                 }
                 # EN: Include the underlying install exception, not just Meson's generic OSError summary.

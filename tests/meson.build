@@ -631,9 +631,9 @@ git_project_test = executable('test_insight_git_project',
  '../insight/tests/git_project_test.c', '../insight/desktop/git_project.c', dependencies: deps)
 test('Insight Git project transactions', git_project_test, timeout: 60)
 git_project_gui_test = executable('test_insight_git_project_gui',
- '../insight/tests/git_project_gui_test.c', '../insight/desktop/git_project.c',
+ '../insight/tests/git_project_gui_test.c', '../insight/desktop/git_project.c', '../src/insight-version-store.c',
  include_directories: [igeany, iscintilla, itagmanager, include_directories('..')],
- c_args: geany_cflags, dependencies: deps)
+ c_args: geany_cflags, dependencies: deps + [private_git_dep])
 test('Insight Git project dialogs GUI', git_project_gui_test, timeout: 60)
 
 git_native_gui_test = executable('test_insight_git_native_gui', '../insight/tests/git_native_gui_test.c', dependencies: test_deps)
