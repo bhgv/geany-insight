@@ -223,6 +223,16 @@ GEANY_CHECK_GTKDOC_HEADER
 GEANY_LIB_INIT
 
 # Output
+AC_PATH_PROG([PRIVATE_VERSION_PYTHON], [python3])
+AS_IF([test -z "$PRIVATE_VERSION_PYTHON"], [AC_MSG_ERROR([Python 3 is required to build the embedded version store])])
+AS_CASE([$host_os], [mingw*|cygwin*], [private_version_system=windows], [private_version_system=])
+PRIVATE_VERSION_ARCHIVE=`"$PRIVATE_VERSION_PYTHON" "$srcdir/insight/tools/build_private_git.py" "$PWD" --cc "$CC" --system "$private_version_system"`
+AS_IF([test $? -ne 0], [AC_MSG_ERROR([Could not build the embedded version store. Check CMake, Ninja and the external/libgit2 sources.])])
+PRIVATE_VERSION_LIBS="\"$PRIVATE_VERSION_ARCHIVE\""
+AS_CASE([$host_os], [mingw*|cygwin*], [PRIVATE_VERSION_LIBS="$PRIVATE_VERSION_LIBS -lws2_32 -lsecur32 -Wl,--exclude-libs,libgit2.a"],
+ [linux*], [PRIVATE_VERSION_LIBS="$PRIVATE_VERSION_LIBS -lrt -Wl,--exclude-libs,libgit2.a"])
+AC_SUBST([PRIVATE_VERSION_LIBS])
+
 AC_CONFIG_FILES([
 		Makefile
 		icons/Makefile

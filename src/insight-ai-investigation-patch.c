@@ -73,18 +73,13 @@ static gboolean stage_patch(Investigation *job, const gchar *tree, const gchar *
 	gboolean merge, GCancellable *cancel)
 {
 	const gchar *args[] = {"apply", "--cached", "--whitespace=nowarn", merge ? "--3way" : "--recount", "-", NULL};
-	GSubprocess *child = insight_private_git_worktree(job->recipe->directory, tree, args,
+	InsightVersionOperation *child = insight_private_git_worktree(job->recipe->directory, tree, args,
 		G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_PIPE);
 	gchar *diagnostic = NULL;
-	gboolean ok = child && g_subprocess_communicate_utf8(child, patch, cancel, NULL, &diagnostic, NULL) &&
-		g_subprocess_get_successful(child);
+	gboolean ok = child && insight_version_communicate_utf8(child, patch, cancel, NULL, &diagnostic, NULL) &&
+		insight_version_status(child) == 0;
 	if (!ok && merge && diagnostic)
 		insight_ai_automatic_append_log(job->log, "Git", 1, diagnostic);
-	if (child && g_cancellable_is_cancelled(cancel))
-	{
-		g_subprocess_force_exit(child);
-		g_subprocess_wait(child, NULL, NULL);
-	}
 	g_clear_object(&child);
 	g_free(diagnostic);
 	return ok;

@@ -6,6 +6,7 @@
 #include "insight-ai-change-git.h"
 #include "insight-ai-drafts.h"
 #include "insight-project-git.h"
+#include "insight-version-store.h"
 #include "insight-ai-assurance.h"
 #include "insight-experiment-transfer-data.h"
 #include "insight-workbench.h"
@@ -30,12 +31,7 @@ typedef struct
 	gint64 time;
 } StateJob;
 
-typedef struct
-{
-	GSubprocess *process;
-	GOutputStream *stream;
-	gboolean ok;
-} StateImport;
+typedef InsightVersionSnapshot StateImport;
 
 static GThreadPool *queue;
 
@@ -129,113 +125,36 @@ static GBytes *disk_config(const gchar *path)
 	return bytes;
 }
 
-/* EN: Write bytes of length to stream unless a previous import operation failed.
- * RU: Пишет length байтов bytes в stream, если импорт до этого не завершился ошибкой. */
-static void import_write(StateImport *state, const gchar *bytes, gsize length)
+/* EN: Copy project settings for versioning, omitting the external membership provider flag.
+ * RU: Готовит копию настроек проекта для истории без признака внешнего источника состава. */
+static GBytes *version_config(GBytes *source)
 {
-	if (state->ok)
-		state->ok = g_output_stream_write_all(state->stream, bytes, length, NULL, NULL, NULL);
-}
-
-/* EN: Write a Git command line to state, optionally attaching raw bytes in data.
- * RU: Пишет команду line в state и при наличии добавляет байты data. */
-static void import_line(StateImport *state, const gchar *line, GBytes *data)
-{
-	import_write(state, line, strlen(line));
-	import_write(state, "\n", 1);
-	if (data && state->ok)
+	if (!source)
+		return NULL;
+	gsize length;
+	const gchar *bytes = g_bytes_get_data(source, &length);
+	GKeyFile *settings = g_key_file_new();
+	GBytes *result = NULL;
+	if (g_key_file_load_from_data(settings, bytes, length, G_KEY_FILE_KEEP_COMMENTS | G_KEY_FILE_KEEP_TRANSLATIONS, NULL))
 	{
-		gsize length;
-		const gchar *bytes = g_bytes_get_data(data, &length);
-		gchar *header = g_strdup_printf("data %" G_GSIZE_FORMAT "\n", length);
-		import_write(state, header, strlen(header));
-		g_free(header);
-		import_write(state, bytes ? bytes : "", length);
-		import_write(state, "\n", 1);
-	}
-}
-
-/* EN: Store or delete path in state; executable controls file mode when data is provided.
- * RU: Записывает или удаляет path в state. executable управляет режимом записи при наличии data. */
-static void import_path(StateImport *state, const gchar *path, GBytes *data, gboolean executable)
-{
-	gchar *line = data ? g_strdup_printf("M %s inline \"%s\"", executable ? "100755" : "100644", path) :
-		g_strdup_printf("D \"%s\"", path);
-	import_line(state, line, data);
-	g_free(line);
-}
-
-/* EN: Append data of length bytes from a regular input stream to state without buffering the whole file.
- * RU: Добавляет к state length байтов из потока input без загрузки целого файла в память. */
-static void import_disk(StateImport *state, const gchar *path, GInputStream *input,
-	goffset length, gboolean executable)
-{
-	gchar *line = g_strdup_printf("M %s inline \"%s\"\ndata %" G_GOFFSET_FORMAT,
-		executable ? "100755" : "100644", path, length);
-	import_line(state, line, NULL);
-	g_free(line);
-	gchar buffer[65536];
-	while (state->ok && length)
-	{
-		gssize count = g_input_stream_read(input, buffer, MIN(length, (goffset)sizeof buffer), NULL, NULL);
-		if (count <= 0)
+		if (g_key_file_remove_key(settings, "project", "git_based", NULL))
 		{
-			state->ok = FALSE;
-			break;
+			gchar *text = g_key_file_to_data(settings, &length, NULL);
+			result = g_bytes_new_take(text, length);
 		}
-		import_write(state, buffer, count);
-		length -= count;
+		else
+			result = g_bytes_ref(source);
 	}
-	import_write(state, "\n", 1);
+	g_key_file_unref(settings);
+	g_bytes_unref(source);
+	return result;
 }
 
-/* EN: Start a streaming commit for job on the private state branch. message is its log title.
- * RU: Начинает потоковый коммит job в локальной ветке состояния. message задаёт заголовок. */
+/* EN: Start a revision for job, preserving file bytes and the original queued timestamp.
+ * RU: Начинает версию job, сохраняя байты файлов и исходное время записи в очередь. */
 static StateImport start_import(const StateJob *job, const gchar *message)
 {
-	const gchar *args[] = {"fast-import", "--quiet", NULL};
-	StateImport state = {0};
-	state.process = insight_private_git_spawn(job->directory, args, G_SUBPROCESS_FLAGS_STDIN_PIPE |
-		G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
-	if (!state.process)
-		return state;
-	state.stream = g_subprocess_get_stdin_pipe(state.process);
-	state.ok = TRUE;
-	import_line(&state, "feature done", NULL);
-	gchar *header = g_strdup_printf("commit %s\ncommitter Geany Insight <project-history@localhost> %" G_GINT64_FORMAT " +0000",
-		state_ref, job->time);
-	GBytes *title = g_bytes_new(message, strlen(message));
-	import_line(&state, header, title);
-	g_bytes_unref(title);
-	g_free(header);
-
-	const gchar *find[] = {"rev-parse", "--verify", state_ref, NULL};
-	gchar *parent = insight_private_git_run(job->directory, find, NULL);
-	if (parent)
-	{
-		g_strstrip(parent);
-		gchar *from = g_strconcat("from ", parent, NULL);
-		import_line(&state, from, NULL);
-		g_free(from);
-		g_free(parent);
-	}
-	return state;
-}
-
-/* EN: End a commit, or terminate state if any write failed. Return whether Git published it.
- * RU: Завершает коммит либо прерывает state при сбое записи. Возвращает успех публикации Git. */
-static gboolean close_import(StateImport *state)
-{
-	if (!state->process)
-		return FALSE;
-	import_line(state, "\ndone", NULL);
-	if (state->ok)
-		state->ok = g_output_stream_close(state->stream, NULL, NULL);
-	if (!state->ok)
-		g_subprocess_force_exit(state->process);
-	gboolean ok = g_subprocess_wait_check(state->process, NULL, NULL) && state->ok;
-	g_object_unref(state->process);
-	return ok;
+	return insight_version_begin(job->directory, state_ref, message, job->time, FALSE, NULL);
 }
 
 /* EN: Return a set of currently tracked Git tree paths for job.
@@ -264,13 +183,34 @@ static gboolean save_document(StateJob *job)
 	gchar *native = g_filename_from_utf8(job->saved, -1, NULL, NULL, NULL);
 	gboolean executable = native && g_file_test(native, G_FILE_TEST_IS_EXECUTABLE);
 	StateImport state = start_import(job, message);
-	import_path(&state, path, job->contents, executable);
-	gboolean ok = close_import(&state);
+	insight_version_set(&state, path, job->contents, executable);
+	gboolean ok = insight_version_finish(&state);
 	g_free(native);
 	g_free(message);
 	g_free(name);
 	g_free(path);
 	return ok;
+}
+
+/* EN: Return the marker path for directory's first complete membership snapshot.
+ * RU: Возвращает путь отметки первого полного снимка состава в directory. */
+static gchar *baseline_marker(const gchar *directory)
+{
+	return g_build_filename(directory, "membership-ready", NULL);
+}
+
+/* EN: Check whether the current project's complete baseline has been recorded.
+ * RU: Проверяет, сохранён ли полный начальный снимок текущего проекта. */
+gboolean insight_project_version_has_baseline(void)
+{
+	if (!app->project)
+		return FALSE;
+	gchar *directory = insight_project_db_history_path(app->configdir, app->project->file_name);
+	gchar *marker = baseline_marker(directory);
+	gboolean ready = g_file_test(marker, G_FILE_TEST_IS_REGULAR);
+	g_free(marker);
+	g_free(directory);
+	return ready;
 }
 
 /* EN: Record additions and, on complete scans, removals relative to the prior project tree in job.
@@ -282,6 +222,9 @@ static gboolean reconcile_membership(StateJob *job)
 	GHashTable *tracked = tracked_paths(job);
 	GHashTable *live = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 	StateImport state = {0};
+	gchar *marker = baseline_marker(job->directory);
+	const gchar *message = g_file_test(marker, G_FILE_TEST_IS_REGULAR) ?
+		"Update project membership\n" : "Initial project snapshot\n";
 	gboolean active = FALSE;
 	for (guint n = 0; n < job->paths->len; n++)
 	{
@@ -304,10 +247,10 @@ static gboolean reconcile_membership(StateJob *job)
 		{
 			if (!active)
 			{
-				state = start_import(job, "Update project membership\n");
+				state = start_import(job, message);
 				active = TRUE;
 			}
-			import_disk(&state, path, G_INPUT_STREAM(input), length, executable);
+			insight_version_stream(&state, path, G_INPUT_STREAM(input), length, executable);
 			g_object_unref(input);
 		}
 	}
@@ -321,12 +264,12 @@ static gboolean reconcile_membership(StateJob *job)
 			continue;
 		if (!active)
 		{
-			state = start_import(job, "Update project membership\n");
+			state = start_import(job, message);
 			active = TRUE;
 		}
-		import_path(&state, path, NULL, FALSE);
+		insight_version_set(&state, path, NULL, FALSE);
 	}
-	GBytes *config = job->contents ? g_bytes_ref(job->contents) : disk_config(job->project);
+	GBytes *config = version_config(job->contents ? g_bytes_ref(job->contents) : disk_config(job->project));
 	if (config)
 	{
 		const gchar *args[] = {"show", "refs/heads/project-state:project.geany", NULL};
@@ -336,17 +279,21 @@ static gboolean reconcile_membership(StateJob *job)
 		{
 			if (!active)
 			{
-				state = start_import(job, "Update project membership\n");
+				state = start_import(job, message);
 				active = TRUE;
 			}
-			import_path(&state, "project.geany", config, FALSE);
+			insight_version_set(&state, "project.geany", config, FALSE);
 		}
 		g_clear_pointer(&old_bytes, g_bytes_unref);
 		g_bytes_unref(config);
 	}
 	g_hash_table_unref(live);
 	g_hash_table_unref(tracked);
-	return !active || close_import(&state);
+	gboolean ok = !active || insight_version_finish(&state);
+	if (ok && job->complete && !g_file_test(marker, G_FILE_TEST_IS_REGULAR))
+		ok = g_file_set_contents(marker, "", 0, NULL);
+	g_free(marker);
+	return ok;
 }
 
 #include "insight-project-git-transfer.inc"
@@ -362,21 +309,17 @@ static void run_job(gpointer data, G_GNUC_UNUSED gpointer unused)
 		for (guint attempt = 0; attempt < 2 && !ok; attempt++)
 			ok = job->transfer ? save_transfer(job) : job->saved ? save_document(job) : reconcile_membership(job);
 		if (!ok)
-			g_warning("Could not record private Git project history for %s", job->project);
+			g_warning("Could not save project history for %s", job->project);
 	}
 	job_free(job);
 }
 
-/* EN: Allocate a job for the current project if native Git is installed.
- * RU: Создаёт задачу для открытого проекта, если установлен Git. */
+/* EN: Allocate a history job for the currently open project.
+ * RU: Создаёт задачу истории для открытого проекта. */
 static StateJob *current_job(void)
 {
 	if (!app->project)
 		return NULL;
-	gchar *git = g_find_program_in_path("git");
-	if (!git)
-		return NULL;
-	g_free(git);
 	gchar *root = project_get_base_path();
 	if (!root)
 		return NULL;

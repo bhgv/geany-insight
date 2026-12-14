@@ -96,9 +96,9 @@ static void debug_save_observer_settings(const ScriptDebugWindow *view)
     g_free(path);
 }
 
-/* Locate the private Git repository for this Geany project. */
-/* Находит отдельный Git-репозиторий истории для проекта Geany. */
-static gchar *debug_observer_git_path(const ScriptDebugWindow *view)
+/* Locate the observer history for this Geany project. */
+/* Находит историю наблюдателей для проекта Geany. */
+static gchar *debug_observer_history_path(const ScriptDebugWindow *view)
 {
     if (!view->project_filename)
         return NULL;
@@ -111,40 +111,16 @@ static gchar *debug_observer_git_path(const ScriptDebugWindow *view)
     return path;
 }
 
-/* Run Git with explicit repository paths and arguments, without a shell. */
-/* Запускает Git с явным путём репозитория и аргументами без командной оболочки. */
-static gboolean debug_observer_git(const gchar *directory, const gchar *const arguments[],
-                                   gchar **output, GError **error)
+/* EN: Move the old observer database into the standard local version store.
+ * RU: Переносит прежнюю базу наблюдателей в стандартное локальное хранилище версий. */
+static void debug_adopt_observer_history(const gchar *directory)
 {
-    gchar *git_dir = g_build_filename(directory, ".git", NULL);
-    gchar *argv[24] = {"git", "--git-dir", git_dir, "--work-tree", (gchar *)directory,
-        "-c", "user.name=Geany Insight", "-c", "user.email=debugger@geany-insight.local",
-        "-c", "commit.gpgsign=false", "-c", "core.hooksPath="};
-    guint count = 0;
-    while (argv[count])
-        count++;
-    for (guint i = 0; arguments[i] && count + 1 < G_N_ELEMENTS(argv); i++)
-        argv[count++] = (gchar *)arguments[i];
-
-    gchar **environment = g_get_environ();
-    const gchar *variables[] = {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
-        "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", NULL};
-    for (guint i = 0; variables[i]; i++)
-        environment = g_environ_unsetenv(environment, variables[i]);
-    gint status = 0;
-    gchar *diagnostic = NULL;
-    gboolean ok = g_spawn_sync(directory, argv, environment, G_SPAWN_SEARCH_PATH,
-                               NULL, NULL, output, &diagnostic, &status, error);
-    if (ok && status != 0)
-    {
-        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED,
-                            diagnostic && *diagnostic ? diagnostic : "Git command failed");
-        ok = FALSE;
-    }
-    g_strfreev(environment);
-    g_free(diagnostic);
-    g_free(git_dir);
-    return ok;
+    gchar *old = g_build_filename(directory, ".git", NULL);
+    gchar *current = insight_version_path(directory);
+    if (g_file_test(old, G_FILE_TEST_IS_DIR) && !g_file_test(current, G_FILE_TEST_EXISTS))
+        g_rename(old, current);
+    g_free(current);
+    g_free(old);
 }
 
 /* Commit a condition and script together, keeping the project worktree separate. */
@@ -165,12 +141,19 @@ static gboolean debug_commit_observer_draft(const ScriptDebugWindow *view, GHash
         return FALSE;
     }
 
-    gchar *git_dir = g_build_filename(directory, ".git", NULL);
-    gboolean initialized = g_file_test(git_dir, G_FILE_TEST_IS_DIR);
-    g_free(git_dir);
-    const gchar *init[] = {"init", "--quiet", "--template=", NULL};
-    if (!initialized && !debug_observer_git(directory, init, NULL, error))
+    debug_adopt_observer_history(directory);
+    git_repository *repo = insight_version_open(directory, NULL, TRUE);
+    git_reference *head = NULL;
+    gchar *ref = NULL;
+    if (repo && git_reference_lookup(&head, repo, "HEAD") == 0)
+        ref = g_strdup(git_reference_symbolic_target(head));
+    git_reference_free(head);
+    git_repository_free(repo);
+    if (!ref)
+    {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Cannot open observer version history.");
         return FALSE;
+    }
 
     GKeyFile *settings = g_key_file_new();
     g_key_file_set_string(settings, "Observer", "Condition", condition);
@@ -178,30 +161,29 @@ static gboolean debug_commit_observer_draft(const ScriptDebugWindow *view, GHash
     debug_write_conditional_set(view, settings, points);
     gsize length;
     gchar *contents = g_key_file_to_data(settings, &length, NULL);
-    gchar *path = g_build_filename(directory, name, NULL);
-    GFile *file = g_file_new_for_path(path);
-    gboolean ok = g_file_replace_contents(file, contents, length, NULL, FALSE, G_FILE_CREATE_PRIVATE,
-                                          NULL, NULL, error);
-    g_object_unref(file);
-    g_free(path);
+    gchar *spec = g_strconcat(ref, ":", name, NULL);
+    const gchar *show[] = {"show", spec, NULL};
+    gchar *previous = insight_private_git_run(directory, show, NULL);
+    gboolean ok = g_strcmp0(previous, contents) != 0;
+    if (!ok)
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_EXISTS, "This draft is already the latest version.");
+    else
+    {
+        InsightVersionSnapshot version = insight_version_begin(directory, ref, message,
+            g_get_real_time() / G_USEC_PER_SEC, FALSE, NULL);
+        GBytes *bytes = g_bytes_new(contents, length);
+        insight_version_set(&version, name, bytes, FALSE);
+        ok = insight_version_finish(&version);
+        g_bytes_unref(bytes);
+        if (!ok)
+            g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Cannot save the observer version.");
+    }
+    g_free(previous);
+    g_free(spec);
+    g_free(ref);
     g_free(contents);
     g_key_file_unref(settings);
-    if (!ok)
-        return FALSE;
-
-    const gchar *status_args[] = {"status", "--porcelain", "--", name, NULL};
-    gchar *status = NULL;
-    ok = debug_observer_git(directory, status_args, &status, error);
-    if (ok && (!status || !*status))
-    {
-        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_EXISTS, "This draft is already the latest version.");
-        ok = FALSE;
-    }
-    g_free(status);
-    const gchar *add[] = {"add", "--", name, NULL};
-    const gchar *commit[] = {"commit", "--quiet", "--only", "-m", message, "--", name, NULL};
-    return ok && debug_observer_git(directory, add, NULL, error) &&
-        debug_observer_git(directory, commit, NULL, error);
+    return ok;
 }
 
 /* Select a revision for this language and read its committed draft. */
@@ -209,24 +191,16 @@ static gboolean debug_commit_observer_draft(const ScriptDebugWindow *view, GHash
 static GKeyFile *debug_choose_observer_revision(GtkWindow *parent, const gchar *directory,
                                                 const gchar *name, GError **error)
 {
-    gchar *git_dir = g_build_filename(directory, ".git", NULL);
-    gboolean initialized = g_file_test(git_dir, G_FILE_TEST_IS_DIR);
-    g_free(git_dir);
-    if (!initialized)
+    debug_adopt_observer_history(directory);
+    const gchar *history[] = {"log", "--format=%H%x09%s", "--max-count=100", "HEAD", "--", name, NULL};
+    gchar *output = insight_private_git_run(directory, history, NULL);
+    if (!output)
     {
-        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "No observer commits for this project.");
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "No observer versions for this project.");
         return NULL;
     }
 
-    const gchar *history[] = {"log", "--format=%H%x09%s", "-n", "100", "--", name, NULL};
-    gchar *output = NULL;
-    if (!debug_observer_git(directory, history, &output, error))
-    {
-        g_free(output);
-        return NULL;
-    }
-
-    GtkWidget *dialog = gtk_dialog_new_with_buttons("Observer Git History", parent,
+    GtkWidget *dialog = gtk_dialog_new_with_buttons("Observer Version History", parent,
         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel", GTK_RESPONSE_CANCEL,
         "_Load Draft", GTK_RESPONSE_ACCEPT, NULL);
     GtkWidget *choices = gtk_combo_box_text_new();
@@ -250,7 +224,7 @@ static GKeyFile *debug_choose_observer_revision(GtkWindow *parent, const gchar *
     g_free(output);
     GKeyFile *settings = NULL;
     if (!count)
-        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "No observer commits for this language.");
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "No observer versions for this language.");
     else
     {
         gtk_combo_box_set_active(GTK_COMBO_BOX(choices), 0);
@@ -260,13 +234,15 @@ static GKeyFile *debug_choose_observer_revision(GtkWindow *parent, const gchar *
             const gchar *revision = gtk_combo_box_get_active_id(GTK_COMBO_BOX(choices));
             gchar *object = g_strdup_printf("%s:%s", revision, name);
             const gchar *show[] = {"show", object, NULL};
-            gchar *contents = NULL;
-            if (debug_observer_git(directory, show, &contents, error))
+            gchar *contents = insight_private_git_run(directory, show, NULL);
+            if (contents)
             {
                 settings = g_key_file_new();
                 if (!g_key_file_load_from_data(settings, contents, -1, G_KEY_FILE_NONE, error))
                     g_clear_pointer(&settings, g_key_file_unref);
             }
+            else
+                g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "Observer draft is unavailable.");
             g_free(contents);
             g_free(object);
         }

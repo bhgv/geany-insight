@@ -35,7 +35,7 @@ Open **AI project changes…** on the main toolbar to find previous applications
 
 Each applied batch becomes a commit on `ai-changes` in the project's private bare Git repository. The commit stores the request and before/after snapshots. The same repository's `project-state` branch records initial on-disk project members, file additions and removals found by project scans, and the exact bytes from saves in the editor.
 
-The private repository is stored next to the index in `insight/projects/<project-id>.pdb.history/history.git` under the editor profile. It uses no working tree or remote. Project files can also be tracked in their own Git repository. Project-state history requires an installed Git. AI changes fall back to local snapshot records if Git is unavailable.
+Version history belongs to the project database in the editor profile. Geany records saves, project membership, AI changes and isolated revisions in process. Older projects get an initial snapshot of their current membership the first time they are opened. Project files can also be tracked in their own repository.
 
 Name the languages and filenames you want in the request, for example `src/main.c`, `tools/check.py` and `scripts/init.lua`. The editor detects the file type from each generated name.
 

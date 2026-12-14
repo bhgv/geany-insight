@@ -103,11 +103,11 @@ static gboolean capture_working(PreviewJob *job, const gchar *tree, const gchar 
 {
 	GHashTable *paths = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 	const gchar *args[] = {"ls-files", "-z", "--", "files", NULL};
-	GSubprocess *child = insight_private_git_worktree(job->directory, tree, args,
+	InsightVersionOperation *child = insight_private_git_worktree(job->directory, tree, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	GBytes *output = NULL;
-	gboolean ok = child && g_subprocess_communicate(child, NULL, cancel, &output, NULL, NULL) &&
-		g_subprocess_get_successful(child);
+	gboolean ok = child && insight_version_communicate(child, NULL, cancel, &output, NULL, NULL) &&
+		insight_version_status(child) == 0;
 	if (ok)
 	{
 		gsize size;

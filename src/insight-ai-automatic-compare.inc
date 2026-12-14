@@ -123,11 +123,11 @@ static void pair_paths(Report *report, GtkComboBoxText *combo, const gchar *left
 	if (!insight_private_git_object_id(left) || !insight_private_git_object_id(right))
 		return;
 	const gchar *argv[] = {"diff", "--no-renames", "--name-only", "-z", left, right, "--", "files", NULL};
-	GSubprocess *child = insight_private_git_spawn(report->directory, argv,
+	InsightVersionOperation *child = insight_private_git_spawn(report->directory, argv,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	GBytes *output = NULL;
-	if (child && g_subprocess_communicate(child, NULL, NULL, &output, NULL, NULL) &&
-		g_subprocess_get_successful(child))
+	if (child && insight_version_communicate(child, NULL, NULL, &output, NULL, NULL) &&
+		insight_version_status(child) == 0)
 	{
 		gsize size;
 		const gchar *bytes = g_bytes_get_data(output, &size);

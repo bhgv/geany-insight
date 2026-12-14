@@ -196,8 +196,8 @@ def run(options):
 # EN: Register a verified commit in Geany's private experiment catalogue and own its attached worktree.
 # RU: Регистрирует проверенный commit в списке экспериментов Geany и создаёт привязанную рабочую копию.
 def register(root, commit, base, label):
-    if root.name != 'history.git' or git(root, 'rev-parse', '--is-bare-repository') != b'true\n':
-        raise ValueError('Registration requires the Geany project history.git directory.')
+    if root.name not in {'versions', 'history.git'} or git(root, 'rev-parse', '--is-bare-repository') != b'true\n':
+        raise ValueError('Registration requires the Geany project version store.')
     if not label.strip() or len(label) > 96 or any(character in label for character in '\r\n\0'):
         raise ValueError('Use a single-line experiment label of up to 96 characters.')
     identity = str(uuid4())
@@ -283,7 +283,7 @@ def main(argv):
     combine_parser.add_argument('--patch', type=Path, action='append', default=[])
     target = combine_parser.add_mutually_exclusive_group(required=True)
     target.add_argument('--branch')
-    target.add_argument('--register', help='Register a named Geany experiment in a private history.git')
+    target.add_argument('--register', help='Register a named Geany experiment in the project version store')
     options = parser.parse_args(argv)
     options.root = options.root.resolve(strict=True)
     if options.out.exists() or not options.out.parent.is_dir():

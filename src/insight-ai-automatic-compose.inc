@@ -65,10 +65,10 @@ static void compose_add_trial(Report *report, const gchar *base, const gchar *ti
 	GtkListStore *model, GPtrArray *basket, GHashTable *originals)
 {
 	const gchar *args[] = {"diff", "--diff-filter=M", "--no-renames", "--name-only", "-z", base, tip, "--", "files", NULL};
-	GSubprocess *child = insight_private_git_spawn(report->directory, args,
+	InsightVersionOperation *child = insight_private_git_spawn(report->directory, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	GBytes *output = NULL;
-	if (child && g_subprocess_communicate(child, NULL, NULL, &output, NULL, NULL) && g_subprocess_get_successful(child))
+	if (child && insight_version_communicate(child, NULL, NULL, &output, NULL, NULL) && insight_version_status(child) == 0)
 	{
 		gsize size;
 		const gchar *bytes = g_bytes_get_data(output, &size);

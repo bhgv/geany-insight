@@ -57,6 +57,8 @@ if MINGW
 endif
 
 dist-hook:
+	$(MKDIR_P) "$(distdir)/external/libgit2"
+	cd "$(srcdir)/external/libgit2" && tar --exclude=.git -cf - . | tar -xf - -C "$(abs_distdir)/external/libgit2"
 	cp -R "$(srcdir)/styles" "$(srcdir)/fonts" "$(distdir)/"
 	@if test -d "$(top_srcdir)/.git"; then \
 		echo '  GEN    ChangeLog'; \
@@ -1107,3 +1109,8 @@ EXTRA_DIST += insight/tests/rename_name_test.c insight/tests/semantic_rename_tes
 insightdoc_DATA += insight/docs/class-inspector.md
 dist_insightdocmedia_DATA += insight/docs/media/class-inspector.svg
 EXTRA_DIST += insight/tests/class_mro_test.c insight/tests/class_mro_oracle_test.py insight/tests/class_cpp_test.c insight/tests/class_python_test.c insight/tests/class_inspector_gui_test.c
+
+EXTRA_DIST += insight/tools/build_private_git.py
+
+insightlicensedir = $(pkgdatadir)/insight/licenses
+insightlicense_DATA = external/libgit2/COPYING

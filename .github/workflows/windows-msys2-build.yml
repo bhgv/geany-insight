@@ -44,6 +44,9 @@ jobs:
           update: true
           install: |
             mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            git
             mingw-w64-ucrt-x86_64-${{ matrix.build-tool }}
             ${{ matrix.build-tool == 'meson' && 'mingw-w64-ucrt-x86_64-jq' || '' }}
             mingw-w64-ucrt-x86_64-sccache

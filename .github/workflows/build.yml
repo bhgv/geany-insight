@@ -70,7 +70,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install --assume-yes --no-install-recommends \
-            ccache \
+            ccache cmake ninja-build \
             gettext autopoint \
             libtool \
             libgtk-3-dev libclang-dev llvm-dev \
@@ -148,7 +148,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install --assume-yes --no-install-recommends \
-            ccache \
+            ccache cmake ninja-build \
             gettext autopoint \
             libtool \
             libgtk-3-dev libclang-dev llvm-dev \

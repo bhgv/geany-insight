@@ -30,11 +30,11 @@ static gboolean patch_path(const gchar *relative)
 static gboolean regular_series(const gchar *directory, const gchar *range)
 {
 	const gchar *args[] = {"log", "--format=", "--raw", "--no-renames", "-z", "--max-count=65", range, NULL};
-	GSubprocess *child = insight_private_git_spawn(directory, args, G_SUBPROCESS_FLAGS_STDOUT_PIPE |
+	InsightVersionOperation *child = insight_private_git_spawn(directory, args, G_SUBPROCESS_FLAGS_STDOUT_PIPE |
 		G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	GBytes *output = NULL;
-	gboolean ok = child && g_subprocess_communicate(child, NULL, NULL, &output, NULL, NULL) &&
-		g_subprocess_get_successful(child);
+	gboolean ok = child && insight_version_communicate(child, NULL, NULL, &output, NULL, NULL) &&
+		insight_version_status(child) == 0;
 	if (ok)
 	{
 		gsize size;
@@ -135,17 +135,15 @@ static gchar *choose_patch_range(GtkWidget *parent, const gchar *directory, cons
  * RU: Читает до PATCH_LIMIT байт вывода Git directory для args. */
 static gchar *bounded_patch(const gchar *directory, const gchar *const *args)
 {
-	GSubprocess *child = insight_private_git_spawn(directory, args,
+	InsightVersionOperation *child = insight_private_git_spawn(directory, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	if (!child)
 		return NULL;
 	gchar *patch = g_malloc(PATCH_LIMIT + 2);
 	gsize length = 0;
-	gboolean read = g_input_stream_read_all(g_subprocess_get_stdout_pipe(child), patch, PATCH_LIMIT + 1,
+	gboolean read = g_input_stream_read_all(insight_version_stdout(child), patch, PATCH_LIMIT + 1,
 		&length, NULL, NULL) && length <= PATCH_LIMIT;
-	if (!read)
-		g_subprocess_force_exit(child);
-	gboolean ok = g_subprocess_wait_check(child, NULL, NULL) && read;
+	gboolean ok = (insight_version_status(child) == 0) && read;
 	g_object_unref(child);
 	if (ok)
 		patch[length] = '\0';

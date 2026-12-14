@@ -163,11 +163,11 @@ static void debug_configure_observer(GtkButton *button, gpointer data)
         "_Load Lua…", DEBUG_OBSERVER_LOAD, "_Reload File", DEBUG_OBSERVER_RELOAD,
         "_Save Lua As…", DEBUG_OBSERVER_SAVE, "_Cancel", GTK_RESPONSE_CANCEL,
         "_Apply", GTK_RESPONSE_ACCEPT, NULL);
-    gchar *history_path = debug_observer_git_path(view);
+    gchar *history_path = debug_observer_history_path(view);
     const gchar *history_name = view->python ? "python.conf" : "lua.conf";
     if (history_path)
     {
-        gtk_dialog_add_button(GTK_DIALOG(dialog), "_Git History…", DEBUG_OBSERVER_HISTORY);
+        gtk_dialog_add_button(GTK_DIALOG(dialog), "_Version History…", DEBUG_OBSERVER_HISTORY);
         gtk_dialog_add_button(GTK_DIALOG(dialog), "_Commit Draft…", DEBUG_OBSERVER_COMMIT);
     }
     gtk_window_set_default_size(GTK_WINDOW(dialog), history_path ? 850 : 650, 420);

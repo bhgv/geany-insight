@@ -79,7 +79,7 @@ static gchar *fixture_history_directory(void)
 static gchar *private_git_object(const gchar *object)
 {
 	gchar *history = fixture_history_directory();
-	gchar *gitdir = g_build_filename(history, "history.git", NULL);
+	gchar *gitdir = g_build_filename(history, "versions", NULL);
 	GSubprocess *git = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE,
 		NULL, "git", "--git-dir", gitdir, "show", object, NULL);
 	gchar *text = NULL;
@@ -125,6 +125,11 @@ static gboolean context_history_step(G_GNUC_UNUSED gpointer data)
 				after = g_get_monotonic_time() + G_TIME_SPAN_SECOND;
 			if (g_get_monotonic_time() < after)
 				return G_SOURCE_CONTINUE;
+			gchar *initial = private_git_object("refs/heads/project-state:files/source.c");
+			if (!initial)
+				return G_SOURCE_CONTINUE;
+			g_assert_cmpstr(initial, ==, base);
+			g_free(initial);
 			sci_set_text(source->editor->sci, "int value = 9;\n");
 			SEND(source->editor->sci, SCI_SETEMPTYSELECTION, 0, 0);
 			ai_context_at(5);

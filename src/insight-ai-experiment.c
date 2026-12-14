@@ -104,10 +104,10 @@ static GtkWidget *changed_files(AiReview *view)
 {
 	GtkListStore *model = gtk_list_store_new(1, G_TYPE_STRING);
 	const gchar *args[] = {"diff", "--no-renames", "--name-only", "-z", view->base, view->tip, "--", "files", NULL};
-	GSubprocess *child = insight_private_git_spawn(view->directory, args,
+	InsightVersionOperation *child = insight_private_git_spawn(view->directory, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	GBytes *output = NULL;
-	if (child && g_subprocess_communicate(child, NULL, NULL, &output, NULL, NULL) && g_subprocess_get_successful(child))
+	if (child && insight_version_communicate(child, NULL, NULL, &output, NULL, NULL) && insight_version_status(child) == 0)
 	{
 		gsize length;
 		const gchar *bytes = g_bytes_get_data(output, &length);

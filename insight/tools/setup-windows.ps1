@@ -43,7 +43,7 @@ Geany Insight Windows x64 toolchain bootstrap
 From a repository checkout: build.cmd -BuildEditor
 -UseCheckout defaults SourceDir to the checkout containing this script.
 Default: show the location chooser, then install/update MSYS2 UCRT64 and Meson build tools for internal Clang.
--FetchSources also clones the editor and initializes external/llvm-project.
+-FetchSources also clones the editor and initializes the version engine and internal LLVM sources.
 -Jobs defaults to 0 (automatic); pass a positive value to set the build job limit.
 -BuildEditor builds Icarus Verilog from pinned sources and logs output under RootDir\logs.
 -DownloadBundle PATH prepares all editor sources and tools for transfer, without compiling.
@@ -373,7 +373,11 @@ if [ "$INSIGHT_BOOTSTRAP_INTERNAL" = 1 ] && [ ! -f "$source_dir/external/llvm-pr
     printf '%s\n' '[Sources] Downloading internal LLVM/Clang'
     git -C "$source_dir" submodule update --progress --init --depth 1 -- external/llvm-project
 fi
-# Never pull/reset an existing checkout or overwrite initialized Clang sources.
+if [ ! -f "$source_dir/external/libgit2/CMakeLists.txt" ]; then
+    printf '%s\n' '[Sources] Downloading embedded version engine'
+    git -C "$source_dir" submodule update --progress --init --depth 1 -- external/libgit2
+fi
+# Never pull/reset an existing checkout or overwrite initialized sources.
 git -C "$source_dir" rev-parse HEAD
 '@
         }

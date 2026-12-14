@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 
 from build_external_slang import DEPS, PIN as SLANG_PIN, prepare as prepare_slang
 from build_external_clang import PIN as CLANG_PIN
+from build_private_git import PIN as VERSION_PIN, prepare as prepare_version
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,7 +48,7 @@ def revision(source):
 # EN: Check every required local dependency in source and the pinned archive in cache.
 # RU: Проверяет локальные зависимости в source и закреплённый архив в cache.
 def validate(source, cache, provider):
-    paths = [(source / 'external/slang', SLANG_PIN)]
+    paths = [(source / 'external/slang', SLANG_PIN), (source / 'external/libgit2', VERSION_PIN)]
     paths.extend((source / 'external/slang-deps' / name, pin) for name, (_, pin) in DEPS.items())
     if provider == 'internal':
         paths.append((source / 'external/llvm-project', CLANG_PIN))
@@ -149,6 +150,7 @@ def archive_sources(source, archive):
 # EN: Collect downloads into bundle; export source repos with no absolute submodule links.
 # RU: Собирает загрузки в bundle, экспортируя репозитории без абсолютных ссылок подмодулей.
 def prepare(bundle, cache, provider):
+    prepare_version(ROOT)
     prepare_slang(ROOT / 'external/slang', ROOT / 'external/slang-deps')
     archive = simulator_archive(cache)
     validate(ROOT, cache, provider)
@@ -157,10 +159,10 @@ def prepare(bundle, cache, provider):
         exported = Path(temporary) / 'source'
         clone(ROOT, exported)
         snapshot_changes(ROOT, exported, (
-            'external/slang', 'external/slang-deps', 'external/llvm-project'))
+            'external/slang', 'external/slang-deps', 'external/llvm-project', 'external/libgit2'))
         manifest = json.loads((ROOT / 'insight/tools/windows-toolchain.json').read_text(encoding='utf-8'))
         run(['git', '-C', exported, 'remote', 'set-url', 'origin', manifest['repository']])
-        dependencies = ['external/slang'] + ['external/slang-deps/' + name for name in DEPS]
+        dependencies = ['external/slang', 'external/libgit2'] + ['external/slang-deps/' + name for name in DEPS]
         if provider == 'internal':
             dependencies.append('external/llvm-project')
         for relative in dependencies:

@@ -4,13 +4,14 @@
 #include "geany.h"
 #include "insight-experiment-environment.h"
 #include "insight-experiment-git.h"
+#include "insight-version-store.h"
 #include "insight-i18n.h"
 #include "ui_utils.h"
 #include <string.h>
 
 static const gchar *const environment_names[] = {"LANG", "LC_ALL", "CC", "CXX", "CFLAGS", "CXXFLAGS",
 	"PATH", "PYTHONPATH", "JAVA_HOME", "SDKROOT", "SWIFT_EXEC"};
-static const gchar *const tools_names[] = {"git", "cc", "c++", "make", "cmake", "ninja", "python3", "gdb", "node", "npm", "swift", "lldb", "chromium"};
+static const gchar *const tools_names[] = {"cc", "c++", "make", "cmake", "ninja", "python3", "gdb", "node", "npm", "swift", "lldb", "chromium"};
 static const gchar preferences[] = "beec034f-3b3b-4eea-8ec4-72175b08345b";
 
 typedef struct
@@ -106,6 +107,13 @@ GKeyFile *insight_check_environment_capture(const gchar *directory, GCancellable
 		}
 	}
 	g_clear_pointer(&policy, g_key_file_unref);
+	int major, minor, patch;
+	if (git_libgit2_version(&major, &minor, &patch) == 0)
+	{
+		gchar *version = g_strdup_printf("Embedded version engine %d.%d.%d", major, minor, patch);
+		g_key_file_set_string(profile, "tools", "version-engine", version);
+		g_free(version);
+	}
 	for (guint n = 0; n < G_N_ELEMENTS(tools_names) && !g_cancellable_is_cancelled(cancel); n++)
 	{
 		gchar *version = tool_version(tools_names[n]);
@@ -190,6 +198,8 @@ void insight_check_environment_show(GtkWidget *parent, const gchar *directory, c
 	else
 	{
 		g_string_append_printf(text, "\n%s\n", insight_tr("Tool versions"));
+		const gchar *engine[] = {"version-engine"};
+		profile_group(text, record, previous, "tools", engine, G_N_ELEMENTS(engine));
 		profile_group(text, record, previous, "tools", tools_names, G_N_ELEMENTS(tools_names));
 		g_string_append_printf(text, "\n%s\n", insight_tr("Recorded environment"));
 		profile_group(text, record, previous, "environment", environment_names, G_N_ELEMENTS(environment_names));

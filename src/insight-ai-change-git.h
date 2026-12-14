@@ -6,9 +6,17 @@
 
 #include <gio/gio.h>
 
-GSubprocess *insight_private_git_spawn(const gchar *directory, const gchar *const *args, GSubprocessFlags flags);
-GSubprocess *insight_private_git_worktree(const gchar *directory, const gchar *worktree,
+typedef GObject InsightVersionOperation;
+
+InsightVersionOperation *insight_private_git_spawn(const gchar *directory, const gchar *const *args, GSubprocessFlags flags);
+InsightVersionOperation *insight_private_git_worktree(const gchar *directory, const gchar *worktree,
 	const gchar *const *args, GSubprocessFlags flags);
+gboolean insight_version_communicate(InsightVersionOperation *handle, GBytes *input, GCancellable *cancel,
+	GBytes **output, GBytes **diagnostic, GError **error);
+gboolean insight_version_communicate_utf8(InsightVersionOperation *handle, const gchar *input, GCancellable *cancel,
+	gchar **output, gchar **diagnostic, GError **error);
+GInputStream *insight_version_stdout(InsightVersionOperation *handle);
+gint insight_version_status(InsightVersionOperation *handle);
 gchar *insight_private_git_run(const gchar *directory, const gchar *const *args, const gchar *input);
 gboolean insight_private_git_object_id(const gchar *text);
 gboolean insight_private_git_ensure(const gchar *directory);

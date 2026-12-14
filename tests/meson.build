@@ -846,8 +846,8 @@ test('Insight native console AI and guarded review GUI', console_ai_test, args: 
 test('Insight compatible AI protocol', find_program('python3'), args: [meson.project_source_root() / 'insight/tests/ai_client_test.py'], timeout: 30)
 
 ai_change_git_test = executable('test_insight_ai_change_git', '../insight/tests/ai_change_git_test.c',
- '../src/insight-ai-change-git.c', dependencies: deps, c_args: ['-UNDEBUG'])
-test('Insight private AI Git history preserves external repositories', ai_change_git_test)
+ '../src/insight-ai-change-git.c', '../src/insight-version-store.c', '../src/insight-version-query.c', '../src/insight-version-worktree.c', '../src/insight-version-history.c', '../src/insight-version-diff.c', '../src/insight-version-patch.c', dependencies: deps + [private_git_dep], c_args: ['-UNDEBUG'])
+test('Insight embedded version history and isolated repositories', ai_change_git_test)
 
 ai_edit_session_test = executable('test_insight_ai_edit_session', '../insight/tests/ai_edit_session_test.c', '../insight/desktop/ai_edit_session.c', include_directories: include_directories('../insight/desktop'), dependencies: deps, c_args: ['-UNDEBUG'])
 test('Insight cumulative AI edits and prompt usage', ai_edit_session_test)

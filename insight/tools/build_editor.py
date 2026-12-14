@@ -147,7 +147,7 @@ def plan(args, root=ROOT):
 def prerequisites(args):
     if args.slang_only:
         return  # The slang builder performs its own compiler / CMake checks.
-    tools = ['pkg-config']
+    tools = ['pkg-config', 'cmake', 'ninja']
     for variable, fallback in (('CC', 'cc'), ('CXX', 'c++')):
         compiler = shlex.split(os.environ.get(variable, fallback), posix=os.name != 'nt')
         if not compiler:
@@ -156,7 +156,7 @@ def prerequisites(args):
     if args.backend == 'autotools':
         tools += ['sh', 'autoreconf', 'autoconf', 'automake', 'autopoint', 'make']
     else:
-        tools += ['meson', 'ninja']
+        tools.append('meson')
     if args.install:
         tools += [simulator_shell(), 'curl', 'tar', 'make', 'bison', 'flex', 'gperf', 'rsync', 'patch']
     missing = [tool for tool in tools if not shutil.which(tool)]

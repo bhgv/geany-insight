@@ -120,7 +120,7 @@ static gboolean check_replay_environment(G_GNUC_UNUSED gpointer data)
 		return G_SOURCE_CONTINUE;
 	gchar *text = report_diff_text(dialog, "insight-check-environment-text");
 	g_assert_nonnull(strstr(text, "Tool versions"));
-	g_assert_nonnull(strstr(text, "git version"));
+	g_assert_nonnull(strstr(text, "Embedded version engine"));
 	g_assert_nonnull(strstr(text, "Recorded environment"));
 	g_free(text);
 	gtk_dialog_response(GTK_DIALOG(dialog), GTK_RESPONSE_CLOSE);

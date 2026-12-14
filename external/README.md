@@ -110,3 +110,15 @@ Fresh Autotools/Meson configurations prepare missing internal SDKs automatically
 3.10 / GCC 7 compatibility build and a native two-file elaboration probe.
 It does not enable a slang editor backend. See [EN](../insight/docs/en/slang.md)
 and [RU](../insight/docs/ru/slang.md) for the version tradeoffs and scope.
+
+## Local version engine
+
+`libgit2/` is the editable, pinned source used by the project's local version
+store. Both editor build systems build it as a static library with CMake and Ninja.
+The bootstrap initializes the source submodule if needed. Local source edits are
+preserved, and an initialized checkout can be built offline.
+
+The embedded build includes the object database, indexes, worktrees, revision
+walking, diff and merge code. SSH, HTTPS, tests and the upstream CLI are disabled. The editor uses only
+local operations from this library. Opening a project, recording a save or comparing experiments
+does not start a child process.

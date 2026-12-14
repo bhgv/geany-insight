@@ -98,6 +98,7 @@ class OfflineBundle(unittest.TestCase):
         cache = self.root / 'cache'
         pin = repository(source / 'external/slang')
         dep_pin = repository(source / 'external/slang-deps/dep')
+        version_pin = repository(source / 'external/libgit2')
         cache.mkdir()
         archive = cache / 'iverilog-13.0.tar.gz'
         archive.write_bytes(b'verified fixture')
@@ -106,6 +107,7 @@ class OfflineBundle(unittest.TestCase):
         metadata.write_text(json.dumps({'iverilog': {
             'version': '13.0', 'sha256': bundle.digest(archive)}}))
         with patch.object(bundle, 'SLANG_PIN', pin), patch.object(
+                bundle, 'VERSION_PIN', version_pin), patch.object(
                 bundle, 'DEPS', {'dep': ('unused', dep_pin)}):
             self.assertEqual(bundle.validate(source, cache, 'disabled'), archive)
             archive.write_bytes(b'corrupt')
@@ -141,6 +143,7 @@ class OfflineBundle(unittest.TestCase):
         repository(source)
         pin = repository(source / 'external/slang')
         dep_pin = repository(source / 'external/slang-deps/dep')
+        version_pin = repository(source / 'external/libgit2')
         cache = self.root / 'cache'
         cache.mkdir()
         archive = cache / 'iverilog-13.0.tar.gz'
@@ -160,6 +163,7 @@ class OfflineBundle(unittest.TestCase):
         output.mkdir()
         with patch.object(bundle, 'ROOT', source), patch.object(bundle, 'SLANG_PIN', pin), patch.object(
                 bundle, 'DEPS', {'dep': ('unused', dep_pin)}), patch.object(
+                bundle, 'VERSION_PIN', version_pin), patch.object(bundle, 'prepare_version'), patch.object(
                 bundle, 'prepare_slang'), patch.dict(os.environ, {'GIT_ALLOW_PROTOCOL': 'file'}):
             bundle.prepare(output, cache, 'disabled')
         remove_fixture(source)
@@ -167,6 +171,7 @@ class OfflineBundle(unittest.TestCase):
         restored.mkdir()
         subprocess.check_call(['tar', '-xzf', str(output / 'sources.tar.gz'), '-C', str(restored)])
         with patch.object(bundle, 'SLANG_PIN', pin), patch.object(
+                bundle, 'VERSION_PIN', version_pin), patch.object(
                 bundle, 'DEPS', {'dep': ('unused', dep_pin)}):
             self.assertEqual(bundle.validate(restored, output, 'disabled'), output / archive.name)
 

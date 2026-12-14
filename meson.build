@@ -27,6 +27,21 @@ if host_machine.system() != 'windows'
  deps += dependency('gio-unix-2.0', version: '>= 2.56')
 endif
 
+private_git_build = run_command(find_program('python3'),
+  meson.current_source_dir() / 'insight/tools/build_private_git.py',
+  meson.current_build_dir(), '--cc', ' '.join(cc.cmd_array()), '--system', host_machine.system(), check: false)
+if private_git_build.returncode() != 0
+ error(private_git_build.stderr())
+endif
+private_git_args = [private_git_build.stdout().strip()]
+if host_machine.system() == 'windows'
+ private_git_args += ['-lws2_32', '-lsecur32', '-Wl,--exclude-libs,libgit2.a']
+elif host_machine.system() == 'linux'
+ private_git_args += ['-lrt', '-Wl,--exclude-libs,libgit2.a']
+endif
+private_git_dep = declare_dependency(include_directories: include_directories('external/libgit2/include'),
+  link_args: private_git_args)
+
 glib = deps[0]
 gtk = deps[2]
 
@@ -1019,7 +1034,7 @@ libgeany = shared_library('geany',
 	'src/insight-java.c', 'src/insight-java.h',
 	'src/insight-swift-language.c', 'src/insight-swift-language.h',
 	'src/insight-ai-drafts.c', 'src/insight-ai-draft-manager.c', 'src/insight-ai-apply.c', 'src/insight-ai-relations.c', 'src/insight-ai-relation-links.c',
-	'src/insight-ai-changes.c', 'src/insight-ai-change-git.c', 'src/insight-project-git.c', 'src/insight-ai-editor-popup.c',
+	'src/insight-ai-changes.c', 'src/insight-ai-change-git.c', 'src/insight-version-store.c', 'src/insight-version-query.c', 'src/insight-version-worktree.c', 'src/insight-version-history.c', 'src/insight-version-diff.c', 'src/insight-version-patch.c', 'src/insight-project-git.c', 'src/insight-ai-editor-popup.c',
 	'src/insight-ai-project.c', 'src/insight-ai-workspace.c', 'src/insight-ai-diagnostics.c',
 	'src/insight-source-variants.c', 'src/insight-source-variant-git.c', 'src/insight-ai-actions.c', 'src/insight-ai-source-graph.c', 'src/insight-ai-work-report.c',
 	'src/insight-experiments.c', 'src/insight-experiment-git.c', 'src/insight-experiment-run.c', 'src/insight-experiment-audit.c',
@@ -1138,7 +1153,7 @@ libgeany = shared_library('geany',
 	c_args: geany_cflags + [ '-DG_LOG_DOMAIN="Geany"' ],
  cpp_args: basic_cflags + (clang_cpp_enabled ? cxx.get_supported_arguments(['-fno-rtti']) : []),
 	include_directories: [iscintilla, include_directories('insight/core', 'insight/desktop')],
-	dependencies: [dep_tagmanager, dep_ctags, dep_scintilla] + deps + win_deps + osx_deps,
+	dependencies: [dep_tagmanager, dep_ctags, dep_scintilla, private_git_dep] + deps + win_deps + osx_deps,
 	install: true
 )
 dep_libgeany = declare_dependency(
@@ -1284,6 +1299,8 @@ install_subdir('insight/examples/browser-recovery', install_dir: cdata.get('GEAN
 install_subdir('insight/examples/browser-delivery', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'examples')
 
 install_subdir('insight/locale', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight')
+install_data('external/libgit2/COPYING', rename: 'libgit2-COPYING',
+  install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'licenses')
 install_subdir('insight/docs/media', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'docs')
 install_subdir('insight/docs/en', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'docs')
 install_subdir('insight/docs/ru', install_dir: cdata.get('GEANY_DATA_DIR') / 'insight' / 'docs')

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* EN: Locate the first reproducibly bad revision using a private Git bisect worktree.
- * RU: Ищет первую воспроизводимо сбойную версию через git bisect в отдельной копии. */
+/* EN: Locate the first reproducibly bad revision by searching the saved first-parent chain.
+ * RU: Ищет первую воспроизводимо сбойную версию по сохранённой цепочке первых родителей. */
 #include "geany.h"
 #include "insight-ai-automatic.h"
 #include "insight-ai-investigation.h"
@@ -94,104 +94,57 @@ static const gchar *classify(Bisect *job, const gchar *commit, GCancellable *can
 	return result;
 }
 
-/* EN: Check that good is on bad's first-parent chain inside directory, with no external Git access.
- * RU: Проверяет, что good лежит на цепочке первых родителей bad внутри directory. */
-static gboolean on_first_parent(const gchar *directory, const gchar *good, const gchar *bad)
-{
-	const gchar *args[] = {"rev-list", "--first-parent", "--max-count=10000", bad, NULL};
-	gchar *text = insight_private_git_run(directory, args, NULL);
-	gchar **rows = g_strsplit(text ? text : "", "\n", -1);
-	gboolean found = g_strv_contains((const gchar *const *)rows, good) && strcmp(good, bad);
-	g_strfreev(rows);
-	g_free(text);
-	return found;
-}
-
-/* EN: Parse the first-bad record emitted in log by git bisect.
- * RU: Извлекает запись о первом сбойном коммите из журнала log git bisect. */
-static gchar *first_bad(const gchar *log)
-{
-	gchar **lines = g_strsplit(log ? log : "", "\n", -1);
-	gchar *result = NULL;
-	for (guint n = 0; lines[n]; n++)
-	{
-		if (!g_str_has_prefix(lines[n], "# first "))
-			continue;
-		const gchar *left = strchr(lines[n], '['), *right = left ? strchr(left, ']') : NULL;
-		gchar *candidate = right ? g_strndup(left + 1, right - left - 1) : NULL;
-		if (insight_private_git_object_id(candidate))
-		{
-			result = candidate;
-			break;
-		}
-		g_free(candidate);
-	}
-	g_strfreev(lines);
-	return result;
-}
-
-/* EN: Run git bisect for data in one private worktree, preserving ambiguity and cancellation in the log.
- * RU: Запускает git bisect для data в отдельной копии и сохраняет неопределённость и отмену в журнале. */
+/* EN: Search the saved chain between verified endpoints, retaining ambiguity if skipped revisions hide the boundary.
+ * RU: Ищет границу между проверенными версиями. Сохраняет неопределённость, если пропуски скрывают границу. */
 static void bisect_worker(GTask *task, G_GNUC_UNUSED gpointer object, gpointer data, GCancellable *cancel)
 {
 	Bisect *job = data;
 	const gchar *directory = job->recipe->directory;
-	gchar *id = g_uuid_string_random();
-	gchar *tree = insight_experiment_worktree(directory, id, TRUE);
-	gboolean checked = FALSE;
-	if (!on_first_parent(directory, job->good, job->bad))
+	const gchar *args[] = {"rev-list", "--first-parent", "--max-count=10000", job->bad, NULL};
+	gchar *chain = insight_private_git_run(directory, args, NULL);
+	gchar **rows = g_strsplit(chain ? chain : "", "\n", -1);
+	guint good = 0, bad = 0;
+	while (rows[good] && strcmp(rows[good], job->good))
+		good++;
+	if (good == 0 || !rows[good])
 		g_string_append(job->journal, "The good revision must be on the bad revision's first-parent history.\n");
 	else if (strcmp(classify(job, job->good, cancel), "good") || strcmp(classify(job, job->bad, cancel), "bad"))
 		g_string_append(job->journal, "The selected good and bad endpoints did not reproduce consistently.\n");
 	else
-		checked = insight_experiment_checkout(directory, id, job->bad);
-	if (checked)
 	{
-		const gchar *start[] = {"bisect", "start", "--first-parent", "--no-checkout", job->bad, job->good, NULL};
-		const gchar *history[] = {"bisect", "log", NULL};
-		gchar *started = insight_experiment_worktree_run(directory, tree, start);
-		for (guint n = 0; started && n < 128 && !g_cancellable_is_cancelled(cancel); n++)
+		gboolean *skipped = g_new0(gboolean, good + 1);
+		for (guint n = 0; good > bad + 1 && n < 128 && !g_cancellable_is_cancelled(cancel); n++)
 		{
-			gchar *log = insight_experiment_worktree_run(directory, tree, history);
-			job->culprit = first_bad(log);
-			if (job->culprit)
+			guint middle = bad + (good - bad) / 2, candidate = middle;
+			while (candidate < good && skipped[candidate])
+				candidate++;
+			if (candidate == good)
 			{
-				g_string_append_printf(job->journal, "\n%s", log);
-				g_free(log);
-				break;
+				candidate = middle;
+				while (candidate > bad && skipped[candidate])
+					candidate--;
+				if (candidate == bad)
+					break;
 			}
-			g_free(log);
-			const gchar *where[] = {"rev-parse", "--verify", "BISECT_HEAD", NULL};
-			gchar *commit = insight_experiment_worktree_run(directory, tree, where);
-			if (!commit || !insight_private_git_object_id(g_strstrip(commit)))
-			{
-				g_free(commit);
-				break;
-			}
-			const gchar *outcome = classify(job, commit, cancel);
-			const gchar *mark[] = {"bisect", outcome, commit, NULL};
-			g_free(started);
-			started = !g_cancellable_is_cancelled(cancel) ? insight_experiment_worktree_run(directory, tree, mark) : NULL;
-			g_free(commit);
+			const gchar *outcome = classify(job, rows[candidate], cancel);
+			if (!strcmp(outcome, "good"))
+				good = candidate;
+			else if (!strcmp(outcome, "bad"))
+				bad = candidate;
+			else
+				skipped[candidate] = TRUE;
 		}
-		g_free(started);
-		if (!job->culprit)
-		{
-			gchar *log = insight_experiment_worktree_run(directory, tree, history);
-			if (log)
-				g_string_append_printf(job->journal, "\n%s", log);
-			g_free(log);
-		}
-		if (job->culprit && strcmp(classify(job, job->culprit, cancel), "bad"))
-			g_clear_pointer(&job->culprit, g_free);
-		const gchar *end[] = {"bisect", "reset", NULL};
-		g_free(insight_experiment_worktree_run(directory, tree, end));
-		insight_experiment_remove_checkout(directory, id);
+		if (good == bad + 1 && !strcmp(classify(job, rows[bad], cancel), "bad"))
+			job->culprit = g_strdup(rows[bad]);
+		g_free(skipped);
 	}
+	g_strfreev(rows);
+	g_free(chain);
 	if (!job->culprit)
 		g_string_append(job->journal, "\nNo unique reproducible first-bad revision was found.\n");
 	if (job->evidence)
 		g_string_append_printf(job->journal, "\n%s", job->evidence);
+	gchar *id = g_uuid_string_random();
 	GKeyFile *result = g_key_file_new();
 	g_key_file_set_string(result, "search", "good", job->good);
 	g_key_file_set_string(result, "search", "bad", job->bad);
@@ -200,7 +153,6 @@ static void bisect_worker(GTask *task, G_GNUC_UNUSED gpointer object, gpointer d
 		g_key_file_set_string(result, "search", "commit", job->culprit);
 	insight_experiment_store(directory, "automatic-bisect", id, result);
 	g_key_file_unref(result);
-	g_free(tree);
 	g_free(id);
 	g_task_return_boolean(task, job->culprit != NULL);
 }
@@ -211,10 +163,10 @@ static void bisect_files(Bisect *job)
 {
 	gchar *parent = g_strconcat(job->culprit, "^1", NULL);
 	const gchar *args[] = {"diff", "--name-only", "-z", parent, job->culprit, "--", "files", NULL};
-	GSubprocess *child = insight_private_git_spawn(job->recipe->directory, args,
+	InsightVersionOperation *child = insight_private_git_spawn(job->recipe->directory, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	GBytes *output = NULL;
-	if (child && g_subprocess_communicate(child, NULL, NULL, &output, NULL, NULL) && g_subprocess_get_successful(child))
+	if (child && insight_version_communicate(child, NULL, NULL, &output, NULL, NULL) && insight_version_status(child) == 0)
 	{
 		gsize size;
 		const gchar *data = g_bytes_get_data(output, &size);

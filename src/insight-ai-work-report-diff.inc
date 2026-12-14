@@ -36,7 +36,7 @@ static gboolean report_read_snapshot(ReportDiff *job, guint side, GCancellable *
 		return TRUE;
 	gchar *object = g_strconcat(job->revisions[side], ":files/", job->path, NULL);
 	const gchar *args[] = {"cat-file", "blob", object, NULL};
-	GSubprocess *child = insight_private_git_spawn(job->directory, args,
+	InsightVersionOperation *child = insight_private_git_spawn(job->directory, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	g_free(object);
 	if (!child)
@@ -44,11 +44,9 @@ static gboolean report_read_snapshot(ReportDiff *job, guint side, GCancellable *
 
 	gchar *text = g_malloc(REPORT_DIFF_LIMIT + 2);
 	gsize length = 0;
-	gboolean read = g_input_stream_read_all(g_subprocess_get_stdout_pipe(child), text,
+	gboolean read = g_input_stream_read_all(insight_version_stdout(child), text,
 		REPORT_DIFF_LIMIT + 1, &length, cancel, NULL);
-	if (!read || length > REPORT_DIFF_LIMIT)
-		g_subprocess_force_exit(child);
-	gboolean ok = g_subprocess_wait_check(child, NULL, NULL) && read && length <= REPORT_DIFF_LIMIT &&
+	gboolean ok = (insight_version_status(child) == 0) && read && length <= REPORT_DIFF_LIMIT &&
 		!memchr(text, 0, length) && g_utf8_validate(text, length, NULL);
 	g_object_unref(child);
 	if (ok)

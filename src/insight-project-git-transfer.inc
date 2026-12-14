@@ -45,7 +45,7 @@ static gboolean save_transfer(StateJob *job)
 	for (guint n = 0; n < job->transfer->len; n++)
 	{
 		TransferEntry *entry = job->transfer->pdata[n];
-		import_path(&state, entry->path, entry->contents, entry->executable);
+		insight_version_set(&state, entry->path, entry->contents, entry->executable);
 	}
-	return close_import(&state);
+	return insight_version_finish(&state);
 }

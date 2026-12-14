@@ -14,6 +14,7 @@ EXTRA_DIST = \
 
 AM_CPPFLAGS = \
 	-I$(top_srcdir) \
+	-I$(top_srcdir)/external/libgit2/include \
 	-I$(top_srcdir)/vendor/libvterm/include \
 	-I$(top_srcdir)/scintilla/include \
 	-I$(top_srcdir)/scintilla/lexilla/include \
@@ -130,6 +131,7 @@ libgeany_la_LIBADD = \
 	$(builddir)/tagmanager/libtagmanager.la \
 	@GTK_LIBS@ \
 	$(CLANG_LIBS) \
+	$(PRIVATE_VERSION_LIBS) \
 	$(MAC_INTEGRATION_LIBS) \
 	$(INTLLIBS)
 
@@ -527,7 +529,7 @@ libgeany_la_SOURCES += \
 	insight-ai-drafts.c insight-ai-drafts.h insight-ai-draft-manager.c insight-ai-apply.c insight-ai-relations.c \
 	insight-ai-relation-links.c insight-ai-relation-links.h \
 	insight-project-git.c insight-project-git.h \
-	insight-ai-changes.c insight-ai-changes.h insight-ai-change-git.c insight-ai-change-git.h insight-ai-editor-popup.c \
+	insight-ai-changes.c insight-ai-changes.h insight-ai-change-git.c insight-ai-change-git.h insight-version-store.c insight-version-store.h insight-version-query.c insight-version-worktree.c insight-version-history.c insight-version-diff.c insight-version-patch.c insight-ai-editor-popup.c \
 	insight-ai-project.c insight-ai-project.h insight-ai-practice.inc insight-ai-workspace.c insight-ai-workspace.h \
 	insight-source-variants.c insight-source-variants.h insight-source-variant-chooser.inc insight-source-variant-git.c insight-source-variant-git.h \
 	insight-ai-actions.c insight-ai-actions.h insight-ai-source-graph.c insight-ai-work-report.c \

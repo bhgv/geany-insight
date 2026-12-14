@@ -14,17 +14,15 @@ enum { SNAPSHOT_FILES = 256, SNAPSHOT_BYTES = 32 * 1024 * 1024, SNAPSHOT_FILE_BY
 gchar *insight_graph_read_blob(const gchar *directory, const gchar *object, gsize limit, GCancellable *cancel)
 {
 	const gchar *args[] = {"cat-file", "blob", object, NULL};
-	GSubprocess *child = insight_private_git_spawn(directory, args,
+	InsightVersionOperation *child = insight_private_git_spawn(directory, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	if (!child)
 		return NULL;
 	gchar *text = g_malloc(limit + 2);
 	gsize length = 0;
-	gboolean ok = g_input_stream_read_all(g_subprocess_get_stdout_pipe(child), text, limit + 1,
+	gboolean ok = g_input_stream_read_all(insight_version_stdout(child), text, limit + 1,
 		&length, cancel, NULL) && length <= limit;
-	if (!ok)
-		g_subprocess_force_exit(child);
-	ok = g_subprocess_wait_check(child, NULL, NULL) && ok &&
+	ok = (insight_version_status(child) == 0) && ok &&
 		!memchr(text, 0, length) && g_utf8_validate(text, length, NULL);
 	g_object_unref(child);
 	if (ok)
@@ -38,13 +36,12 @@ gchar *insight_graph_read_blob(const gchar *directory, const gchar *object, gsiz
  * RU: Читает разделённый NUL вывод args в directory. cancel останавливает процесс. */
 static GBytes *snapshot_git(const gchar *directory, const gchar *const *args, GCancellable *cancel)
 {
-	GSubprocess *child = insight_private_git_spawn(directory, args,
+	InsightVersionOperation *child = insight_private_git_spawn(directory, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	GBytes *output = NULL;
-	if (child && (!g_subprocess_communicate(child, NULL, cancel, &output, NULL, NULL) ||
-		!g_subprocess_get_successful(child)))
+	if (child && (!insight_version_communicate(child, NULL, cancel, &output, NULL, NULL) ||
+		insight_version_status(child) != 0))
 	{
-		g_subprocess_force_exit(child);
 		g_clear_pointer(&output, g_bytes_unref);
 	}
 	g_clear_object(&child);

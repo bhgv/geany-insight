@@ -7,6 +7,7 @@
 #endif
 #include "geany.h"
 #include "insight-git.h"
+#include "insight-version-store.h"
 #include "insight-git-history.h"
 #include "../insight/desktop/git_project.h"
 #include "app.h"
@@ -27,7 +28,7 @@ static void job_worker(GTask *task,gpointer source,gpointer data,GCancellable *c
 {
  (void)source;GitJob *j=data;
  if(j->kind==JOB_STATUS) j->rows=insight_git_status(j->root,cancel,&j->error);
- else if(j->kind==JOB_FILES) j->rows=insight_git_files(j->root,cancel,&j->error);
+ else if(j->kind==JOB_FILES) j->rows=insight_version_external_paths(j->root,cancel,&j->error);
  else if(j->kind==JOB_ADD || j->kind==JOB_REMOVE) j->ok=insight_git_paths(j->root,j->paths,j->kind==JOB_ADD,cancel,&j->error);
  else if(j->kind==JOB_COMMIT) j->ok=insight_git_commit(j->root,j->paths,j->message,&j->error);
  else {

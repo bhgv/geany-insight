@@ -8,6 +8,7 @@
 #include "../insight/desktop/project_files.h"
 
 void insight_project_git_saved(const gchar *path, const gchar *bytes, gsize length);
+gboolean insight_project_version_has_baseline(void);
 void insight_project_git_reconcile(const GPtrArray *paths, gboolean complete);
 void insight_project_git_membership(const InsightProjectFiles *previous, const InsightProjectFiles *policy,
  const GPtrArray *known,

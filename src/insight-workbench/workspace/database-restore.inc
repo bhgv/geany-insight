@@ -183,7 +183,9 @@ static void restore_job_done(GObject *source, GAsyncResult *result, gpointer unu
         j->members = NULL;
         g_free(wb.root);
         wb.root = g_strdup(j->root);
-        wb.cache_validation = !g_strcmp0(j->db.policy, wb.db_policy);
+        /* EN: A project from before local history needs a full membership snapshot.
+         * RU: Для старого проекта без истории нужен полный снимок состава. */
+        wb.cache_validation = insight_project_version_has_baseline() && !g_strcmp0(j->db.policy, wb.db_policy);
     }
     start_scan(j->root);
     browser_filter(NULL, NULL);

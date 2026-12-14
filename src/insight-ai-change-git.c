@@ -2,114 +2,161 @@
 /* EN: Stores AI snapshots as Git objects in a private bare repository in the editor profile.
  * RU: Хранит снимки правок ИИ в закрытом bare-репозитории внутри профиля редактора. */
 #include "insight-ai-change-git.h"
+#include "insight-version-store.h"
 #include <gio/gio.h>
 #include <string.h>
 
 static const gchar history_ref[] = "refs/heads/ai-changes";
 
-/* EN: Spawn args with flags for directory's private Git or its linked worktree. Isolate Git settings.
- * RU: Запускает args с flags для закрытого Git directory или его рабочей копии worktree. Изолирует настройки Git. */
-static GSubprocess *private_git_spawn(const gchar *directory, const gchar *worktree,
-	const gchar *const *args, GSubprocessFlags flags)
+typedef struct
 {
-	gchar *exe = g_find_program_in_path("git");
-	if (!exe)
+	gchar *directory, *worktree;
+	gchar **args;
+	GBytes *output;
+	GInputStream *stream;
+	gchar *error;
+	gint status;
+	gboolean ran;
+} VersionOperation;
+
+/* EN: Release the operation and its buffered result.
+ * RU: Освобождает операцию и её результат. */
+static void free_operation(gpointer data)
+{
+	VersionOperation *operation = data;
+	g_free(operation->directory);
+	g_free(operation->worktree);
+	g_strfreev(operation->args);
+	g_clear_pointer(&operation->output, g_bytes_unref);
+	g_clear_object(&operation->stream);
+	g_free(operation->error);
+	g_free(operation);
+}
+
+/* EN: Create a lazy in-process operation. flags are retained for call-site compatibility.
+ * RU: Создаёт отложенную операцию внутри процесса. flags сохранены для совместимости вызовов. */
+static InsightVersionOperation *version_operation(const gchar *directory, const gchar *worktree,
+	const gchar *const *args, G_GNUC_UNUSED GSubprocessFlags flags)
+{
+	if (!directory)
 		return NULL;
-	gchar *repo = g_build_filename(directory, "history.git", NULL);
-	gchar *name = worktree ? g_path_get_basename(worktree) : NULL;
-	gchar *admin = name ? g_build_filename(repo, "worktrees", name, NULL) : g_strdup(repo);
-	gchar *no_config = g_build_filename(repo, "no-global-config", NULL);
-	gchar *no_hooks = g_build_filename(repo, "no-hooks", NULL);
-	gchar *hooks = g_strconcat("core.hooksPath=", no_hooks, NULL);
-	GPtrArray *argv = g_ptr_array_new();
-	const gchar *prefix[] = {exe, "--git-dir", admin, "-c", hooks, "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"};
-	for (guint n = 0; n < G_N_ELEMENTS(prefix); n++)
-		g_ptr_array_add(argv, (gpointer)prefix[n]);
-	if (worktree)
-	{
-		g_ptr_array_add(argv, "--work-tree");
-		g_ptr_array_add(argv, (gpointer)worktree);
-	}
-	for (guint n = 0; args[n]; n++)
-		g_ptr_array_add(argv, (gpointer)args[n]);
-	g_ptr_array_add(argv, NULL);
-	GSubprocessLauncher *launcher = g_subprocess_launcher_new(flags);
-	gchar **environment = g_listenv();
-	for (guint n = 0; environment[n]; n++)
-		if (g_str_has_prefix(environment[n], "GIT_"))
-			g_subprocess_launcher_unsetenv(launcher, environment[n]);
-	g_strfreev(environment);
-	g_subprocess_launcher_set_cwd(launcher, worktree ? worktree : directory);
-	g_subprocess_launcher_setenv(launcher, "GIT_CONFIG_NOSYSTEM", "1", TRUE);
-	g_subprocess_launcher_setenv(launcher, "GIT_CONFIG_GLOBAL", no_config, TRUE);
-	g_subprocess_launcher_setenv(launcher, "GIT_TERMINAL_PROMPT", "0", TRUE);
-	g_subprocess_launcher_setenv(launcher, "GIT_NO_LAZY_FETCH", "1", TRUE);
-	g_subprocess_launcher_setenv(launcher, "GIT_NO_REPLACE_OBJECTS", "1", TRUE);
-	GSubprocess *process = g_subprocess_launcher_spawnv(launcher, (const gchar *const *)argv->pdata, NULL);
-	g_object_unref(launcher);
-	g_ptr_array_unref(argv);
-	g_free(hooks);
-	g_free(no_hooks);
-	g_free(no_config);
-	g_free(admin);
-	g_free(name);
-	g_free(repo);
-	g_free(exe);
-	return process;
+	InsightVersionOperation *handle = g_object_new(G_TYPE_OBJECT, NULL);
+	VersionOperation *operation = g_new0(VersionOperation, 1);
+	operation->directory = g_strdup(directory);
+	operation->worktree = g_strdup(worktree);
+	operation->args = g_strdupv((gchar **)args);
+	g_object_set_data_full(handle, "version-operation", operation, free_operation);
+	return handle;
 }
 
-/* EN: Spawn args in directory's bare Git with flags.
- * RU: Запускает args с flags в bare-репозитории directory. */
-GSubprocess *insight_private_git_spawn(const gchar *directory, const gchar *const *args, GSubprocessFlags flags)
+/* EN: Create a read or branch operation in the project version database.
+ * RU: Создаёт операцию чтения или ветки в базе версий проекта. */
+InsightVersionOperation *insight_private_git_spawn(const gchar *directory, const gchar *const *args, GSubprocessFlags flags)
 {
-	return private_git_spawn(directory, NULL, args, flags);
+	return version_operation(directory, NULL, args, flags);
 }
 
-/* EN: Spawn args with flags in the isolated worktree of directory's private repository.
- * RU: Запускает args с flags в отдельной рабочей копии worktree репозитория directory. */
-GSubprocess *insight_private_git_worktree(const gchar *directory, const gchar *worktree,
+/* EN: Create an operation scoped to this linked checkout.
+ * RU: Создаёт операцию, ограниченную связанной рабочей копией. */
+InsightVersionOperation *insight_private_git_worktree(const gchar *directory, const gchar *worktree,
 	const gchar *const *args, GSubprocessFlags flags)
 {
-	return private_git_spawn(directory, worktree, args, flags);
+	return version_operation(directory, worktree, args, flags);
 }
 
-/* EN: Run args with input against directory/history.git and return owned UTF-8 output on success.
- * RU: Выполняет args с input в directory/history.git и возвращает вывод UTF-8 при успехе. */
+/* EN: Execute once, preserving binary output and native status for the existing consumers.
+ * RU: Выполняет операцию один раз, сохраняя двоичные данные и код результата для вызывающего кода. */
+static VersionOperation *execute(InsightVersionOperation *handle, const gchar *input)
+{
+	VersionOperation *operation = g_object_get_data(handle, "version-operation");
+	if (!operation->ran)
+	{
+		GString *out = g_string_new(NULL);
+		operation->status = insight_version_execute(operation->directory, operation->worktree,
+			(const gchar *const *)operation->args, input, out);
+		const git_error *error = git_error_last();
+		operation->error = g_strdup(operation->status < 0 ?
+			(error && error->message ? error->message : "Local version operation failed.") : "");
+		gsize size = out->len;
+		operation->output = g_bytes_new_take(g_string_free(out, FALSE), size);
+		operation->ran = TRUE;
+	}
+	return operation;
+}
+
+/* EN: Read the binary result of handle. Input is a size-delimited immutable buffer.
+ * RU: Читает двоичный результат handle. input представляет неизменяемый буфер заданной длины. */
+gboolean insight_version_communicate(InsightVersionOperation *handle, GBytes *input, GCancellable *cancel,
+	GBytes **output, G_GNUC_UNUSED GBytes **diagnostic, GError **error)
+{
+	if (g_cancellable_set_error_if_cancelled(cancel, error))
+		return FALSE;
+	gsize size = 0;
+	const gchar *data = input ? g_bytes_get_data(input, &size) : NULL;
+	gchar *text = data ? g_strndup(data, size) : NULL;
+	VersionOperation *operation = execute(handle, text);
+	g_free(text);
+	if (output)
+		*output = g_bytes_ref(operation->output);
+	return TRUE;
+}
+
+/* EN: Read the textual result and diagnostic of handle, allowing an optional input message.
+ * RU: Возвращает текстовый результат handle и диагностику, при необходимости передавая input. */
+gboolean insight_version_communicate_utf8(InsightVersionOperation *handle, const gchar *input, GCancellable *cancel,
+	gchar **output, gchar **diagnostic, GError **error)
+{
+	if (g_cancellable_set_error_if_cancelled(cancel, error))
+		return FALSE;
+	VersionOperation *operation = execute(handle, input);
+	if (output)
+	{
+		gsize size;
+		const gchar *bytes = g_bytes_get_data(operation->output, &size);
+		*output = size ? g_strndup(bytes, size) : g_strdup("");
+	}
+	if (diagnostic)
+		*diagnostic = g_strdup(operation->error);
+	return TRUE;
+}
+
+/* EN: Provide a read stream over handle's already computed output.
+ * RU: Возвращает поток чтения результата handle. */
+GInputStream *insight_version_stdout(InsightVersionOperation *handle)
+{
+	VersionOperation *operation = execute(handle, NULL);
+	if (!operation->stream)
+		operation->stream = g_memory_input_stream_new_from_bytes(operation->output);
+	return operation->stream;
+}
+
+/* EN: Return the operation's status, mapping native failures outside the conflict count range.
+ * RU: Возвращает код операции, отделяя ошибки от числа конфликтов. */
+gint insight_version_status(InsightVersionOperation *handle)
+{
+	gint code = execute(handle, NULL)->status;
+	return code < 0 ? 128 : code;
+}
+
+/* EN: Run a local version operation synchronously and return its textual result on success.
+ * RU: Выполняет локальную операцию версий и возвращает текст при успехе. */
 gchar *insight_private_git_run(const gchar *directory, const gchar *const *args, const gchar *input)
 {
-	GSubprocess *process = insight_private_git_spawn(directory, args, G_SUBPROCESS_FLAGS_STDIN_PIPE |
-		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
-	gchar *output = NULL;
-	if (process && (!g_subprocess_communicate_utf8(process, input ? input : "", NULL, &output, NULL, NULL) ||
-		!g_subprocess_get_successful(process)))
-		g_clear_pointer(&output, g_free);
-	g_clear_object(&process);
-	return output;
+	InsightVersionOperation *op = insight_private_git_spawn(directory, args, 0);
+	gchar *out = NULL;
+	if (op && (!insight_version_communicate_utf8(op, input, NULL, &out, NULL, NULL) || insight_version_status(op)))
+		g_clear_pointer(&out, g_free);
+	g_clear_object(&op);
+	return out;
 }
 
 /* EN: Create directory's bare Git database if needed. Serializes first use across editor jobs.
  * RU: Создаёт bare-базу Git в directory при необходимости. Синхронизирует первое открытие из разных задач. */
 gboolean insight_private_git_ensure(const gchar *directory)
 {
-	static GMutex initialization;
-	g_mutex_lock(&initialization);
-	const gchar *init[] = {"init", "--bare", "--template=", "--quiet", NULL};
-	gchar *head = g_build_filename(directory, "history.git", "HEAD", NULL);
-	gboolean ready = g_file_test(head, G_FILE_TEST_IS_REGULAR);
-	if (!ready)
-	{
-		gchar *output = insight_private_git_run(directory, init, NULL);
-		ready = output != NULL;
-		g_free(output);
-		if (ready)
-		{
-			const gchar *head_ref[] = {"symbolic-ref", "HEAD", "refs/heads/project-state", NULL};
-			output = insight_private_git_run(directory, head_ref, NULL);
-			g_free(output);
-		}
-	}
-	g_free(head);
-	g_mutex_unlock(&initialization);
+	git_repository *repo = insight_version_open(directory, NULL, TRUE);
+	gboolean ready = repo != NULL;
+	git_repository_free(repo);
 	return ready;
 }
 

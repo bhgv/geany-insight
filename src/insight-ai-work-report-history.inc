@@ -213,12 +213,12 @@ static gboolean read_commits(WorkReport *view, const gchar *rev, gboolean ai, GC
 	const gchar *args[] = {"log", "--max-count=501", "--format=T%ct%x09%H%x09%P",
 		"-z", "--first-parent", "--no-renames", "--root",
 		view->since, view->until, rev, ai ? NULL : "--name-status", NULL};
-	GSubprocess *child = insight_private_git_spawn(view->directory, args,
+	InsightVersionOperation *child = insight_private_git_spawn(view->directory, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	if (!child)
 		return FALSE;
 
-	GDataInputStream *input = g_data_input_stream_new(g_subprocess_get_stdout_pipe(child));
+	GDataInputStream *input = g_data_input_stream_new(insight_version_stdout(child));
 	GError *error = NULL;
 	gchar *field;
 	ReportEvent *event = NULL;
@@ -263,9 +263,7 @@ static gboolean read_commits(WorkReport *view, const gchar *rev, gboolean ai, GC
 	view->truncated |= limited;
 	if (!ai)
 		view->project_truncated = limited;
-	if (limited || error)
-		g_subprocess_force_exit(child);
-	gboolean ok = g_subprocess_wait_check(child, NULL, NULL);
+	gboolean ok = (insight_version_status(child) == 0);
 	ok = !error && (limited || ok);
 	g_clear_error(&error);
 	g_object_unref(input);

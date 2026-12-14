@@ -26,11 +26,11 @@ gchar *insight_experiment_worktree(const gchar *directory, const gchar *id, gboo
  * RU: Читает вывод UTF-8 args в tree через закрытый Git из directory. */
 gchar *insight_experiment_worktree_run(const gchar *directory, const gchar *tree, const gchar *const *args)
 {
-	GSubprocess *child = insight_private_git_worktree(directory, tree, args,
+	InsightVersionOperation *child = insight_private_git_worktree(directory, tree, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	gchar *text = NULL;
-	if (child && (!g_subprocess_communicate_utf8(child, NULL, NULL, &text, NULL, NULL) ||
-		!g_subprocess_get_successful(child)))
+	if (child && (!insight_version_communicate_utf8(child, NULL, NULL, &text, NULL, NULL) ||
+		insight_version_status(child) != 0))
 		g_clear_pointer(&text, g_free);
 	g_clear_object(&child);
 	return text;
@@ -273,10 +273,10 @@ gboolean insight_experiment_commit(const gchar *directory, const gchar *id)
  * RU: Добавляет разделённые NUL пути args в tree в paths, пропуская повторы и служебные имена. */
 static void read_paths(const gchar *directory, const gchar *tree, const gchar *const *args, GHashTable *paths)
 {
-	GSubprocess *child = insight_private_git_worktree(directory, tree, args,
+	InsightVersionOperation *child = insight_private_git_worktree(directory, tree, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	GBytes *output = NULL;
-	if (child && g_subprocess_communicate(child, NULL, NULL, &output, NULL, NULL) && g_subprocess_get_successful(child))
+	if (child && insight_version_communicate(child, NULL, NULL, &output, NULL, NULL) && insight_version_status(child) == 0)
 	{
 		gsize length;
 		const gchar *bytes = g_bytes_get_data(output, &length);

@@ -82,10 +82,10 @@ gchar *insight_ai_language_entry(const gchar *directory, const gchar *commit, co
 	gchar *entry = NULL;
 	for (guint n = insight_private_git_object_id(base) ? 0 : 1; n < 2 && !entry; n++)
 	{
-		GSubprocess *child = insight_private_git_spawn(directory, n ? all : changes,
+		InsightVersionOperation *child = insight_private_git_spawn(directory, n ? all : changes,
 			G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 		GBytes *output = NULL;
-		if (child && g_subprocess_communicate(child, NULL, NULL, &output, NULL, NULL) && g_subprocess_get_successful(child))
+		if (child && insight_version_communicate(child, NULL, NULL, &output, NULL, NULL) && insight_version_status(child) == 0)
 		{
 			gsize bytes;
 			const gchar *names = g_bytes_get_data(output, &bytes);

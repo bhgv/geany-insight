@@ -15,11 +15,11 @@
  * RU: Запускает args в связанной копии tree из directory. При сбое Git возвращает NULL. */
 static gchar *experiment_git(const gchar *directory, const gchar *tree, const gchar *const *args)
 {
-	GSubprocess *child = insight_private_git_worktree(directory, tree, args,
+	InsightVersionOperation *child = insight_private_git_worktree(directory, tree, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	gchar *output = NULL;
-	if (child && (!g_subprocess_communicate_utf8(child, NULL, NULL, &output, NULL, NULL) ||
-		!g_subprocess_get_successful(child)))
+	if (child && (!insight_version_communicate_utf8(child, NULL, NULL, &output, NULL, NULL) ||
+		insight_version_status(child) != 0))
 		g_clear_pointer(&output, g_free);
 	g_clear_object(&child);
 	return output;

@@ -28,6 +28,8 @@
 #include "insight-ai-drafts.h"
 #include "insight-ai-search.h"
 #include "insight-project-git.h"
+#include "insight-version-store.h"
+#include "insight-ai-change-git.h"
 #include "insight-python-debug.h"
 #include "insight-playground.h"
 #include "insight-swift-language.h"

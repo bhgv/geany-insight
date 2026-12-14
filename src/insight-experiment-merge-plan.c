@@ -87,12 +87,12 @@ gchar *insight_transfer_merge_text(const gchar *directory, const gchar *ours, co
 		{
 			const gchar *args[] = {"merge-file", "-p", "--diff3", "-L", "Working project", "-L", "Common ancestor",
 				"-L", "Experiment", "--", paths[0], paths[1], paths[2], NULL};
-			GSubprocess *child = insight_private_git_spawn(directory, args, G_SUBPROCESS_FLAGS_STDOUT_PIPE |
+			InsightVersionOperation *child = insight_private_git_spawn(directory, args, G_SUBPROCESS_FLAGS_STDOUT_PIPE |
 				G_SUBPROCESS_FLAGS_STDERR_SILENCE);
-			if (child && g_subprocess_communicate_utf8(child, NULL, NULL, &result, NULL, NULL) &&
-				g_subprocess_get_if_exited(child) && g_subprocess_get_exit_status(child) <= 127 &&
+			if (child && insight_version_communicate_utf8(child, NULL, NULL, &result, NULL, NULL) &&
+				insight_version_status(child) <= 127 &&
 				result && strlen(result) <= 4 * TRANSFER_FILE_LIMIT)
-				*conflict = !g_subprocess_get_successful(child);
+				*conflict = insight_version_status(child) != 0;
 			else
 				g_clear_pointer(&result, g_free);
 			g_clear_object(&child);
@@ -180,12 +180,12 @@ GPtrArray *insight_transfer_plan(const gchar *directory, const gchar *root, cons
 {
 	const gchar *args[] = {"diff-tree", "-r", "--raw", "--no-abbrev", "-z", "-M", "-l128",
 		base, tip, "--", "files", NULL};
-	GSubprocess *child = insight_private_git_spawn(directory, args,
+	InsightVersionOperation *child = insight_private_git_spawn(directory, args,
 		G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
 	GBytes *output = NULL;
 	GPtrArray *plan = NULL;
-	if (child && g_subprocess_communicate(child, NULL, NULL, &output, NULL, NULL) &&
-		g_subprocess_get_successful(child))
+	if (child && insight_version_communicate(child, NULL, NULL, &output, NULL, NULL) &&
+		insight_version_status(child) == 0)
 	{
 		gsize size;
 		const gchar *cursor = g_bytes_get_data(output, &size);
