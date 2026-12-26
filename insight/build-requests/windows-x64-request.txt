@@ -9,3 +9,6 @@ Retry with the explicit navigation header in keybindings.c for current MinGW GCC
 Windows UCRT64 follow-up for home AI. Verify the common transport, model discovery and
 management, sharing, and the native home connection and conversation selectors. Build
 and package the exact revision with these checks enabled.
+
+Retry after fixing directory membership detection for rapid Windows file changes,
+which blocked the earlier build at the master-list metadata check.

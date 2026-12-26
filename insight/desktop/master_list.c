@@ -1,21 +1,117 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Parses project master file lists and records their filesystem dependencies.
+ * RU: Разбирает списки файлов проекта и отслеживает их зависимости в файловой системе. */
 #include "master_list.h"
 #include "glib_compat.h"
 #include <string.h>
 #define TEXT_LIMIT (2u*1024u*1024u)
 #define ENTRY_LIMIT 10000u
 static gboolean root_valid(const gchar *root) { return root && g_path_is_absolute(root) && strlen(root)<=16384 && g_utf8_validate(root,-1,NULL) && !strpbrk(root,"\r\n"); }
-static gchar *dependency_stamp(const gchar *path,GCancellable *cancel) {
- GFile *file=g_file_new_for_path(path);GFileInfo *info=g_file_query_info(file,"standard::type,standard::size,time::modified,time::modified-usec,time::changed,time::changed-usec,etag::value,id::file",G_FILE_QUERY_INFO_NONE,cancel,NULL);g_object_unref(file);
- if(!info) return g_strdup("missing");
- gboolean dir=g_file_info_get_file_type(info)==G_FILE_TYPE_DIRECTORY;
- gchar *stamp=g_strdup_printf("%u:%" G_GUINT64_FORMAT ":%u:%" G_GUINT64_FORMAT ":%u:%" G_GOFFSET_FORMAT ":%s:%s",g_file_info_get_file_type(info),g_file_info_get_attribute_uint64(info,G_FILE_ATTRIBUTE_TIME_MODIFIED),g_file_info_get_attribute_uint32(info,G_FILE_ATTRIBUTE_TIME_MODIFIED_USEC),dir?0:g_file_info_get_attribute_uint64(info,G_FILE_ATTRIBUTE_TIME_CHANGED),dir?0:g_file_info_get_attribute_uint32(info,G_FILE_ATTRIBUTE_TIME_CHANGED_USEC),dir?0:g_file_info_get_size(info),g_file_info_get_etag(info)?g_file_info_get_etag(info):"",g_file_info_get_attribute_string(info,G_FILE_ATTRIBUTE_ID_FILE)?g_file_info_get_attribute_string(info,G_FILE_ATTRIBUTE_ID_FILE):"");g_object_unref(info);return stamp;
+/* EN: Compare pointers a and b to strings for stable snapshot ordering.
+ * RU: Сравнивает указатели a и b на строки для стабильного порядка в снимке. */
+static gint fingerprint_compare(gconstpointer a, gconstpointer b)
+{
+ return strcmp(*(gchar *const *)a, *(gchar *const *)b);
+}
+
+#ifdef G_OS_WIN32
+/* EN: Fingerprint the immediate membership of folder because directory timestamps can stay unchanged.
+ * Return NULL on failure or cancellation via cancel, so the caller rechecks the list.
+ * RU: Фиксирует имена и типы элементов folder, поскольку время изменения папки может не обновиться.
+ * При ошибке или отмене через cancel возвращает NULL, чтобы перечитать список. */
+static gchar *directory_stamp(GFile *folder, GCancellable *cancel)
+{
+ GFileEnumerator *entries = g_file_enumerate_children(folder,
+  G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_TYPE,
+  G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancel, NULL);
+ if (!entries)
+  return NULL;
+
+ GPtrArray *keys = g_ptr_array_new_with_free_func(g_free);
+ GError *error = NULL;
+ GFileInfo *info;
+ while (keys->len <= 100000 && (info = g_file_enumerator_next_file(entries, cancel, &error)))
+ {
+  const gchar *name = g_file_info_get_name(info);
+  if (name)
+   g_ptr_array_add(keys, g_strdup_printf("%u:%s", g_file_info_get_file_type(info), name));
+  g_object_unref(info);
+ }
+ g_object_unref(entries);
+ gchar *stamp = NULL;
+ if (!error && keys->len <= 100000)
+ {
+  GChecksum *sum = g_checksum_new(G_CHECKSUM_SHA256);
+  g_ptr_array_sort(keys, fingerprint_compare);
+  for (guint i = 0; i < keys->len; i++)
+  {
+   const gchar *entry = keys->pdata[i];
+   g_checksum_update(sum, (const guchar *)entry, strlen(entry) + 1);
+  }
+  stamp = g_strconcat("dir:", g_checksum_get_string(sum), NULL);
+  g_checksum_free(sum);
+ }
+ g_clear_error(&error);
+ g_ptr_array_unref(keys);
+ return stamp;
+}
+#endif
+
+/* EN: Return a dependency snapshot for path, observing cancel. A null result forces another read.
+ * RU: Возвращает снимок path с учётом cancel. При NULL список перечитывается. */
+static gchar *dependency_stamp(const gchar *path, GCancellable *cancel)
+{
+ GFile *file = g_file_new_for_path(path);
+ GFileInfo *info = g_file_query_info(file,
+  "standard::type,standard::size,time::modified,time::modified-usec,"
+  "time::changed,time::changed-usec,etag::value,id::file", G_FILE_QUERY_INFO_NONE, cancel, NULL);
+ gchar *stamp = g_strdup("missing");
+ if (info)
+ {
+  gboolean dir = g_file_info_get_file_type(info) == G_FILE_TYPE_DIRECTORY;
+  g_free(stamp);
+#ifdef G_OS_WIN32
+  if (dir)
+   stamp = directory_stamp(file, cancel);
+  else
+#endif
+   stamp = g_strdup_printf("%u:%" G_GUINT64_FORMAT ":%u:%" G_GUINT64_FORMAT
+    ":%u:%" G_GOFFSET_FORMAT ":%s:%s",
+    g_file_info_get_file_type(info),
+    g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED),
+    g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_TIME_MODIFIED_USEC),
+    dir ? 0 : g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_CHANGED),
+    dir ? 0 : g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_TIME_CHANGED_USEC),
+    dir ? 0 : g_file_info_get_size(info),
+    g_file_info_get_etag(info) ? g_file_info_get_etag(info) : "",
+    g_file_info_get_attribute_string(info, G_FILE_ATTRIBUTE_ID_FILE) ?
+     g_file_info_get_attribute_string(info, G_FILE_ATTRIBUTE_ID_FILE) : "");
+  g_object_unref(info);
+ }
+ g_object_unref(file);
+ return stamp;
 }
 static void depend(InsightMasterList *list,const gchar *path,GCancellable *cancel) { if(!g_hash_table_contains(list->dependencies,path)) g_hash_table_insert(list->dependencies,g_strdup(path),dependency_stamp(path,cancel)); }
-gboolean insight_master_list_unchanged(GHashTable *dependencies,GCancellable *cancel) {
- if(!dependencies || !g_hash_table_size(dependencies)) return FALSE;
- GHashTableIter iter;gpointer path,before;g_hash_table_iter_init(&iter,dependencies);
- while(g_hash_table_iter_next(&iter,&path,&before)) { if(cancel&&g_cancellable_is_cancelled(cancel)) return FALSE;gchar *after=dependency_stamp(path,cancel);gboolean same=!g_strcmp0(before,after);g_free(after);if(!same) return FALSE; }return TRUE;
+/* EN: Check dependencies against current snapshots. Cancellation via cancel invalidates the cache.
+ * RU: Сверяет dependencies с текущими снимками. При отмене через cancel кэш недействителен. */
+gboolean insight_master_list_unchanged(GHashTable *dependencies, GCancellable *cancel)
+{
+ if (!dependencies || !g_hash_table_size(dependencies))
+  return FALSE;
+ GHashTableIter iter;
+ gpointer path, before;
+ g_hash_table_iter_init(&iter, dependencies);
+ while (g_hash_table_iter_next(&iter, &path, &before))
+ {
+  if (!before || (cancel && g_cancellable_is_cancelled(cancel)))
+   return FALSE;
+  gchar *after = dependency_stamp(path, cancel);
+  gboolean same = !g_strcmp0(before, after);
+  g_free(after);
+  if (!same)
+   return FALSE;
+ }
+ return TRUE;
 }
 static InsightMasterList *list_new(void) { InsightMasterList *list=g_new0(InsightMasterList,1);list->files=g_ptr_array_new_with_free_func(g_free);list->trees=g_ptr_array_new_with_free_func(g_free);list->dependencies=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);return list; }
 void insight_master_list_free(InsightMasterList *list) { if(!list) return;g_ptr_array_unref(list->files);g_ptr_array_unref(list->trees);g_hash_table_unref(list->dependencies);g_free(list->etag);g_free(list->digest);g_free(list->text);g_free(list->membership_digest);g_free(list); }
@@ -31,7 +127,6 @@ static gboolean add_path(InsightMasterList *list,GHashTable *seen,const gchar *p
  if(list->files->len+list->trees->len>=ENTRY_LIMIT) { g_free(key);g_set_error_literal(error,G_IO_ERROR,G_IO_ERROR_NO_SPACE,"Master file list exceeds 10000 entries");return FALSE; }
  g_hash_table_add(seen,key);g_ptr_array_add(tree ? list->trees : list->files,g_strdup(path));return TRUE;
 }
-static gint fingerprint_compare(gconstpointer a,gconstpointer b) { return strcmp(*(gchar *const *)a,*(gchar *const *)b); }
 void insight_master_list_rehash(InsightMasterList *list) {
  g_free(list->membership_digest);
  GChecksum *sum=g_checksum_new(G_CHECKSUM_SHA256);
