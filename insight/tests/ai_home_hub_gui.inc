@@ -162,6 +162,7 @@ static gboolean home_hub_step(G_GNUC_UNUSED gpointer data)
  g_assert_true(g_str_has_prefix(gtk_entry_get_text(GTK_ENTRY(address)), "http://127.0.0.1:"));
  GtkWidget *key = named(share, "insight-ai-share-key");
  g_assert_cmpuint(gtk_entry_get_text_length(GTK_ENTRY(key)), >, 30);
+ g_assert_null(strpbrk(gtk_entry_get_text(GTK_ENTRY(key)), "\r\n"));
  click(share, "insight-ai-share-stop");
  g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(key)), ==, "");
  gtk_widget_destroy(share);

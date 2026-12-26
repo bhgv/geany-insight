@@ -43,6 +43,13 @@ jobs:
           for tool in diff sed cp mktemp python3; do
             command -v "$tool" > /dev/null || exit 1
           done
+      - name: Test home AI transports on Windows
+        timeout-minutes: 3
+        run: |
+          set -e
+          python3 insight/tests/ai_client_test.py
+          python3 insight/tests/ai_home_test.py
+          python3 insight/tests/ai_share_test.py
       - name: Test tag printer record endings
         run: python insight/tests/print_tags_test.py
       - name: Test internal diff core
@@ -133,18 +140,15 @@ jobs:
             (cd _win-gui && GEANY_INSIGHT_PREFIX="$(cygpath -w ../portable)" GEANY_RUN_GUI_TESTS=1 DISPLAY=win32 GDK_BACKEND=win32 GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 "../portable/bin/test_insight_${name}_gui.exe")
             rm "portable/bin/test_insight_${name}_gui.exe"
           done
-      - name: Test home AI transports and profiles on Windows
+      - name: Test native home AI profiles and sharing on Windows
+        timeout-minutes: 3
         run: |
           set -e
-          python3 insight/tests/ai_client_test.py
-          python3 insight/tests/ai_home_test.py
-          python3 insight/tests/ai_share_test.py
-
           mkdir -p _win-gui
           cp _build/tests/test_insight_ai_profiles_gui.exe portable/bin/
           trap 'rm -f portable/bin/test_insight_ai_profiles_gui.exe' EXIT
           fixture="$(cygpath -w "$PWD/insight/tests/ai_mock_server.py")"
-          for mode in --home --dialog; do
+          for mode in --home --dialog --hub; do
             (
               cd _win-gui
               GEANY_INSIGHT_PREFIX="$(cygpath -w ../portable)" GEANY_RUN_GUI_TESTS=1 \

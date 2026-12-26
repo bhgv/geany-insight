@@ -18,3 +18,6 @@ Retry with discovery of the versioned system LLVM DLL used by current MSYS2.
 Retry with Clang's current USR header path while retaining older SDK support.
 
 Retry after validating the type visitor and class inspector against Clang 23.
+
+Retry native home AI checks with Windows line endings in Python process replies
+and a timeout for incomplete dialogs.

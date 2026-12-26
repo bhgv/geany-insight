@@ -47,6 +47,7 @@ static void share_worker(GTask *task, G_GNUC_UNUSED gpointer object, gpointer da
  }
 
  GDataInputStream *output = g_data_input_stream_new(g_subprocess_get_stdout_pipe(job->process));
+ g_data_input_stream_set_newline_type(output, G_DATA_STREAM_NEWLINE_TYPE_ANY);
  gchar *line = g_data_input_stream_read_line(output, NULL, cancel, &error);
  g_object_unref(output);
  if (line)

@@ -51,6 +51,14 @@ static gboolean step(gpointer unused) {
 #include "ai_home_hub_gui.inc"
 #include "ai_home_dialog_gui.inc"
 
+/* EN: Fail a stalled GTK fixture at its current phase. data is unused.
+ * RU: Завершает зависшую проверку GTK с номером текущего этапа. data не используется. */
+static gboolean profile_test_timeout(G_GNUC_UNUSED gpointer data)
+{
+ g_error("AI profile fixture stalled in phase %u", phase);
+ return G_SOURCE_REMOVE;
+}
+
 /* EN: Start the fixture server from argv and run the requested profile test. argc counts its arguments.
  * RU: Запускает тестовый сервер из argv и проверяет нужный сценарий профилей. argc задаёт число аргументов. */
 int main(int argc, char **argv)
@@ -66,9 +74,11 @@ int main(int argc, char **argv)
   hub ? "--wizard" : NULL, NULL);
  g_assert_no_error(error);
  GDataInputStream *stream = g_data_input_stream_new(g_subprocess_get_stdout_pipe(server));
+ g_data_input_stream_set_newline_type(stream, G_DATA_STREAM_NEWLINE_TYPE_ANY);
  gchar *port = g_data_input_stream_read_line(stream, NULL, NULL, &error);
  g_assert_no_error(error);
  g_assert_nonnull(port);
+ g_assert_cmpuint(strspn(port, "0123456789"), ==, strlen(port));
  endpoint = g_strdup_printf("http://127.0.0.1:%s/v1/chat/completions", port);
  g_free(port);
  g_object_unref(stream);
@@ -83,6 +93,7 @@ int main(int argc, char **argv)
  g_assert_true(g_file_set_contents(settings, "[geany]\nconfirm_exit=false\n", -1, NULL));
  gchar *args[] = { "ai-profiles", "--new-instance", "--no-session", "--config", dir, path, NULL };
  g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL);
+ g_timeout_add_seconds(45, profile_test_timeout, NULL);
  g_timeout_add(250, dialog ? home_dialog_step : hub ? home_hub_step : home ? home_settings_step : step, NULL);
  return main_lib(6, args);
 }
