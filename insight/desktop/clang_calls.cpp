@@ -33,7 +33,13 @@ extern "C" {
 #include <clang/Basic/Diagnostic.h>
 #include <clang/Frontend/ASTUnit.h>
 #include <clang/Frontend/PCHContainerOperations.h>
+/* EN: Clang moved its USR declarations while keeping the clang::index API.
+ * RU: Clang перенёс объявления USR, сохранив API clang::index. */
+#if __has_include(<clang/UnifiedSymbolResolution/USRGeneration.h>)
+#include <clang/UnifiedSymbolResolution/USRGeneration.h>
+#else
 #include <clang/Index/USRGeneration.h>
+#endif
 #include <clang/Lex/Lexer.h>
 #include <clang/Tooling/Tooling.h>
 #include <llvm/ADT/SmallString.h>

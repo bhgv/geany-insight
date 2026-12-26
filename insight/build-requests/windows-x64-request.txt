@@ -14,3 +14,5 @@ Retry after fixing directory membership detection for rapid Windows file changes
 which blocked the earlier build at the master-list metadata check.
 
 Retry with discovery of the versioned system LLVM DLL used by current MSYS2.
+
+Retry with Clang's current USR header path while retaining older SDK support.
