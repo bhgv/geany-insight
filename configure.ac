@@ -135,8 +135,21 @@ AS_IF([test "x$with_clang" != xno],[
   AS_CASE([$host_os],[mingw*|cygwin*],[],[clang_ldflags="-Wl,-rpath,$clang_sdk_prefix/lib"])
  ],[
   AS_CASE([$with_clang],[auto|yes],[],[AC_MSG_ERROR([An internal SDK prefix cannot be combined with --with-clang-provider=system])])
-  AC_PATH_PROGS([LLVM_CONFIG],[llvm-config llvm-config-22 llvm-config-21 llvm-config-20 llvm-config-19 llvm-config-18 llvm-config-17 llvm-config-16 llvm-config-15 llvm-config-14])
-  AS_IF([test -n "$LLVM_CONFIG"],[clang_cppflags="-I`$LLVM_CONFIG --includedir`";clang_ldflags="-L`$LLVM_CONFIG --libdir`"])
+  AC_PATH_PROGS([LLVM_CONFIG],[llvm-config llvm-config-23 llvm-config-22 llvm-config-21 llvm-config-20 llvm-config-19 llvm-config-18 llvm-config-17 llvm-config-16 llvm-config-15 llvm-config-14])
+  AS_IF([test -n "$LLVM_CONFIG"],[
+   clang_cppflags="-I`"$LLVM_CONFIG" --includedir`"
+   clang_ldflags="-L`"$LLVM_CONFIG" --libdir`"
+   AS_CASE([$host_os],[mingw*],[
+    dnl MSYS2 can provide a versioned DLL without the unversioned LLVM import library.
+    llvm_version=`"$LLVM_CONFIG" --version`
+    llvm_major=${llvm_version%%.*}
+    llvm_bindir=`"$LLVM_CONFIG" --bindir`
+    AS_IF([test -f "$llvm_bindir/libLLVM-$llvm_major.dll"],[
+     clang_ldflags="$clang_ldflags -L$llvm_bindir"
+     clang_native_libs="-lclang-cpp -lLLVM-$llvm_major"
+    ])
+   ])
+  ])
  ])
  AC_MSG_NOTICE([Clang provider: $with_clang_provider])
  clang_save_cppflags="$CPPFLAGS";clang_save_ldflags="$LDFLAGS";clang_save_libs="$LIBS";clang_save_cxxflags="$CXXFLAGS"

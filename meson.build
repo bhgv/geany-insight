@@ -77,13 +77,23 @@ if not get_option('clang').disabled() and not get_option('clang-cpp').disabled()
   if get_option('clang-sdk') != ''
    error('clang-sdk selects an internal SDK; it cannot be combined with clang-provider=system')
   endif
-  clang_sdk = find_program('llvm-config', 'llvm-config-22', 'llvm-config-21', 'llvm-config-20', 'llvm-config-19', 'llvm-config-18', 'llvm-config-17', 'llvm-config-16', 'llvm-config-15', 'llvm-config-14', required: false)
+  clang_sdk = find_program('llvm-config', 'llvm-config-23', 'llvm-config-22', 'llvm-config-21', 'llvm-config-20', 'llvm-config-19', 'llvm-config-18', 'llvm-config-17', 'llvm-config-16', 'llvm-config-15', 'llvm-config-14', required: false)
   if clang_sdk.found()
    clang_args = ['-I' + run_command(clang_sdk, '--includedir', check: true).stdout().strip()]
    clang_dirs = [run_command(clang_sdk, '--libdir', check: true).stdout().strip()]
   endif
   clang_cpp_dep = cxx.find_library('clang-cpp', dirs: clang_dirs, required: false)
   clang_llvm_dep = cxx.find_library('LLVM', dirs: clang_dirs, required: false)
+  if not clang_llvm_dep.found() and clang_sdk.found() and host_machine.system() == 'windows'
+   # MSYS2 can ship only a versioned LLVM DLL. MinGW can link directly to it.
+   llvm_major = run_command(clang_sdk, '--version', check: true).stdout().strip().split('.')[0]
+   llvm_bindir = run_command(clang_sdk, '--bindir', check: true).stdout().strip()
+   llvm_dll = llvm_bindir / ('libLLVM-' + llvm_major + '.dll')
+   if import('fs').is_file(llvm_dll) and cxx.links('int main() { return 0; }',
+       args: [llvm_dll], name: 'versioned LLVM DLL')
+    clang_llvm_dep = declare_dependency(link_args: [llvm_dll])
+   endif
+  endif
  endif
  clang_enabled = clang_cpp_dep.found() and clang_llvm_dep.found() and cxx.has_header('clang/Tooling/Tooling.h', args: clang_args)
  clang_cpp_enabled = clang_enabled

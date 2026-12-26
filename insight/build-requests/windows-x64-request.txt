@@ -12,3 +12,5 @@ and package the exact revision with these checks enabled.
 
 Retry after fixing directory membership detection for rapid Windows file changes,
 which blocked the earlier build at the master-list metadata check.
+
+Retry with discovery of the versioned system LLVM DLL used by current MSYS2.
