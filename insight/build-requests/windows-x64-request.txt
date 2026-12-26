@@ -21,3 +21,6 @@ Retry after validating the type visitor and class inspector against Clang 23.
 
 Retry native home AI checks with Windows line endings in Python process replies
 and a timeout for incomplete dialogs.
+
+Retry portable packaging after allowing the scope tree fixture to wait for its
+asynchronous hierarchy update.

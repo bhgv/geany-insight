@@ -15,13 +15,29 @@ static void ancestry(GtkTreePath *path,const char *inner,const char *middle,cons
  GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(local));const char *expected[]={inner,middle,outer};
  for(guint n=0;n<3;n++) { g_assert_true(gtk_tree_path_up(path));GtkTreeIter it;g_assert_true(gtk_tree_model_get_iter(model,&it,path));gchar *name=NULL;gulong line=1;gtk_tree_model_get(model,&it,0,&name,3,&line,-1);g_assert_cmpstr(name,==,expected[n]);g_assert_cmpuint(line,==,0);g_free(name); }
 }
+/* EN: Advance the scope hierarchy fixture once the current view has updated. data is unused.
+ * RU: Продолжает проверку дерева областей видимости после обновления панели. data не используется. */
 static gboolean step(gpointer data) {
  (void)data;GeanyDocument *doc=document_get_current();if(!doc) return G_SOURCE_CONTINUE;if(!window) window=gtk_widget_get_toplevel(GTK_WIDGET(doc->editor->sci));
  if(!phase) { document_open_file(source,FALSE,NULL,NULL);phase++;return G_SOURCE_CONTINUE; }
  if(!local) { local=named(window,"insight-local-symbols");query=named(window,"insight-local-query");scope_toggle=named(window,"insight-local-scope-hierarchy");g_assert_true(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(scope_toggle)));g_assert_false(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(named(window,"insight-project-scope-hierarchy")))); }
  if(!gtk_widget_get_sensitive(local)) return G_SOURCE_CONTINUE;
  GtkTreePath *path=NULL;
- if(phase==1) { path=row("run",FALSE);if(!path) return G_SOURCE_CONTINUE;g_assert_cmpint(gtk_tree_path_get_depth(path),==,4);ancestry(path,"Widget","Inner","Outer");gtk_tree_path_free(path);gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(named(window,"insight-local-group-types")),TRUE);phase++; }
+ if (phase == 1)
+ {
+  /* The first symbol snapshot can precede the scope hierarchy update. */
+  path = row("run", FALSE);
+  if (!path || gtk_tree_path_get_depth(path) != 4)
+  {
+   if (path)
+    gtk_tree_path_free(path);
+   return G_SOURCE_CONTINUE;
+  }
+  ancestry(path, "Widget", "Inner", "Outer");
+  gtk_tree_path_free(path);
+  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(named(window, "insight-local-group-types")), TRUE);
+  phase++;
+ }
  else if(phase==2) { path=row("run",FALSE);if(!path || gtk_tree_path_get_depth(path)!=5) { if(path) gtk_tree_path_free(path);return G_SOURCE_CONTINUE; }ancestry(path,"Widget","Inner","Outer");gtk_tree_path_free(path);
   path=row("Outer",TRUE);g_assert_nonnull(path);gtk_tree_view_set_cursor(GTK_TREE_VIEW(local),path,NULL,FALSE);gtk_tree_path_free(path);
   path=row("Widget",TRUE);g_assert_nonnull(path);gtk_tree_view_collapse_row(GTK_TREE_VIEW(local),path);gtk_tree_path_free(path);
