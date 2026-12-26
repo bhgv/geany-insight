@@ -5,7 +5,7 @@ static const gchar *field_labels[] = {
  "Profile name", "API endpoint", "Model ID", "Python 3", "API key", "API key environment variable"
 };
 
-enum { TEST_CONNECTION = 101, LIST_MODELS };
+enum { TEST_CONNECTION = 101, LIST_MODELS, DOWNLOAD_MODEL, LOAD_MODEL };
 
 typedef struct
 {
@@ -120,6 +120,14 @@ static void edit_profile(G_GNUC_UNUSED GtkButton *button, gpointer data)
   {
    gtk_label_set_text(GTK_LABEL(notice), insight_tr("Select another profile before removing the active home profile."));
    return;
+  }
+  for (GList *link = bindings; link; link = link->next)
+  {
+   InsightAiProfiles *binding = link->data;
+   if (binding->selected == (guint)id)
+    binding->selected = G_MAXUINT;
+   else if (binding->selected != G_MAXUINT && binding->selected > (guint)id)
+    binding->selected--;
   }
   g_ptr_array_remove_index(profiles, id);
   if (active > (guint)id)
@@ -289,14 +297,18 @@ static void probe_done(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gpoi
  if (status)
  {
   GtkWidget *grid = g_object_get_data(object, "insight-wizard-grid");
+  GtkWidget *setup = g_object_get_data(object, "insight-wizard-model-setup");
   const gchar *label;
   if (!answer)
    label = probe_error(error);
   else if (probe->operation == INSIGHT_AI_LIST_MODELS)
   {
    GtkWidget *choices = g_object_get_data(object, "insight-wizard-models");
-   label = insight_tr(show_models(choices, answer->explanation) ?
-    "Choose a discovered model or enter its ID manually." :
+   gboolean found = show_models(choices, answer->explanation);
+   GtkWidget *entry = g_object_get_data(object, "insight-wizard-model-entry");
+   if (found && entry && !*gtk_entry_get_text(GTK_ENTRY(entry)) && !strchr(answer->explanation, '\n'))
+    gtk_combo_box_set_active(GTK_COMBO_BOX(choices), 0);
+   label = insight_tr(found ? "Choose a discovered model or enter its ID manually." :
     "The server reported no models. Load or install a model first.");
   }
   else if (home_provider(probe->profile->provider))
@@ -318,6 +330,8 @@ static void probe_done(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gpoi
   if (grid)
   {
    gtk_widget_set_sensitive(grid, TRUE);
+   if (setup)
+    gtk_widget_set_sensitive(setup, TRUE);
    gtk_dialog_set_response_sensitive(GTK_DIALOG(object), TEST_CONNECTION, TRUE);
    gtk_dialog_set_response_sensitive(GTK_DIALOG(object), LIST_MODELS, TRUE);
    gtk_dialog_set_response_sensitive(GTK_DIALOG(object), GTK_RESPONSE_ACCEPT, TRUE);
@@ -372,129 +386,4 @@ static void wizard_settings_changed(G_GNUC_UNUSED GtkEditable *editable, gpointe
 static void wizard_destroyed(GtkWidget *dialog, G_GNUC_UNUSED gpointer data)
 {
  g_object_set_data(G_OBJECT(dialog), "insight-wizard-status", NULL);
-}
-
-/* EN: Open the shared wizard under widget. data is unused; network operations are user initiated.
- * RU: Открывает общий мастер под widget. data не используется; запросы запускает пользователь. */
-static void connection_wizard(GtkWidget *widget, G_GNUC_UNUSED gpointer data)
-{
- init();
- GtkWidget *parent = gtk_widget_get_toplevel(widget);
- GtkWidget *dialog = gtk_dialog_new_with_buttons(insight_tr("AI Connection Wizard"),
-  GTK_WINDOW(GTK_IS_WINDOW(parent) ? parent : main_widgets.window),
-  GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-  insight_tr("Cancel"), GTK_RESPONSE_CANCEL, insight_tr("Next"), GTK_RESPONSE_ACCEPT, NULL);
- g_object_ref_sink(dialog);
- g_signal_connect(dialog, "destroy", G_CALLBACK(wizard_destroyed), NULL);
- GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
- gtk_container_set_border_width(GTK_CONTAINER(box), 12);
- gtk_box_set_spacing(GTK_BOX(box), 8);
- wizard_label(box, insight_tr("1. Choose a provider. Get a key and a model ID from its API dashboard. For a local server, start it and look up its API URL and model ID."));
- GtkWidget *provider = gtk_combo_box_text_new();
- insight_ai_profiles_populate(provider);
- gtk_combo_box_set_active(GTK_COMBO_BOX(provider), INSIGHT_AI_OPENAI);
- gtk_box_pack_start(GTK_BOX(box), provider, FALSE, FALSE, 0);
- gtk_widget_show_all(dialog);
- if (gtk_dialog_run(GTK_DIALOG(dialog)) != GTK_RESPONSE_ACCEPT)
-  goto close;
-
- InsightAiProvider index = insight_ai_profiles_provider(provider);
- gtk_widget_set_sensitive(provider, FALSE);
- if (presets[index].guide)
-  gtk_box_pack_start(GTK_BOX(box), gtk_link_button_new_with_label(presets[index].guide,
-   insight_tr("Open provider setup guide")), FALSE, FALSE, 0);
- wizard_label(box, insight_tr(home_provider(index) ?
-  "2. Enter the server address. Choose a listed model or enter its ID. Enter a key if the server requires one." :
-  "2. Enter the model ID and paste the API key or use the suggested environment variable. For Qwen, replace the sample address with your workspace and region endpoint."));
- Profile *defaults = new_profile();
- gchar *python = g_find_program_in_path(defaults->python);
- const gchar *values[] = { insight_tr(presets[index].label), presets[index].endpoint, "",
-  python ? python : defaults->python, "", presets[index].env };
- GtkWidget *entries[G_N_ELEMENTS(field_labels)];
- GtkWidget *grid = gtk_grid_new();
- gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
- gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
- gtk_box_pack_start(GTK_BOX(box), grid, FALSE, FALSE, 0);
- for (guint i = 0; i < G_N_ELEMENTS(entries); i++)
- {
-  GtkWidget *label = gtk_label_new(insight_tr(field_labels[i]));
-  gtk_widget_set_halign(label, GTK_ALIGN_START);
-  entries[i] = profile_entry(i, values[i]);
-  gtk_label_set_mnemonic_widget(GTK_LABEL(label), entries[i]);
-  gtk_grid_attach(GTK_GRID(grid), label, 0, i, 1, 1);
-  gtk_grid_attach(GTK_GRID(grid), entries[i], 1, i, 1, 1);
- }
- g_free(python);
- profile_free(defaults);
-
- GtkWidget *choices = model_choices(box, entries[2]);
- GtkWidget *remember_key = gtk_check_button_new_with_label(
-  insight_tr("Save API key in private config (not encrypted)"));
- gtk_box_pack_start(GTK_BOX(box), remember_key, FALSE, FALSE, 0);
- wizard_label(box, insight_tr(home_provider(index) ?
-  "3. Test the connection and save to activate it. The test uses synthetic examples without project data." :
-  "3. Test the connection, then save and activate. The test sends the key and a short sample prompt to the endpoint. It may consume quota and includes no source, history or attachments."));
- GtkWidget *status = wizard_label(box, "");
- for (guint i = 1; i < G_N_ELEMENTS(entries); i++)
-  g_signal_connect_object(entries[i], "changed", G_CALLBACK(wizard_settings_changed), status, 0);
- g_object_set_data(G_OBJECT(dialog), "insight-wizard-status", status);
- g_object_set_data(G_OBJECT(dialog), "insight-wizard-grid", grid);
- g_object_set_data(G_OBJECT(dialog), "insight-wizard-models", choices);
- if (home_provider(index))
-  gtk_dialog_add_button(GTK_DIALOG(dialog), insight_tr("List models"), LIST_MODELS);
- gtk_dialog_add_button(GTK_DIALOG(dialog), insight_tr("Test connection"), TEST_CONNECTION);
- GtkWidget *save_button = gtk_dialog_get_widget_for_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
- gtk_button_set_label(GTK_BUTTON(save_button), insight_tr("Save and activate"));
- gtk_widget_show_all(dialog);
- gtk_widget_grab_focus(entries[2]);
-
- GCancellable *cancel = g_cancellable_new();
- for (;;)
- {
-  gint response = gtk_dialog_run(GTK_DIALOG(dialog));
-  if (response != TEST_CONNECTION && response != LIST_MODELS && response != GTK_RESPONSE_ACCEPT)
-   break;
-  Profile *p = profile_from_entries(entries, index, TRUE, response != LIST_MODELS);
-  if (!p)
-  {
-   gtk_label_set_text(GTK_LABEL(status), insight_tr(response == LIST_MODELS ?
-    "Enter the server URL and Python executable before listing models." :
-    "Enter a profile name, complete HTTP(S) endpoint, model ID and Python executable."));
-   continue;
-  }
-  if (response != GTK_RESPONSE_ACCEPT)
-  {
-   gtk_widget_set_sensitive(grid, FALSE);
-   gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog), TEST_CONNECTION, FALSE);
-   gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog), LIST_MODELS, FALSE);
-   gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT, FALSE);
-   gtk_label_set_text(GTK_LABEL(status), insight_tr(response == LIST_MODELS ?
-    "Loading models…" : "Testing the connection…"));
-   run_probe(dialog, p, response == LIST_MODELS ? INSIGHT_AI_LIST_MODELS : INSIGHT_AI_TEST_CONNECTION, cancel);
-   continue;
-  }
-  if (profiles->len >= 16)
-  {
-   gtk_label_set_text(GTK_LABEL(status),
-    insight_tr("There are already 16 profiles. Remove one in AI Connections before adding another."));
-   profile_free(p);
-   continue;
-  }
-  p->remember = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(remember_key));
-  g_ptr_array_add(profiles, p);
-  active = profiles->len - 1;
-  save();
-  if (manager)
-   refresh(active);
-  else
-   broadcast();
-  break;
- }
- g_object_set_data(G_OBJECT(dialog), "insight-wizard-status", NULL);
- g_cancellable_cancel(cancel);
- g_object_unref(cancel);
-
-close:
- gtk_widget_destroy(dialog);
- g_object_unref(dialog);
 }

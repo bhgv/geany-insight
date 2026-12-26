@@ -38,6 +38,17 @@ show_remote (GtkWidget *widget, gpointer data)
     insight_terminal_ui_reveal (remote_ui.page);
     gtk_widget_grab_focus (remote_ui.host);
 }
+/* EN: Reveal SSH project transfer, or the connection form when the host still needs to be set.
+ * RU: Показывает передачу проекта по SSH или форму подключения, когда адрес ещё не настроен. */
+void
+insight_remote_ui_project (void)
+{
+    if (!remote_ui.files)
+        return;
+    gboolean configured = *gtk_entry_get_text (GTK_ENTRY (remote_ui.host)) != '\0';
+    insight_terminal_ui_reveal (configured ? remote_ui.files : remote_ui.connection);
+    gtk_widget_grab_focus (configured ? remote_ui.path : remote_ui.host);
+}
 /* EN: Send command to session data only if its connection is active; return whether sent.
  * RU: Отправляет command в сеанс data только при активном соединении; возвращает успех. */
 static gboolean

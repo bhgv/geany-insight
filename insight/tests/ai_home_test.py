@@ -115,6 +115,69 @@ class HomeProviders(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid API address'):
             REQUEST(self.data('lm-studio', endpoint='http://127.0.0.1:bad'))
 
+    # EN: Check documented download/load flows for each home server and Strata's local CLI flags.
+    # RU: Проверяет документированные скачивание и загрузку домашнего сервера и параметры CLI Strata.
+    def test_model_setup(self):
+        for provider in ('lm-studio', 'strata', 'ollama'):
+            with self.subTest(provider=provider):
+                loaded = REQUEST(self.data(provider, connection_operation='load-model'))
+                self.assertIn('Model loaded', loaded['explanation'])
+        for provider, model in (('lm-studio', 'hf-owner/catalog-model'), ('ollama', 'qwen2.5-coder:1.5b')):
+            with self.subTest(provider=provider):
+                downloaded = REQUEST(self.data(provider, model=model, connection_operation='download-model'))
+                self.assertIn('Download finished', downloaded['explanation'])
+        with self.assertRaisesRegex(ValueError, 'Hugging Face'):
+            REQUEST(self.data('lm-studio', model='http://elsewhere.test/weights', connection_operation='download-model'))
+        with self.assertRaisesRegex(ValueError, 'local model ID'):
+            REQUEST(self.data('ollama', model='reasoner:cloud', connection_operation='download-model'))
+
+        with patch('shutil.which', return_value='/fixture/strata'), patch('subprocess.run') as run:
+            run.return_value.returncode = 0
+            status = REQUEST(self.data('strata', model='', connection_operation='download-model', key='fixture-key'))
+            self.assertIn('Strata Coder is ready', status['explanation'])
+            args = run.call_args.args[0]
+            self.assertIn('coder', args)
+            self.assertEqual(args[args.index('--access') + 1], 'local')
+            self.assertNotIn('--restart', args)
+            self.assertNotIn('fixture-key', args)
+            self.assertEqual(run.call_args.kwargs['env']['GEANY_STRATA_PREPARE_KEY'], 'fixture-key')
+        with self.assertRaisesRegex(ValueError, 'computer running Strata'):
+            REQUEST(self.data('strata', endpoint='http://192.168.10.15:8080', model='',
+                              connection_operation='download-model'))
+
+    # EN: Check that the home budget keeps the task, recent diagnostics and UTF-8 history.
+    # RU: Проверяет сохранение задачи, свежих диагностик и истории UTF-8 при ограничении окна.
+    def test_context_budget(self):
+        console = 'FIRST ERROR\n' + '  deprecated FIXME старый код\n' * 310 + 'LATEST ERROR'
+        history = 'FIRST ANSWER\n' + '  deprecated FIXME старая переписка\n' * 360 + 'LATEST ANSWER'
+        data = self.data('lm-studio', question='Context budget test', code='KEEP THIS CODE',
+                         context=console, history=history)
+        compact = REQUEST(data)
+        self.assertEqual(compact['explanation'], 'compact')
+        self.assertTrue(compact['context_reduced'])
+        extended = REQUEST(dict(data, context_tokens=32768))
+        self.assertEqual(extended['explanation'], 'extended')
+        self.assertFalse(extended['context_reduced'])
+        with self.assertRaisesRegex(ValueError, 'exceeds the home model context'):
+            REQUEST(dict(data, code='keep all of this\n' * 1100, context_tokens=4096))
+
+    # EN: Check model window metadata for Strata, loaded LM Studio instances, and Ollama.
+    # RU: Проверяет метаданные окна Strata, загруженных моделей LM Studio и Ollama.
+    def test_context_metadata(self):
+        budget = REQUEST.__globals__['CONTEXT']
+        self.assertEqual(budget['studio_window']({'models': [{
+            'type': 'llm', 'key': 'model-key', 'loaded_instances': [
+                {'id': 'instance-alias', 'config': {'context_length': 16384}},
+            ],
+        }]}, 'instance-alias'), 16384)
+        self.assertEqual(budget['ollama_window']({'models': [
+            {'name': 'small:latest', 'context_length': 4096},
+        ]}, {'parameters': 'num_ctx 2048'}, 'small'), 4096)
+        self.assertEqual(budget['ollama_window']({}, {'parameters': 'num_ctx 8192'}, 'small'), 8192)
+        provider = REQUEST.__globals__['PROVIDER']
+        self.assertEqual(budget['context_window'](provider, 'strata', '', 'local', '',
+                                                  {'meta': {'n_ctx': 16384}}, 0), 16384)
+
     # EN: Resolve IPv4 and IPv6 LAN routes without leaking to public addresses.
     # RU: Проверяет пути IPv4 и IPv6 в локальной сети и отклоняет публичные адреса.
     def test_lan_routes(self):

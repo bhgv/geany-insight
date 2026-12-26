@@ -91,6 +91,7 @@ void insight_ai_init(void)
     initialized = TRUE;
     insight_ai_editor_popup_init();
     insight_ai_search_init();
+    insight_ai_profiles_discover();
     GtkWidget *tools = insight_ai_tools_menu();
     GtkWidget *assistant = insight_ai_menu_item("Console AI Assistant…");
     gtk_widget_set_name(assistant, "insight-ai-menu");
@@ -102,6 +103,11 @@ void insight_ai_init(void)
     gtk_menu_shell_append(GTK_MENU_SHELL(tools), settings);
     g_signal_connect(settings, "activate", G_CALLBACK(insight_ai_profiles_show), NULL);
     gtk_widget_show_all(settings);
+    GtkWidget *home = insight_ai_menu_item("Connect to home AI…");
+    gtk_widget_set_name(home, "insight-ai-home-menu");
+    gtk_menu_shell_append(GTK_MENU_SHELL(tools), home);
+    g_signal_connect(home, "activate", G_CALLBACK(insight_ai_home_show), NULL);
+    gtk_widget_show_all(home);
     GtkWidget *menus[] = {tools, ui_lookup_widget(main_widgets.window, "search1_menu"), main_widgets.editor_menu};
     const gchar *names[] = {"insight-ai-lookup-tool", "insight-ai-lookup-menu", "insight-ai-lookup-popup"};
     for (guint i = 0; i < G_N_ELEMENTS(menus); i++)

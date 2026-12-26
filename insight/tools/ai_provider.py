@@ -10,7 +10,7 @@ import urllib.parse
 import urllib.request
 
 LIMIT = 2 * 1024 * 1024
-LOCAL = ('lm-studio', 'ollama', 'strata')
+LOCAL = ('lm-studio', 'ollama', 'strata', 'geany-share')
 LAN_NETWORKS = tuple(map(ipaddress.ip_network, (
     '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16',
     'fc00::/7', 'fe80::/10',
@@ -73,10 +73,14 @@ def routes(url, provider):
     return url, None, None
 
 
-# EN: Send optional payload with key to url and decode a bounded JSON response for provider.
-# RU: Отправляет необязательный payload с ключом key на url и читает ограниченный JSON для provider.
-def api_json(url, key, provider, payload=None, purpose='chat'):
+# EN: Send optional payload with key to url and read bounded JSON for provider. purpose selects error messages.
+# timeout bounds socket waits; share_hops is an optional loop guard for a forwarded share.
+# RU: Отправляет payload с ключом key на url и читает ограниченный JSON для provider. purpose выбирает ошибки.
+# timeout ограничивает ожидание сокета; share_hops защищает пересылку между профилями от циклов.
+def api_json(url, key, provider, payload=None, purpose='chat', timeout=60, share_hops=None):
     headers = {'Accept': 'application/json', 'Accept-Encoding': 'identity'}
+    if share_hops is not None:
+        headers['X-Geany-Share-Hops'] = str(share_hops)
     if key.strip():
         headers['Authorization'] = 'Bearer ' + key.strip()
     body = None
@@ -88,7 +92,7 @@ def api_json(url, key, provider, payload=None, purpose='chat'):
         handlers.append(urllib.request.ProxyHandler({}))
     opener = urllib.request.build_opener(*handlers)
     try:
-        with opener.open(urllib.request.Request(url, body, headers), timeout=60) as response:
+        with opener.open(urllib.request.Request(url, body, headers), timeout=timeout) as response:
             raw = response.read(LIMIT + 1)
     except urllib.error.HTTPError as error:
         if provider in LOCAL:
@@ -103,9 +107,13 @@ def api_json(url, key, provider, payload=None, purpose='chat'):
                     code = detail.get('code') if isinstance(detail, dict) else None
                 except (ValueError, AttributeError, OSError):
                     code = None
+                if code in ('context_length_exceeded', 'context_window_exceeded', 'exceed_context_size_error'):
+                    raise ValueError('The server rejected the context length. Check the context window or select less code.') from None
                 if code in ('model_not_found', 'model_not_loaded'):
                     raise ValueError('The selected model is unavailable on the server. Check its ID and load it.') from None
             if error.code == 404:
+                if purpose == 'management':
+                    raise ValueError('The server did not find the model or does not offer this management API.') from None
                 if purpose == 'show':
                     raise ValueError('Ollama model not found or blocked. Pull a local model and check its ID.') from None
                 if purpose == 'chat':
@@ -131,10 +139,10 @@ def cloud_model(model):
     return name.endswith((':cloud', '-cloud'))
 
 
-# EN: Return editable IDs from the models route using key and provider.
-# RU: Возвращает идентификаторы для ручного выбора из models с ключом key и provider.
-def model_ids(models, key, provider):
-    result = api_json(models, key, provider, purpose='models')
+# EN: Return IDs from the models route using key and provider, with the given socket timeout.
+# RU: Возвращает идентификаторы из models с ключом key, provider и тайм-аутом timeout.
+def model_ids(models, key, provider, timeout=60):
+    result = api_json(models, key, provider, purpose='models', timeout=timeout)
     ollama = provider == 'ollama'
     rows = result.get('models' if ollama else 'data') if isinstance(result, dict) else None
     if not isinstance(rows, list):
@@ -154,10 +162,15 @@ def model_ids(models, key, provider):
 # EN: Verify model on the chosen Strata or Ollama server before any project data is sent.
 # RU: Проверяет model на выбранном сервере Strata или Ollama перед отправкой данных проекта.
 def check_model(provider, model, key, models, show):
-    if provider == 'strata' and model not in model_ids(models, key, provider):
+    if provider == 'strata':
+        listed = api_json(models, key, provider, purpose='models')
+        rows = listed.get('data') if isinstance(listed, dict) else None
+        for row in rows if isinstance(rows, list) else ():
+            if isinstance(row, dict) and row.get('id') == model:
+                return row
         raise ValueError('Strata does not serve this model ID. Check the model list.')
     if provider != 'ollama':
-        return
+        return {}
     if cloud_model(model):
         raise ValueError('Ollama cloud models are unavailable in home profiles. Select a local model.')
     info = api_json(show, key, provider, {'model': model, 'name': model}, purpose='show')
@@ -168,6 +181,42 @@ def check_model(provider, model, key, models, show):
     capabilities = info.get('capabilities')
     if isinstance(capabilities, list) and 'completion' not in capabilities:
         raise ValueError('This Ollama model does not support chat completions.')
+    return info
+
+
+# EN: Find a chat model on standard loopback ports without keys or prompts. Return provider and ID, or empty.
+# RU: Ищет модель чата на стандартных локальных портах без ключей и промптов. Возвращает провайдера и ID.
+def discover_local():
+    timeout = 0.8
+    for provider, port in (('lm-studio', 1234), ('ollama', 11434), ('strata', 8080)):
+        base = f'http://127.0.0.1:{port}'
+        try:
+            if provider == 'lm-studio':
+                available = api_json(base + '/api/v1/models', '', provider, purpose='models', timeout=timeout)
+                rows = available.get('models') if isinstance(available, dict) else None
+                if isinstance(rows, list):
+                    ready = [row for row in rows if isinstance(row, dict) and row.get('type') == 'llm']
+                    ready.sort(key=lambda row: not row.get('loaded_instances'))
+                    for row in ready:
+                        model = row.get('key')
+                        if (isinstance(model, str) and model.strip() and len(model.encode('utf-8')) <= 256
+                                and all(char.isprintable() for char in model)):
+                            return provider + '\n' + model
+            else:
+                _, models, show = routes(base, provider)
+                ids = model_ids(models, '', provider, timeout=timeout)
+                if provider == 'strata' and ids:
+                    return provider + '\n' + ids[0]
+                for model in ids[:8]:
+                    info = api_json(show, '', provider, {'model': model, 'name': model},
+                                    purpose='show', timeout=timeout)
+                    if isinstance(info, dict) and not (info.get('remote_host') or info.get('remote_model')):
+                        capabilities = info.get('capabilities')
+                        if isinstance(capabilities, list) and 'completion' in capabilities:
+                            return provider + '\n' + model
+        except ValueError:
+            continue
+    return ''
 
 
 # EN: Read a chat reply from endpoint for model, key and messages. probe bounds synthetic test output.

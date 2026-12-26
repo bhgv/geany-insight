@@ -48,9 +48,41 @@ static gboolean step(gpointer unused) {
  return G_SOURCE_CONTINUE;
 }
 #include "ai_home_gui.inc"
+#include "ai_home_hub_gui.inc"
+#include "ai_home_dialog_gui.inc"
 
 /* EN: Start the fixture server from argv and run the requested profile test. argc counts its arguments.
  * RU: Запускает тестовый сервер из argv и проверяет нужный сценарий профилей. argc задаёт число аргументов. */
-int main(int argc,char **argv) {
- if(!g_getenv("GEANY_RUN_GUI_TESTS") || !g_getenv("DISPLAY")) return 77;g_assert_true(argc == 2 || (argc == 3 && !strcmp(argv[2], "--home")));GError *error=NULL;server=g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE,&error,"python3","-I",argv[1],NULL);g_assert_no_error(error);GDataInputStream *stream=g_data_input_stream_new(g_subprocess_get_stdout_pipe(server));gchar *port=g_data_input_stream_read_line(stream,NULL,NULL,&error);g_assert_no_error(error);g_assert_nonnull(port);endpoint=g_strdup_printf("http://127.0.0.1:%s/v1/chat/completions",port);g_free(port);g_object_unref(stream);gchar *dir=g_dir_make_tmp("ai-profiles-XXXXXX",NULL),*path=g_build_filename(dir,"source.c",NULL),*settings=g_build_filename(dir,"geany.conf",NULL);config=g_build_filename(dir,"insight-ai-profiles.conf",NULL);g_assert_true(g_file_set_contents(path,"int value = 1\n",-1,NULL));g_assert_true(g_file_set_contents(settings,"[geany]\nconfirm_exit=false\n",-1,NULL));gchar *args[]={"ai-profiles","--new-instance","--no-session","--config",dir,path,NULL};g_log_set_always_fatal(G_LOG_FATAL_MASK|G_LOG_LEVEL_CRITICAL);g_timeout_add(250,argc == 3 ? home_settings_step : step,NULL);return main_lib(6,args);
+int main(int argc, char **argv)
+{
+ if (!g_getenv("GEANY_RUN_GUI_TESTS") || !g_getenv("DISPLAY"))
+  return 77;
+ const gboolean home = argc == 3 && !strcmp(argv[2], "--home");
+ const gboolean hub = argc == 3 && !strcmp(argv[2], "--hub");
+ const gboolean dialog = argc == 3 && !strcmp(argv[2], "--dialog");
+ g_assert_true(argc == 2 || home || hub || dialog);
+ GError *error = NULL;
+ server = g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE, &error, "python3", "-I", argv[1],
+  hub ? "--wizard" : NULL, NULL);
+ g_assert_no_error(error);
+ GDataInputStream *stream = g_data_input_stream_new(g_subprocess_get_stdout_pipe(server));
+ gchar *port = g_data_input_stream_read_line(stream, NULL, NULL, &error);
+ g_assert_no_error(error);
+ g_assert_nonnull(port);
+ endpoint = g_strdup_printf("http://127.0.0.1:%s/v1/chat/completions", port);
+ g_free(port);
+ g_object_unref(stream);
+
+ gchar *dir = g_dir_make_tmp("ai-profiles-XXXXXX", NULL);
+ gchar *path = g_build_filename(dir, "source.c", NULL);
+ gchar *settings = g_build_filename(dir, "geany.conf", NULL);
+ config = g_build_filename(dir, "insight-ai-profiles.conf", NULL);
+ g_assert_true(g_file_set_contents(path, "int value = 1\n", -1, NULL));
+ if (dialog)
+  write_dialog_profiles(config, endpoint);
+ g_assert_true(g_file_set_contents(settings, "[geany]\nconfirm_exit=false\n", -1, NULL));
+ gchar *args[] = { "ai-profiles", "--new-instance", "--no-session", "--config", dir, path, NULL };
+ g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL);
+ g_timeout_add(250, dialog ? home_dialog_step : hub ? home_hub_step : home ? home_settings_step : step, NULL);
+ return main_lib(6, args);
 }

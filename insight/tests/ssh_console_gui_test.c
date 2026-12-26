@@ -5,6 +5,7 @@
 #include "document.h"
 #include "editor.h"
 #include "main.h"
+#include "sciwrappers.h"
 #include "ui_utils.h"
 #include <glib/gstdio.h>
 #include <string.h>
@@ -200,9 +201,65 @@ static gboolean step(gpointer data)
     g_free(text);
     return G_SOURCE_CONTINUE;
 }
+/* EN: Open, edit and upload a real loopback SSH project fixture. data is unused.
+ * RU: Открывает, редактирует и отправляет проект через настоящий тестовый SSH. data не используется. */
+static gboolean project_step(G_GNUC_UNUSED gpointer data)
+{
+ if (phase == 0)
+ {
+  GeanyDocument *doc = document_get_current();
+  if (!DOC_VALID(doc))
+   return G_SOURCE_CONTINUE;
+  window = gtk_widget_get_toplevel(GTK_WIDGET(doc->editor->sci));
+  GtkWidget *path = named(window, "insight-ssh-path");
+  g_assert_nonnull(path);
+  reveal(path);
+  state = named(window, "insight-ssh-status");
+  gtk_entry_set_text(GTK_ENTRY(named(window, "insight-ssh-host")), "127.0.0.1");
+  gtk_entry_set_text(GTK_ENTRY(named(window, "insight-ssh-user")), g_getenv("INSIGHT_SSH_TEST_USER"));
+  gtk_entry_set_text(GTK_ENTRY(named(window, "insight-ssh-identity")), g_getenv("INSIGHT_SSH_TEST_KEY"));
+  gtk_spin_button_set_value(GTK_SPIN_BUTTON(named(window, "insight-ssh-port")),
+   g_ascii_strtod(g_getenv("INSIGHT_SSH_TEST_PORT"), NULL));
+  gtk_entry_set_text(GTK_ENTRY(path), g_getenv("INSIGHT_SSH_PROJECT_PATH"));
+  click("insight-ssh-open-project");
+  phase++;
+  return G_SOURCE_CONTINUE;
+ }
+ const gchar *status = gtk_label_get_text(GTK_LABEL(state));
+ if (phase == 1)
+ {
+  if (!strstr(status, "Remote project opened"))
+   return G_SOURCE_CONTINUE;
+  gchar *cache = g_build_filename(profile, "insight", "remote", NULL);
+  GDir *roots = g_dir_open(cache, 0, NULL);
+  g_assert_nonnull(roots);
+  gchar *file = g_build_filename(cache, g_dir_read_name(roots), "data", "source.c", NULL);
+  g_dir_close(roots);
+  g_free(cache);
+  GeanyDocument *cached = document_open_file(file, FALSE, NULL, NULL);
+  g_assert_true(DOC_VALID(cached));
+  gchar *contents = sci_get_contents(cached->editor->sci, -1);
+  g_assert_cmpstr(contents, ==, "int remote_value = 1;\n");
+  scintilla_send_message(cached->editor->sci, SCI_SETTEXT, 0, (sptr_t)"int remote_value = 2;\n");
+  g_assert_true(document_save_file(cached, FALSE));
+  click("insight-ssh-save-remote");
+  g_free(contents);
+  g_free(file);
+  phase++;
+  return G_SOURCE_CONTINUE;
+ }
+ if (!strstr(status, "Uploaded "))
+  return G_SOURCE_CONTINUE;
+ g_print("SSH project GUI: downloaded the project, edited its cached source and uploaded the change\n");
+ gtk_menu_item_activate(GTK_MENU_ITEM(ui_lookup_widget(window, "menu_quit1")));
+ return G_SOURCE_REMOVE;
+}
+
 static gboolean timeout(gpointer data) { (void)data;g_error("SSH console timeout at phase %u: %s",phase,state ? gtk_label_get_text(GTK_LABEL(state)) : "not started");return G_SOURCE_REMOVE; }
+/* EN: Launch the editor with an isolated SSH profile and choose the terminal or project fixture.
+ * RU: Запускает редактор с отдельным профилем SSH и выбирает тест терминала или проекта. */
 int main(void) {
  if(!g_getenv("GEANY_RUN_GUI_TESTS") || !g_getenv("DISPLAY") || !g_getenv("INSIGHT_SSH_TEST_PORT")) return 77;
  gchar *cwd=g_get_current_dir(),*name=g_strdup_printf("ssh-console-%u",g_random_int());directory=g_build_filename(cwd,name,NULL);profile=g_build_filename(directory,"profile",NULL);g_free(cwd);g_free(name);g_assert_cmpint(g_mkdir_with_parents(profile,0700),==,0);gchar *config=g_build_filename(profile,"geany.conf",NULL);g_assert_true(g_file_set_contents(config,"[geany]\nconfirm_exit=false\n",-1,NULL));g_free(config);
- gchar *argv[]={"ssh-console-gui","--new-instance","--no-session","--config",profile,NULL};g_log_set_always_fatal(G_LOG_FATAL_MASK|G_LOG_LEVEL_CRITICAL);g_timeout_add(250,step,NULL);g_timeout_add_seconds(40,timeout,NULL);gint result=main_lib(5,argv);g_free(directory);g_free(profile);return result;
+ gchar *argv[]={"ssh-console-gui","--new-instance","--no-session","--config",profile,NULL};g_log_set_always_fatal(G_LOG_FATAL_MASK|G_LOG_LEVEL_CRITICAL);g_timeout_add(250,g_getenv("INSIGHT_SSH_PROJECT_PATH") ? project_step : step,NULL);g_timeout_add_seconds(40,timeout,NULL);gint result=main_lib(5,argv);g_free(directory);g_free(profile);return result;
 }

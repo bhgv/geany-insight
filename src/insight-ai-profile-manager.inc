@@ -36,7 +36,7 @@ static void manager_probe(G_GNUC_UNUSED GtkButton *button, gpointer data)
  InsightAiProvider provider = insight_ai_profiles_provider(preset);
  if (listing && !home_provider(provider))
  {
-  gtk_label_set_text(GTK_LABEL(notice), insight_tr("Choose LM Studio, Ollama or Strata to list home server models."));
+  gtk_label_set_text(GTK_LABEL(notice), insight_tr("Choose a home provider to list its models."));
   return;
  }
  Profile *p = profile_from_entries(fields, provider, FALSE, !listing);
@@ -157,6 +157,7 @@ void insight_ai_profiles_show(GtkWidget *widget, G_GNUC_UNUSED gpointer data)
  gtk_box_pack_start(GTK_BOX(box), bar, FALSE, FALSE, 0);
  GtkWidget *tools = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
  gtk_box_pack_start(GTK_BOX(tools), wizard_button(), FALSE, FALSE, 0);
+ manager_button(tools, "Connect to home AI…", "home", G_CALLBACK(insight_ai_home_show), NULL);
  gtk_box_pack_start(GTK_BOX(tools), insight_panel_help_button("ai-connections.md"), FALSE, FALSE, 0);
  gtk_box_pack_start(GTK_BOX(box), tools, FALSE, FALSE, 0);
  notice = wizard_label(box, insight_tr("Connections are shared. Request history is stored separately per project and context; replies are not saved."));

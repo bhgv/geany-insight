@@ -27,6 +27,7 @@ static void done(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gpointer d
 		g_free(draft);
 		status(a, error->message);
 		g_clear_error(&error);
+		sync_dialog(a);
 		controls(a);
 		return;
 	}
@@ -44,18 +45,11 @@ static void done(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gpointer d
 		g_ptr_array_remove_index(a->turns, 0);
 	}
 	g_ptr_array_add(a->turns, turn);
-	gchar *short_question = g_utf8_substring(request->question, 0,
-		MIN(80, g_utf8_strlen(request->question, -1)));
-	gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(a->turn_list), short_question);
-	g_free(short_question);
+	append_turn_label(a, turn);
 	gtk_combo_box_set_active(GTK_COMBO_BOX(a->turn_list), a->turns->len - 1);
 	display_answer(a);
 	if (!g_strcmp0(a->scope, "program-help"))
 		insight_help_answer(request->question, a->response->explanation);
-	g_string_append_printf(a->history, "\nUSER: %s\nASSISTANT: %s\n", request->question, a->response->explanation);
-	if (a->history->len > 65536)
-		g_string_truncate(a->history, 0);
-
 	const gchar *message = "Answer ready. Review commands and code changes before using them.";
 	if (request->location && *request->location && !a->response->has_replacement)
 		message = "The model returned an explanation without a code replacement.";
@@ -63,10 +57,20 @@ static void done(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gpointer d
 		message = a->response->files && a->response->files->len ? "Source files ready for review." :
 			a->response->operation ? "Project analysis ready." :
 			"The assistant returned an explanation without generated files.";
-	status(a, message);
+	if (a->response->context_reduced)
+	{
+		gchar *notice = g_strdup_printf("%s %s", insight_tr(message),
+			insight_tr("Optional context was shortened to fit the home model."));
+		status(a, notice);
+		g_free(notice);
+	}
+	else
+		status(a, message);
 	controls(a);
 	if (a->ai_experiment)
 		commit_ai_experiment(a);
 	else if (!a->search_only && a->response->operation && *a->response->operation)
 		insight_ai_project_action(a->project_file, a->project_root, a->response->operation);
+	if (!a->closed)
+		sync_dialog(a);
 }

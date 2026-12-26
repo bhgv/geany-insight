@@ -4,4 +4,5 @@
 #include <glib.h>
 void insight_remote_ui_init(gboolean (*)(const char *));
 void insight_remote_ui_finalize(void);
+void insight_remote_ui_project(void);
 #endif

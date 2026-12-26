@@ -352,6 +352,7 @@ static void start_automatic(Assistant *a, const gchar *question)
 	}
 	insight_ai_automatic_local_recipe(job);
 	job->provider = insight_ai_profiles_provider(a->provider);
+	job->context_tokens = dialog_context_tokens(a);
 	job->endpoint = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->endpoint)));
 	job->model = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->model)));
 	job->key = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->key)));

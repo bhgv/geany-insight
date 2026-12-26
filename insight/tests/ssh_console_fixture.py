@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Run the production SSH panel against an isolated real loopback OpenSSH server."""
+# SPDX-License-Identifier: GPL-2.0-or-later
+# EN: Run the SSH panel and project transfer against an isolated loopback OpenSSH server.
+# RU: Проверяет панель SSH и перенос проекта на изолированном сервере OpenSSH.
 import os
 import shlex
 import shutil
@@ -17,11 +19,14 @@ def free_port():
         return listener.getsockname()[1]
 
 
+# EN: Prepare the server and run the requested production GUI fixture with its temporary credentials.
+# RU: Запускает сервер и нужный тест интерфейса с временными учётными данными.
 def main():
     if (os.name != 'posix' or not os.environ.get('DISPLAY')
             or not os.environ.get('GEANY_RUN_GUI_TESTS')):
         return 77
     import pwd
+    project_test = len(sys.argv) > 2 and sys.argv[2] == "--project"
     sshd = shutil.which('sshd') or '/usr/sbin/sshd'
     ssh = shutil.which('ssh')
     keygen = shutil.which('ssh-keygen')
@@ -62,6 +67,17 @@ def main():
         scp_wrapper = bin_dir / 'scp'
         scp_wrapper.write_text(f'#!/bin/sh\nexec {shlex.quote(scp)} -F {shlex.quote(str(client_config))} "$@"\n')
         scp_wrapper.chmod(0o700)
+        if project_test:
+            sftp = shutil.which('sftp')
+            if not sftp:
+                return 77
+            sftp_wrapper = bin_dir / 'sftp'
+            sftp_wrapper.write_text(f'#!/bin/sh\nexec {shlex.quote(sftp)} -F {shlex.quote(str(client_config))} "$@"\n')
+            sftp_wrapper.chmod(0o700)
+            source_project = root / 'workspace'
+            source_project.mkdir()
+            (source_project / 'fixture.geany').write_text('[project]\nname=SSH project fixture\nbase_path=.\n')
+            (source_project / 'source.c').write_text('int remote_value = 1;\n')
         (bin_dir / 'python3').symlink_to(sys.executable)
         transfer_source = root / 'transfer-source.bin'
         transfer_source.write_bytes(bytes(range(256)) * 100)
@@ -93,9 +109,14 @@ def main():
                            INSIGHT_SSH_TEST_PORT=str(port), INSIGHT_SSH_REFUSED_PORT=str(refused),
                            INSIGHT_SSH_TEST_USER=user, INSIGHT_SSH_TEST_KEY=str(root / 'client'),
                            INSIGHT_SSH_TEST_WRAPPER=str(wrapper), INSIGHT_SSH_TRANSFER_DIR=str(root))
+                if project_test:
+                    env['INSIGHT_SSH_PROJECT_PATH'] = str(source_project / 'fixture.geany')
                 result = subprocess.run([str(Path(sys.argv[1]).resolve())], env=env, timeout=45)
                 if result.returncode:
                     raise RuntimeError(f'GUI SSH regression failed: {result.returncode}')
+                if project_test:
+                    assert (source_project / 'source.c').read_text() == 'int remote_value = 2;\n'
+                    return 0
                 import gzip, tarfile
                 assert (root / 'received.bin').read_bytes() == transfer_source.read_bytes()
                 assert gzip.decompress((root / 'received.gz').read_bytes()) == transfer_source.read_bytes()

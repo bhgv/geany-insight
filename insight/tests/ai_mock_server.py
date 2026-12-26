@@ -4,6 +4,7 @@
 # RU: Отдаёт предсказуемые ответы для проверок ИИ консоли, редактора и проекта.
 import base64
 import json
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 class Handler(BaseHTTPRequestHandler):
@@ -30,11 +31,26 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Location', f'http://127.0.0.1:{self.server.server_port}/v1/models')
             self.end_headers()
             return
+        if self.path == '/api/v1/models/download/status/job_fixture':
+            self.send_json({'status': 'completed'})
+            return
+        if self.path == '/v1/status':
+            self.send_json({'loaded': getattr(self.server, 'loaded', False)})
+            return
+        if self.path == '/api/v1/models' and getattr(self.server, 'wizard', False):
+            self.send_json({'models': [
+                {'type': 'embedding', 'key': 'embedding', 'loaded_instances': [{'id': 'embedding'}]},
+                {'type': 'llm', 'key': 'editor', 'loaded_instances': []},
+                {'type': 'llm', 'key': 'home-model', 'loaded_instances': [{'id': 'home-model', 'config': {'context_length': 10240}}]},
+            ]})
+            return
         if self.path not in ('/v1/models', '/protected/v1/models', '/api/tags'):
             self.send_json({}, 404)
             return
         models = ['automatic', 'automatic-policy', 'chat-only', 'edit-only', 'context-history', 'editor',
                   'workspace', 'mock-model', 'home-model', 'think:cloud', 'slow']
+        if getattr(self.server, 'wizard', False):
+            models = ['home-model']
         if self.path == '/api/tags':
             self.send_json({'models': [{'name': model} for model in models] +
                            [{'name': 'proxy-alias', 'remote_model': 'remote', 'remote_host': 'https://ollama.com'}]})
@@ -81,6 +97,26 @@ class Handler(BaseHTTPRequestHandler):
     # RU: Сопоставляет запрос self с тестовым сценарием консоли или проекта.
     def do_POST(self):
         data=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.path == '/api/v1/models/download':
+            assert isinstance(data['model'], str)
+            self.send_json({'status': 'downloading', 'job_id': 'job_fixture'})
+            return
+        if self.path == '/api/pull':
+            assert data['stream'] is False
+            self.send_json({'status': 'success'})
+            return
+        if self.path == '/api/v1/models/load':
+            assert data['model'] == 'home-model'
+            self.send_json({'status': 'loaded', 'instance_id': data['model']})
+            return
+        if self.path == '/api/generate':
+            assert data['model'] == 'home-model' and data['prompt'] == ''
+            self.send_json({'done': True})
+            return
+        if self.path == '/v1/load':
+            self.server.loaded = True
+            self.send_json({'loaded': True})
+            return
         if self.path in ('/api/show', '/protected/api/show'):
             if self.path.startswith('/protected') and self.headers.get('Authorization') != 'Bearer home-key':
                 self.send_json({}, 401)
@@ -111,6 +147,24 @@ class Handler(BaseHTTPRequestHandler):
         if data['model']=='slow':time.sleep(5)
         answer={'explanation':'Mock analysis: source.c line 1 is missing a semicolon; compare the attached code with the compiler message. Review the proposed value and terminator before applying.', 'command':"printf 'review only'",'replacement':'int value = 2;\n'}
         answer['files']=[{'name':'diagnostic.txt','mime':'text/plain','data':base64.b64encode(b'fixture attachment\n').decode()}]
+        if (data['model'] in ('home-model', 'fixture-coder') and len(data['messages']) > 1
+                and data['messages'][0]['content'].startswith('You help with local or SSH console')):
+            context = json.loads(data['messages'][1]['content'])
+            if context['question'].startswith('Dialog test '):
+                answer['explanation'] = data['model'] + ': ' + context['question']
+            if context['question'] == 'Context budget test':
+                assert context['attached_code'] == 'KEEP THIS CODE'
+                assert context['source_location'] == 'source.c'
+                assert 'LATEST ERROR' in context['console']
+                assert 'LATEST ANSWER' in context['earlier_conversation']
+                small = context['console'].startswith('[Earlier context omitted]')
+                if small:
+                    assert 'FIRST ERROR' not in context['console']
+                    assert 'FIRST ANSWER' not in context['earlier_conversation']
+                else:
+                    assert 'FIRST ERROR' in context['console']
+                    assert 'FIRST ANSWER' in context['earlier_conversation']
+                answer['explanation'] = 'compact' if small else 'extended'
         if data['model']=='editor':
             content=json.loads(data['messages'][1]['content'])
             answer={'explanation': 'Editor mock: '+content['question']+'; manual='+str('manual correction' in content['attached_code'])+'; project='+str('helper_function' in content['console']), 'command': None, 'replacement': content['attached_code']+'// generated variant\n'}
@@ -321,6 +375,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200);self.end_headers()
         try:self.wfile.write(raw)
         except (BrokenPipeError,ConnectionResetError):pass
-server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+wizard = '--wizard' in sys.argv
+server = ThreadingHTTPServer(('127.0.0.1', 1234 if wizard else 0), Handler)
+server.wizard = wizard
 print(server.server_port,flush=True)
 server.serve_forever()

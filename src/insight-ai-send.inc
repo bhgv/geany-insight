@@ -10,8 +10,15 @@ static void send_question(G_GNUC_UNUSED GtkWidget *widget,gpointer p)
  if(a->busy || a->closed)
   return;
  gchar *question=insight_ai_console_prompt(a->question);
- const gchar *model=gtk_entry_get_text(GTK_ENTRY(a->model));
  gboolean automatic=!g_strcmp0(gtk_combo_box_get_active_id(GTK_COMBO_BOX(a->run_mode)), "automatic");
+ if (!insight_ai_profiles_home_route(a->profiles, automatic || dialog_coding_task(a)))
+ {
+  status(a, "Add a home AI profile before using task-based selection.");
+  g_free(question);
+  return;
+ }
+ sync_dialog(a);
+ const gchar *model=gtk_entry_get_text(GTK_ENTRY(a->model));
  if((automatic || a->experiment_variants>1) && insight_ai_profiles_multiple(a->profiles))
  {
   status(a,"Select a single AI profile before running automatic checks or generating experiment variants.");
@@ -45,7 +52,8 @@ static void send_question(G_GNUC_UNUSED GtkWidget *widget,gpointer p)
  r->context=text(a->context);
  r->base=g_strdup(a->base ? a->base:"");
  r->location=g_strdup(a->location ? a->location:"");
- r->history=g_strdup(a->history->str);
+ r->history=request_history(a);
+ r->context_tokens=dialog_context_tokens(a);
  r->attachments=attachment_manifest(a);
  r->source_files=a->source_mode!=0;
  r->include_editor_help=!g_strcmp0(a->scope,"program-help");
@@ -90,7 +98,7 @@ static void send_question(G_GNUC_UNUSED GtkWidget *widget,gpointer p)
  GTask *task=g_task_new(a->window,a->cancel,done,NULL);
  g_task_set_task_data(task,r,request_free);
  InsightAiRequest request={r->endpoint,r->model,r->key,r->question,r->context,r->base,
-  r->history,r->location ? r->location:"",r->attachments,r->source_files,r->workspace,r->provider,INSIGHT_AI_CHAT,r->include_editor_help};
+  r->history,r->location ? r->location:"",r->attachments,r->source_files,r->workspace,r->provider,INSIGHT_AI_CHAT,r->include_editor_help,r->context_tokens};
  if(r->variant_count>1 || !insight_ai_profiles_dispatch(a->profiles,task,&request,&r->answer))
   g_task_run_in_thread(task,worker);
  g_object_unref(task);

@@ -65,7 +65,7 @@ static InsightAiRequest request_for(const InsightAiAutomatic *job, const gchar *
 	return (InsightAiRequest){.endpoint = job->endpoint, .model = job->model, .key = job->key,
 		.question = job->question, .context = context, .location = job->location,
 		.attachments = job->attachments, .source_files = TRUE, .workspace = workspace,
-		.provider = job->provider};
+		.provider = job->provider, .context_tokens = job->context_tokens};
 }
 
 /* EN: Ask the model for one minimal Python test file at path on the saved root/id in job.

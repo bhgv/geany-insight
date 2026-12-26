@@ -7,6 +7,7 @@
 #include "main.h"
 #include "insight-i18n.h"
 #include "insight-help.h"
+#include "insight-remote.h"
 #include "insight-diff.h"
 #include "ui_utils.h"
 #include <glib/gstdio.h>
@@ -22,12 +23,18 @@ typedef struct
 struct InsightAiProfiles
 {
  GtkWidget *combo, *provider, *endpoint, *model, *key, *python;
+ InsightAiDialogMode mode;
+ guint selected;
+ gboolean coding;
+ void (*notify)(gpointer);
+ gpointer notify_data;
 };
 
 static GPtrArray *profiles;
 static GList *bindings;
 static guint active;
 static gboolean syncing;
+static guint wizards_open;
 static GtkWidget *manager, *tree, *fields[6], *remember, *checked, *notice, *preset;
 static GtkListStore *store;
 
@@ -48,6 +55,7 @@ static const struct
  [INSIGHT_AI_LM_STUDIO] = { "LM Studio", "http://127.0.0.1:1234", "", "https://lmstudio.ai/docs/developer" },
  [INSIGHT_AI_OLLAMA] = { "Ollama", "http://127.0.0.1:11434", "", "https://docs.ollama.com/faq" },
  [INSIGHT_AI_STRATA] = { "Strata", "http://127.0.0.1:8080", "", "https://github.com/Niko1221/Strata" },
+ [INSIGHT_AI_GEANY_SHARE] = { "Geany AI share", "http://127.0.0.1:8765", "", NULL },
 };
 static const gchar *names[] = { "name", "endpoint", "model", "python", "key", "env" };
 static const gsize limits[] = { 128, 2048, 256, 2048, 8192, 128 };
@@ -300,45 +308,7 @@ static void update_profile_markers(void)
   insight_tr("Assistants are comparing checked profiles.") : "");
 }
 
-/* EN: Apply the active profile to open assistants without running provider defaults.
- * RU: Применяет активный профиль к открытым помощникам без сброса к настройкам провайдера. */
-static void broadcast(void)
-{
- syncing = TRUE;
- for (GList *link = bindings; link; link = link->next)
- {
-  InsightAiProfiles *b = link->data;
-  GtkComboBoxText *combo = GTK_COMBO_BOX_TEXT(b->combo);
-  gtk_combo_box_text_remove_all(combo);
-  for (guint i = 0; i < profiles->len; i++)
-   gtk_combo_box_text_append_text(combo, ((Profile *)g_ptr_array_index(profiles, i))->name);
-  gtk_combo_box_text_append_text(combo, insight_tr("Compare checked AI profiles"));
-  gtk_combo_box_set_active(GTK_COMBO_BOX(combo), active);
-  if (active >= profiles->len)
-   continue;
-  Profile *p = g_ptr_array_index(profiles, active);
-  gtk_combo_box_set_active(GTK_COMBO_BOX(b->provider), p->provider);
-  GtkWidget *entries[] = { b->endpoint, b->model, b->key, b->python };
-  const gchar *values[] = { p->endpoint, p->model, profile_key(p), p->python };
-  for (guint i = 0; i < G_N_ELEMENTS(entries); i++)
-   gtk_entry_set_text(GTK_ENTRY(entries[i]), values[i]);
- }
- syncing = FALSE;
- update_profile_markers();
-}
-
-/* EN: Select the profile chosen in combo. data is unused during the signal.
- * RU: Активирует профиль, выбранный в combo. Параметр data используется только сигналом. */
-static void changed(GtkComboBox *combo, G_GNUC_UNUSED gpointer data)
-{
- gint index = gtk_combo_box_get_active(combo);
- if (!syncing && index >= 0 && (guint)index <= profiles->len)
- {
-  active = index;
-  save();
-  broadcast();
- }
-}
+#include "insight-ai-profile-routing.inc"
 
 /* EN: Reset provider-specific fields in data when combo is changed by the user.
  * RU: Обновляет поля подключения data при выборе нового провайдера в combo. */
@@ -370,6 +340,7 @@ InsightAiProfiles *insight_ai_profiles_bind(GtkWidget *box, GtkWidget *provider,
 {
  init();
  InsightAiProfiles *b = g_new0(InsightAiProfiles, 1);
+ b->selected = active;
  b->provider = provider;
  b->endpoint = endpoint;
  b->model = model;
@@ -400,20 +371,20 @@ InsightAiProfiles *insight_ai_profiles_bind(GtkWidget *box, GtkWidget *provider,
  return b;
 }
 
-/* EN: Return whether the shared selector uses comparison. b is retained for existing callers.
- * RU: Проверяет режим сравнения в общем списке. Параметр b сохранён для текущих вызовов. */
-gboolean insight_ai_profiles_multiple(G_GNUC_UNUSED InsightAiProfiles *b)
+/* EN: Return whether b uses the shared comparison choice. A null b means the shared choice.
+ * RU: Проверяет, сравнивает ли b общие профили. Пустой b означает общий выбор. */
+gboolean insight_ai_profiles_multiple(InsightAiProfiles *b)
 {
  init();
- return active >= profiles->len;
+ return (!b || b->mode == INSIGHT_AI_DIALOG_SHARED) && active >= profiles->len;
 }
 
-/* EN: Store b's visible connection fields in the selected single profile and synchronize other windows.
- * RU: Сохраняет поля подключения b в выбранном профиле и обновляет остальные окна. */
+/* EN: Save b's visible connection fields when b uses the shared single profile.
+ * RU: Сохраняет видимые поля b, если выбран общий одиночный профиль. */
 void insight_ai_profiles_save_current(InsightAiProfiles *b)
 {
  init();
- if (!b || active >= profiles->len)
+ if (!b || b->mode != INSIGHT_AI_DIALOG_SHARED || active >= profiles->len)
   return;
  GtkWidget *entries[] = { b->endpoint, b->model, b->python, b->key };
  for (guint i = 0; i < G_N_ELEMENTS(entries); i++)
@@ -451,6 +422,11 @@ void insight_ai_profiles_save_current(InsightAiProfiles *b)
  broadcast();
 }
 
+#include "insight-ai-discover.inc"
 #include "insight-ai-profile-settings.inc"
+#include "insight-ai-model-setup.inc"
+#include "insight-ai-profile-wizard.inc"
 #include "insight-ai-profile-manager.inc"
+#include "insight-ai-share.inc"
+#include "insight-ai-home.inc"
 #include "insight-ai-profile-batch.inc"

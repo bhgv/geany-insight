@@ -44,6 +44,7 @@ The user will choose the destination and review the files before creating them. 
 Use the language of the user's question for the explanation.'''
 
 PROVIDER = runpy.run_path(str(Path(__file__).with_name('ai_provider.py')))
+CONTEXT = runpy.run_path(str(Path(__file__).with_name('ai_context.py')))
 
 
 def text(value, maximum, field, empty=True):
@@ -323,11 +324,11 @@ class Workspace:
         return hits
 
 
-# EN: Read project replies for workspace using messages and endpoint/model/key/provider. encode_action validates the final action.
-# RU: Читает ответы для workspace с messages и endpoint/model/key/provider. encode_action проверяет итоговое действие.
-def project_request(workspace, messages, endpoint, model, key, provider, encode_action):
+# EN: Read project replies for workspace using messages and chat. encode_action validates the final action.
+# RU: Читает ответы для workspace с messages и chat. encode_action проверяет итоговое действие.
+def project_request(workspace, messages, chat, encode_action):
     for _ in range(4):
-        content = text(PROVIDER['chat'](endpoint, model, key, provider, messages),
+        content = text(chat(messages),
                        TEXT_LIMIT, 'provider answer', False)
         reply = structured_answer(content)
         if not isinstance(reply, dict):
@@ -356,17 +357,23 @@ def project_request(workspace, messages, endpoint, model, key, provider, encode_
 # EN: Submit data to the configured endpoint and return a bounded, structured answer.
 # RU: Отправляет data настроенному API и возвращает проверенный структурированный ответ.
 def request(data):
+    operation = data.get('connection_operation')
+    if operation == 'discover-local':
+        return {'explanation': PROVIDER['discover_local']()}
     endpoint = text(data.get('endpoint'), 2048, 'endpoint', False)
     provider = data.get('provider', '')
     endpoint, models, show = PROVIDER['routes'](endpoint, provider)
     key = text(data.get('key', ''), 8192, 'API key')
     if any(ord(c) < 32 or ord(c) > 126 for c in key):
         raise ValueError('API key must be a single ASCII header value.')
-    operation = data.get('connection_operation')
     if models and operation == 'models':
         return {'explanation': '\n'.join(PROVIDER['model_ids'](models, key, provider))}
-    model = text(data.get('model'), 256, 'model', False).strip()
-    PROVIDER['check_model'](provider, model, key, models, show)
+    prepare_strata = provider == 'strata' and operation == 'download-model'
+    model = text(data.get('model'), 256, 'model', prepare_strata).strip()
+    if operation in ('download-model', 'load-model'):
+        module = runpy.run_path(str(Path(__file__).with_name('ai_model_setup.py')))
+        return {'explanation': module['manage'](operation, provider, endpoint, model, key, models, show)}
+    metadata = PROVIDER['check_model'](provider, model, key, models, show)
     if models and operation == 'test':
         return {'explanation': PROVIDER['probe'](endpoint, model, key, provider, structured_answer)}
     question = text(data.get('question'), 16384, 'question', False)
@@ -375,9 +382,10 @@ def request(data):
     history = text(data.get('history', ''), 65536, 'conversation')
     location = text(data.get('location', ''), 16384, 'source location')
     include_help = provider not in PROVIDER['LOCAL'] or data.get('include_editor_help') is True
-    prompt = json.dumps({'question': question, 'console': context, 'source_location': location,
-                         'attached_code': code, 'earlier_conversation': history,
-                         'editor_documentation': editor_help(question) if include_help else ''}, ensure_ascii=False)
+    fields = {'question': question, 'console': context, 'source_location': location,
+              'attached_code': code, 'earlier_conversation': history,
+              'editor_documentation': editor_help(question) if include_help else ''}
+    prompt = json.dumps(fields, ensure_ascii=False)
     files = input_files(data.get('attachments', ''))
     content = prompt
     if files:
@@ -403,20 +411,30 @@ def request(data):
         if data.get('debug_probe') is True:
             system += '\n' + actions['DEBUG_PROBE_SYSTEM']
     messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': content}]
+    paths = workspace.paths if workspace else None
+    if paths is not None:
+        messages.append({'role': 'user', 'content': json.dumps({'project_files': paths}, ensure_ascii=False)})
+    window = CONTEXT['context_window'](PROVIDER, provider, endpoint, model, key, metadata,
+                                       data.get('context_tokens', 0))
+    budget = CONTEXT['ContextBudget'](window, fields, paths)
+
+    # EN: Send the supplied messages after fitting optional context. Keep required source intact.
+    # RU: Отправляет messages после сокращения необязательного контекста, сохраняя исходники целиком.
+    def chat(messages):
+        return PROVIDER['chat'](endpoint, model, key, provider, budget.fit(messages))
+
     if workspace:
-        messages.append({'role': 'user', 'content': json.dumps({'project_files': workspace.paths},
-                                                                ensure_ascii=False)})
         encoder = actions['encode_debug_probe'] if data.get('debug_probe') is True else actions['encode_action']
-        return project_request(workspace, messages, endpoint, model, key, provider, encoder)
-    content = text(PROVIDER['chat'](endpoint, model, key, provider, messages),
-                       TEXT_LIMIT, 'provider answer', False)
+        return dict(project_request(workspace, messages, chat, encoder), context_reduced=budget.reduced)
+    content = text(chat(messages), TEXT_LIMIT, 'provider answer', False)
     structured = structured_answer(content)
     if not isinstance(structured, dict) or not isinstance(structured.get('explanation'), str):
-        return {'explanation': content, 'command': '', 'replacement': '', 'has_replacement': False}
+        return {'explanation': content, 'command': '', 'replacement': '', 'has_replacement': False,
+                'context_reduced': budget.reduced}
     explanation = text(structured['explanation'], TEXT_LIMIT, 'explanation', False)
     if source_mode:
         return {'explanation': explanation, 'command': '', 'replacement': '', 'has_replacement': False,
-                'files': source_files_checked(structured.get('files', []))}
+                'files': source_files_checked(structured.get('files', [])), 'context_reduced': budget.reduced}
     command = structured.get('command') or ''
     command = text(command, 4096, 'suggested command')
     if any(ord(c) < 32 or ord(c) == 127 for c in command):
@@ -427,12 +445,14 @@ def request(data):
         replacement = text(replacement, 131072, 'replacement')
     else:
         replacement = ''
-    return {'explanation': explanation, 'command': command, 'replacement': replacement, 'has_replacement': has_replacement, 'files': files_checked(structured.get('files') or [], 256 * 1024)}
+    return {'explanation': explanation, 'command': command, 'replacement': replacement, 'has_replacement': has_replacement, 'files': files_checked(structured.get('files') or [], 256 * 1024),
+            'context_reduced': budget.reduced}
 
 def emit(result, error=False):
     print('[response]\nerror=' + str(error).lower())
     for name in ('explanation', 'command', 'replacement', 'operation'):
         print(name + '=' + base64.b64encode(result.get(name, '').encode('utf-8')).decode('ascii'))
+    print('context_reduced=' + str(result.get('context_reduced', False)).lower())
     print('has_replacement=' + str(result.get('has_replacement', False)).lower())
     files = result.get('files', [])
     print('files=' + str(len(files)))

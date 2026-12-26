@@ -75,6 +75,19 @@ static gboolean decode_files(GKeyFile *key, InsightAiAnswer *answer, gboolean so
 	return TRUE;
 }
 
+/* EN: Return the transport ID for provider. Generic compatible presets share the default transport.
+ * RU: Возвращает ID транспорта для provider. Общие провайдеры используют транспорт по умолчанию. */
+const gchar *insight_ai_provider_id(InsightAiProvider provider)
+{
+ static const gchar *ids[INSIGHT_AI_PROVIDER_COUNT] = {
+  [INSIGHT_AI_LM_STUDIO] = "lm-studio",
+  [INSIGHT_AI_OLLAMA] = "ollama",
+  [INSIGHT_AI_STRATA] = "strata",
+  [INSIGHT_AI_GEANY_SHARE] = "geany-share"
+ };
+ return provider >= 0 && provider < INSIGHT_AI_PROVIDER_COUNT ? ids[provider] : NULL;
+}
+
 /* EN: Run helper through python for r. probe allows debugger observations. cancel stops the subprocess.
  * Return a decoded reply or set error on invalid data, cancellation or transport failure.
  * RU: Запускает helper через python для r. probe разрешает команды отладки. cancel останавливает процесс.
@@ -115,17 +128,21 @@ InsightAiAnswer *insight_ai_request_with_probe(const gchar *python, const gchar 
   g_string_append_c(input, ':');
   quoted(input, values[i]);
  }
- const gchar *provider_ids[] = {
-  [INSIGHT_AI_LM_STUDIO] = "lm-studio",
-  [INSIGHT_AI_OLLAMA] = "ollama",
-  [INSIGHT_AI_STRATA] = "strata"
- };
- if (r->provider >= INSIGHT_AI_LM_STUDIO && r->provider < G_N_ELEMENTS(provider_ids))
-  g_string_append_printf(input, ",\"provider\":\"%s\"", provider_ids[r->provider]);
+ const gchar *provider_id = insight_ai_provider_id(r->provider);
+ if (provider_id)
+  g_string_append_printf(input, ",\"provider\":\"%s\"", provider_id);
  if (r->connection_operation == INSIGHT_AI_LIST_MODELS)
   g_string_append(input, ",\"connection_operation\":\"models\"");
  else if (r->connection_operation == INSIGHT_AI_TEST_CONNECTION)
   g_string_append(input, ",\"connection_operation\":\"test\"");
+ else if (r->connection_operation == INSIGHT_AI_DISCOVER_LOCAL)
+  g_string_append(input, ",\"connection_operation\":\"discover-local\"");
+ else if (r->connection_operation == INSIGHT_AI_DOWNLOAD_MODEL)
+  g_string_append(input, ",\"connection_operation\":\"download-model\"");
+ else if (r->connection_operation == INSIGHT_AI_LOAD_MODEL)
+  g_string_append(input, ",\"connection_operation\":\"load-model\"");
+ if (r->context_tokens)
+  g_string_append_printf(input, ",\"context_tokens\":%u", r->context_tokens);
  if (r->include_editor_help)
   g_string_append(input, ",\"include_editor_help\":true");
  if (r->source_files)
@@ -198,6 +215,7 @@ InsightAiAnswer *insight_ai_request_with_probe(const gchar *python, const gchar 
  }
  if (answer)
  {
+  answer->context_reduced = g_key_file_get_boolean(key, "response", "context_reduced", NULL);
   answer->has_replacement = g_key_file_get_boolean(key, "response", "has_replacement", NULL);
   if (!insight_ai_command_valid(answer->command))
    g_clear_pointer(&answer->command, g_free);

@@ -506,7 +506,7 @@ libgeany_la_SOURCES += \
 	insight-source-routes.c insight-source-routes.h ../insight/core/control_flow.c ../insight/core/control_flow.h ../insight/desktop/call_paths.c ../insight/desktop/call_paths.h \
 	insight-relation-graph.c \
 	insight-relation-graph.h \
-	insight-help.c \
+	insight-help.c insight-panel-help.inc \
 	insight-search-links.c insight-search-links.h ../insight/desktop/source_link_anchor.c ../insight/desktop/source_link_anchor.h \
 	insight-scroll-links.c insight-scroll-links.h \
 	insight-incremental-search.c insight-incremental-search.h \
@@ -552,7 +552,7 @@ libgeany_la_SOURCES += \
 	insight-ai-automatic-checkpoint-ui.inc insight-ai-automatic-console.inc insight-ai-automatic-record.inc insight-ai-automatic-ui.inc insight-ai-project-recipe.inc insight-ai-automatic-compare.inc insight-ai-automatic-cases.inc insight-ai-automatic-compose.inc insight-ai-automatic-live.inc insight-ai-automatic-control.c \
 	insight-ai-automatic-model.c insight-ai-automatic-model.h insight-ai-language-debug.c insight-ai-debug-sources.c insight-ai-browser-recipe.c insight-ai-language-launch.inc insight-ai-language-debug.h \
 	insight-ai-work-report-history.inc insight-ai-work-report-diff.inc insight-ai-work-report-files.inc insight-ai-work-report-journal.inc insight-ai-work-report-export.inc \
-	insight-ai-diagnostics.c insight-ai-profile-batch.inc insight-ai-profile-settings.inc insight-ai-profile-manager.inc insight-ai-send.inc \
+	insight-ai-diagnostics.c insight-ai-profile-batch.inc insight-ai-profile-settings.inc insight-ai-profile-routing.inc insight-ai-dialog.inc insight-ai-discover.inc insight-ai-profile-wizard.inc insight-ai-model-setup.inc insight-ai-profile-manager.inc insight-ai-home.inc insight-ai-share.inc insight-ai-send.inc \
 	insight-ai.c insight-ai.h insight-ai-launch-search.inc insight-ai-search-repeat.inc insight-ai-search.c insight-ai-search.h insight-ai-search-results.c insight-ai-search-results.h \
 	insight-html-export.c insight-html-export.h \
 	insight-custom-commands.c insight-custom-commands.h \

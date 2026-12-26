@@ -32,7 +32,7 @@ static void worker(GTask *task, G_GNUC_UNUSED gpointer object, gpointer data, GC
 	Request *r = data;
 	InsightAiRequest request = {r->endpoint, r->model, r->key, r->question, r->context, r->base,
 		r->history, r->location ? r->location : "", r->attachments, r->source_files, r->workspace,
-		r->provider, INSIGHT_AI_CHAT, r->include_editor_help};
+		r->provider, INSIGHT_AI_CHAT, r->include_editor_help, r->context_tokens};
 	if (r->variant_count > 1)
 	{
 		r->variants = g_ptr_array_new_with_free_func((GDestroyNotify)insight_ai_answer_free);

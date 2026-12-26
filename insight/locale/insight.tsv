@@ -4717,3 +4717,83 @@ Server address or complete API URL	Адрес сервера или полный
 Chat and edit JSON passed. The project test did not complete.	Чат и JSON правки прошли проверку. Проверка проекта не завершилась.
 The automatic test did not complete.	Проверка запросов автоматического режима не завершилась.
 Select another profile before removing the active home profile.	Перед удалением активного домашнего профиля выберите другой.
+Connect to home AI…	Подключение к домашнему ИИ…
+Connect to home AI	Подключение к домашнему ИИ
+Home AI setup	Настройка домашнего ИИ
+Start your AI server, then choose its provider.	Запустите сервер ИИ и выберите провайдера.
+AI runs on this computer…	ИИ работает на этом компьютере…
+AI runs on another computer…	ИИ работает на другом компьютере…
+Geany AI share	Общий ИИ Geany
+Choose a home provider to list its models.	Выберите домашнего провайдера, чтобы получить список моделей.
+Open a remote project over SSH…	Открыть удалённый проект по SSH…
+Listening IP	IP для прослушивания
+Port (0: choose automatically)	Порт (0 — выбрать автоматически)
+Share address	Адрес общего доступа
+Sharing key	Ключ общего доступа
+Start sharing	Запустить общий доступ
+Stop sharing	Остановить общий доступ
+Copy sharing key	Скопировать ключ общего доступа
+Use loopback for an SSH tunnel or a private IP for a trusted home network.	Используйте loopback для SSH-туннеля или частный IP для доверенной домашней сети.
+Enter a numeric loopback or private listening address.	Введите числовой адрес loopback или частный IP.
+Starting the AI share…	Запускается общий доступ к ИИ…
+The AI share has stopped.	Общий доступ к ИИ остановлен.
+The AI sharing helper exited during startup.	Служба общего доступа завершилась во время запуска.
+Check the selected model, upstream URL and private listening address.	Проверьте выбранную модель, адрес её API и частный адрес прослушивания.
+Could not listen on that address and port.	Не удалось открыть этот адрес и порт.
+Open project	Открыть проект
+Save remote	Сохранить на сервере
+Share the active model…	Поделиться активной моделью…
+Share AI	Общий доступ к ИИ
+The share uses the active AI profile at startup. The profile’s provider receives the client prompts.	При запуске выбирается активный профиль ИИ. Его провайдер получает запросы клиентов.
+Sharing %s while this window is open.	Общий доступ к %s работает, пока это окно открыто.
+Activate a saved AI model profile before sharing.	Для общего доступа активируйте сохранённый профиль ИИ.
+Local AI model selected: %s (%s).	Выбрана локальная модель ИИ: %s (%s).
+Model setup assistant…	Помощник по моделям…
+Model setup assistant	Помощник по моделям
+Explain code or errors	Объяснить код или ошибку
+Edit one file	Правка одного файла
+Project task or automatic checks	Задача проекта или автоматические проверки
+For explanations, start with a compact instruction model that fits your computer.	Для объяснений начните с небольшой модели, которая помещается в память компьютера.
+For a file edit, use a coding model and check that it returns edit JSON.	Для правки файла выберите модель для кода и проверьте, как она возвращает JSON правки.
+For project or automatic work, choose a coding model with room for several files and test project JSON.	Для работы с проектом или автоматических проверок выбирайте модель для кода с контекстом на несколько файлов и проверяйте JSON проекта.
+For Strata, check the Coder family and choose a pack that fits the host.	В Strata посмотрите семейство Coder и выберите пакет под ресурсы компьютера.
+Use suggested ID	Подставить рекомендуемый ID
+Download model	Скачать модель
+Load model	Загрузить модель
+Open Strata model catalog	Открыть каталог моделей Strata
+Prepare Strata Coder…	Подготовить Strata Coder…
+Use Strata Terminal on this computer to download and start Coder, or choose another pack from the Strata catalog.	Используйте Strata Terminal на этом ПК, чтобы скачать и запустить Coder, или выберите другой пакет из каталога Strata.
+Download and start Strata Coder on this computer?	Скачать и запустить Strata Coder на этом компьютере?
+This uses the installed Strata Terminal and may download tens of gigabytes. A running model is left in place.	Используется установленный Strata Terminal. Может понадобиться скачать десятки гигабайт. Уже работающая модель продолжит работу.
+Download and start	Скачать и запустить
+The selected server is downloading the model…	Выбранный сервер скачивает модель…
+The selected server is loading the model…	Выбранный сервер загружает модель…
+The server did not find the model or does not offer this management API.	Сервер не нашёл модель или не поддерживает этот API управления.
+Enter an LM Studio catalog ID or a Hugging Face repository URL.	Введите ID из каталога LM Studio или адрес репозитория Hugging Face.
+Download finished. List models and select the installed ID.	Модель скачана. Откройте список моделей и выберите установленный ID.
+The download is paused on the server. Resume it in LM Studio.	Скачивание приостановлено на сервере. Возобновите его в LM Studio.
+The model download failed on the server. Check LM Studio.	Серверу не удалось скачать модель. Проверьте LM Studio.
+The server is still downloading. Check its downloads and refresh the model list later.	Сервер ещё скачивает модель. Проверьте ход скачивания и позднее обновите список моделей.
+The server returned an unsupported model download response.	Сервер вернул неподдерживаемый ответ о скачивании модели.
+Enter a local model ID from the Ollama library.	Введите ID локальной модели из каталога Ollama.
+The model download failed on the server. Check Ollama.	Серверу не удалось скачать модель. Проверьте Ollama.
+List models and choose the installed LM Studio model ID before loading.	Перед загрузкой откройте список и выберите ID установленной модели LM Studio.
+The server could not load the model. Check its installed ID and memory.	Сервер не смог загрузить модель. Проверьте ID и доступную память.
+Strata has not reported that the model is loaded. Check its Serving page.	Strata не подтвердила загрузку модели. Проверьте страницу Serving.
+Manage this model on the computer that runs its provider.	Управляйте этой моделью на компьютере, где работает провайдер.
+Model loaded. Test the connection or save to activate it.	Модель загружена. Проверьте подключение или сохраните профиль, чтобы её выбрать.
+Prepare Strata Coder on the computer running Strata, using its loopback address.	Подготовьте Strata Coder на компьютере со Strata через локальный адрес loopback.
+Install Strata Terminal or download the pack from the Strata desktop app.	Установите Strata Terminal или скачайте пакет в приложении Strata.
+Strata preparation did not finish. Check Strata on this computer.	Подготовка Strata не завершилась. Проверьте Strata на этом компьютере.
+Strata could not prepare Coder. Check its installed CLI, storage and active server.	Strata не смогла подготовить Coder. Проверьте команду Strata, свободное место и работающий сервер.
+Strata Coder is ready. List models and select the served ID.	Strata Coder готова. Откройте список моделей и выберите доступный ID.
+Switch all dialogs	Переключать все диалоги
+Choose home model for this task	Подбирать домашнюю модель по задаче
+History per model in this dialog	Раздельная история моделей
+Choose how AI models and conversations are switched	Выберите, как переключать модели и историю в диалогах
+Home context tokens (0 = automatic)	Окно домашней модели в токенах (0 = автоматически)
+Enter the context window configured on your home server. Recent exchanges fit around the current task.	Укажите размер окна на домашнем сервере. Редактор подберёт объём последних реплик для текущей задачи.
+Add a home AI profile before using task-based selection.	Добавьте домашний профиль ИИ для подбора модели по задаче.
+Optional context was shortened to fit the home model.	Часть дополнительных материалов сокращена, чтобы уместиться в окне домашней модели.
+The current task exceeds the home model context. Increase its context on the server, select less code or ask for fewer files at a time.	Задача превышает окно домашней модели. Увеличьте окно на сервере, выделите меньше кода или запросите меньше файлов за раз.
+The server rejected the context length. Check the context window or select less code.	Сервер отклонил запрос из-за размера контекста. Проверьте окно модели или выделите меньше кода.

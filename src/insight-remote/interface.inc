@@ -73,8 +73,9 @@ void insight_remote_ui_init(gboolean (*workspace)(const char *))
     row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
     gtk_box_pack_start(GTK_BOX(remote_ui.files), row, FALSE, FALSE, 0);
     const gchar *open_labels[] = {"Open file", "Open folder", "Open project"};
-    for (guint i = 0; i < 3; i++)
-        form_button(row, open_labels[i], NULL, G_CALLBACK(open_remote),
+    const gchar *open_ids[] = {"insight-ssh-open-file", "insight-ssh-open-folder", "insight-ssh-open-project"};
+    for (guint i = 0; i < G_N_ELEMENTS(open_labels); i++)
+        form_button(row, open_labels[i], open_ids[i], G_CALLBACK(open_remote),
                     GINT_TO_POINTER(i == 0   ? OPEN_FILE
                                     : i == 1 ? OPEN_FOLDER
                                              : PROJECT_READ));
@@ -82,7 +83,7 @@ void insight_remote_ui_init(gboolean (*workspace)(const char *))
     gtk_box_pack_start(GTK_BOX(remote_ui.files), remote_ui.automatic, FALSE, FALSE, 0);
     row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
     gtk_box_pack_start(GTK_BOX(remote_ui.files), row, FALSE, FALSE, 0);
-    form_button(row, "Save remote", NULL, G_CALLBACK(save_remote), NULL);
+    form_button(row, "Save remote", "insight-ssh-save-remote", G_CALLBACK(save_remote), NULL);
     form_button(row, "Stop transfer", NULL, G_CALLBACK(stop_transfer), NULL);
     GtkWidget *separator = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
     gtk_box_pack_start(GTK_BOX(remote_ui.files), separator, FALSE, FALSE, 4);

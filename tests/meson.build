@@ -426,6 +426,9 @@ test('Insight remote IO', remote_io_test)
 test('Insight remote archive packing', find_program('python3'), args: [meson.project_source_root() / 'insight/tests/remote_pack_test.py'])
 ssh_console_gui_test = executable('test_insight_ssh_console_gui', '../insight/tests/ssh_console_gui_test.c', dependencies: test_deps)
 test('Insight native SSH shell connection GUI', find_program('python3'), args: [meson.project_source_root() / 'insight/tests/ssh_console_fixture.py', ssh_console_gui_test.full_path()], timeout: 65, is_parallel: false)
+test('Insight remote SSH project open and save GUI', find_program('python3'),
+ args: [meson.project_source_root() / 'insight/tests/ssh_console_fixture.py', ssh_console_gui_test.full_path(), '--project'],
+ timeout: 65, is_parallel: false)
 search_state_test = executable('test_insight_search_state', '../insight/tests/search_state_test.c', '../insight/desktop/search_state.c', include_directories: include_directories('../insight/desktop'), dependencies: deps)
 test('Insight search state', search_state_test)
 project_files_test = executable('test_insight_project_files', '../insight/tests/project_files_test.c', '../insight/desktop/project_files.c', include_directories: include_directories('../insight/desktop'), dependencies: deps)
@@ -934,6 +937,12 @@ ai_profiles_gui_test = executable('test_insight_ai_profiles_gui', '../insight/te
 test('Insight shared AI profiles and parallel answer selection GUI', ai_profiles_gui_test, args: [meson.project_source_root() / 'insight/tests/ai_profiles_mock_server.py'], timeout: 55, is_parallel: false)
 test('Insight home AI connection settings GUI', ai_profiles_gui_test,
  args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--home'], timeout: 55, is_parallel: false)
+test('Insight home AI menu, wizard and share GUI', ai_profiles_gui_test,
+ args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--hub'], timeout: 55, is_parallel: false)
+test('Insight home AI dialog policies and context GUI', ai_profiles_gui_test,
+ args: [meson.project_source_root() / 'insight/tests/ai_mock_server.py', '--dialog'], timeout: 55, is_parallel: false)
+test('Insight authenticated home AI sharing', find_program('python3'),
+ args: [meson.project_source_root() / 'insight/tests/ai_share_test.py'], timeout: 30)
 
 panel_activation_gui_test = executable('test_insight_panel_activation_gui', '../insight/tests/panel_activation_gui_test.c', dependencies: test_deps)
 test('Insight native panel activation and focus commands GUI', panel_activation_gui_test, timeout: 35, is_parallel: false)

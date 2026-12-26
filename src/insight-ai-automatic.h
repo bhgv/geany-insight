@@ -44,7 +44,7 @@ typedef struct
 	gboolean regression, profile, independent_candidates;
 	InsightAiControl *control;
 	gchar **arguments;
-	guint attempts, timeout;
+	guint attempts, timeout, context_tokens;
 } InsightAiAutomatic;
 
 typedef struct
