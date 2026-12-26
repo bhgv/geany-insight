@@ -178,6 +178,22 @@ class HomeProviders(unittest.TestCase):
         self.assertEqual(budget['context_window'](provider, 'strata', '', 'local', '',
                                                   {'meta': {'n_ctx': 16384}}, 0), 16384)
 
+    # EN: Allow public HTTPS only for the Geany share preset, with an explicit access key.
+    # RU: Разрешает публичный HTTPS для общего ИИ Geany с обязательным ключом доступа.
+    def test_share_public_routes(self):
+        base = 'https://share.example.org:8443/geany'
+        for suffix in ('', '/v1/', '/v1/chat/completions'):
+            self.assertEqual(ROUTES(base + suffix, 'geany-share'), (
+                base + '/v1/chat/completions', base + '/v1/models', base + '/api/show'
+            ))
+        with self.assertRaisesRegex(ValueError, 'Use HTTPS'):
+            ROUTES('http://share.example.org:8443/geany', 'geany-share')
+        for provider in ('strata', 'ollama', 'lm-studio'):
+            with self.assertRaisesRegex(ValueError, 'private IP'):
+                ROUTES(base, provider)
+        with self.assertRaisesRegex(ValueError, 'access key'):
+            REQUEST(self.data('geany-share', endpoint=base, connection_operation='models', key=' '))
+
     # EN: Resolve IPv4 and IPv6 LAN routes without leaking to public addresses.
     # RU: Проверяет пути IPv4 и IPv6 в локальной сети и отклоняет публичные адреса.
     def test_lan_routes(self):

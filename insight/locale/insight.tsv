@@ -4797,3 +4797,5 @@ Add a home AI profile before using task-based selection.	Добавьте дом
 Optional context was shortened to fit the home model.	Часть дополнительных материалов сокращена, чтобы уместиться в окне домашней модели.
 The current task exceeds the home model context. Increase its context on the server, select less code or ask for fewer files at a time.	Задача превышает окно домашней модели. Увеличьте окно на сервере, выделите меньше кода или запросите меньше файлов за раз.
 The server rejected the context length. Check the context window or select less code.	Сервер отклонил запрос из-за размера контекста. Проверьте окно модели или выделите меньше кода.
+Use HTTPS for a Geany share outside your home network.	Используйте HTTPS для общего ИИ Geany за пределами домашней сети.
+Enter the access key issued for this Geany share.	Введите ключ доступа, выданный для общего ИИ Geany.

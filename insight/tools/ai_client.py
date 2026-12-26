@@ -366,6 +366,8 @@ def request(data):
     key = text(data.get('key', ''), 8192, 'API key')
     if any(ord(c) < 32 or ord(c) > 126 for c in key):
         raise ValueError('API key must be a single ASCII header value.')
+    if provider == 'geany-share' and not key.strip():
+        raise ValueError('Enter the access key issued for this Geany share.')
     if models and operation == 'models':
         return {'explanation': '\n'.join(PROVIDER['model_ids'](models, key, provider))}
     prepare_strata = provider == 'strata' and operation == 'download-model'

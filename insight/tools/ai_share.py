@@ -22,8 +22,8 @@ MODEL = 'geany-home'
 REQUEST_LIMIT = 1024 * 1024
 
 
-# EN: Load the explicitly selected profile and validate the private listening address from pipe.
-# RU: Читает явно выбранный профиль и проверяет частный адрес прослушивания из pipe.
+# EN: Read pipe and validate the private listener and credentials of the selected upstream profile.
+# RU: Читает pipe и проверяет частный адрес прослушивания и ключ выбранного профиля.
 def configuration(pipe):
     line = pipe.readline(20000)
     if not line.endswith(b'\n'):
@@ -41,6 +41,8 @@ def configuration(pipe):
                             for value in (endpoint, model, key)]
     if not model or len(model.encode('utf-8')) > 256 or any(ord(c) < 32 or ord(c) > 126 for c in key):
         raise ValueError('Invalid upstream model or API key.')
+    if provider == 'geany-share' and not key.strip():
+        raise ValueError('Enter the access key issued for this Geany share.')
     routes = PROVIDER['routes'](endpoint, provider)
     upstream = (provider, model, key, *routes)
     return address, port, upstream

@@ -38,8 +38,8 @@ def home_address(host):
     return address.is_loopback or any(address in network for network in LAN_NETWORKS)
 
 
-# EN: Resolve root/API base/chat endpoint url into the fixed routes for provider.
-# RU: Преобразует адрес url сервера, базы API или чата в фиксированные пути для provider.
+# EN: Resolve url into provider routes. A public Geany share requires HTTPS.
+# RU: Преобразует url в пути provider. Для публичного общего ИИ Geany нужен HTTPS.
 def routes(url, provider):
     try:
         parsed = urllib.parse.urlsplit(url)
@@ -54,7 +54,10 @@ def routes(url, provider):
         raise ValueError('Invalid API address. Enter an HTTP(S) URL without credentials, query or fragment.')
     if provider in LOCAL:
         if not home_address(parsed.hostname):
-            raise ValueError('Use localhost or a private IP address for a home AI server.')
+            if provider != 'geany-share':
+                raise ValueError('Use localhost or a private IP address for a home AI server.')
+            if parsed.scheme != 'https':
+                raise ValueError('Use HTTPS for a Geany share outside your home network.')
         path = parsed.path.rstrip('/')
         for suffix in ('/v1/chat/completions', '/v1'):
             if path.endswith(suffix):

@@ -66,7 +66,7 @@ Activate any saved single AI profile. Click **Share the active model… → Star
 
 - **On the LAN**, enter this computer's private IP under **Listening IP**. On the other PC, open the URL in a browser and paste the key. To use the share from another Geany, choose **Geany AI share**, enter the address and key, and select `geany-home`.
 - **Over the internet with SSH**, leave the host listener at `127.0.0.1:8765`. On the client run `ssh -N -L 8765:127.0.0.1:8765 user@host`. While SSH is running, use `http://127.0.0.1:8765` in the browser or in Geany with the share key.
-- **Over the internet with HTTPS**, publish the loopback listener through your reverse proxy with a TLS certificate. Open its HTTPS address in your browser. From Geany, select **Custom compatible API**, enter the full HTTPS `/v1/chat/completions` URL, `geany-home` and the share key.
+- **Over the internet with HTTPS**, publish the loopback listener through your reverse proxy with a TLS certificate. Open its HTTPS address in your browser. From Geany, select **Geany AI share**, enter the HTTPS address and key, then list models and select `geany-home`.
 
 The API serves `GET /v1/models` and `POST /v1/chat/completions` with Bearer authentication, text messages and non-streaming replies. The client sends its own prompt and any text it supplies. The share keeps your editor's files, logs and upstream key private.
 

@@ -5,3 +5,7 @@ Build the complete native UCRT64 editor and bundle GTK dependencies. Run native 
 Use the corrected native transfer fixture, which restores the source selection after focusing its tab through document_open_file.
 
 Retry with the explicit navigation header in keybindings.c for current MinGW GCC strict declaration checks.
+
+Windows UCRT64 follow-up for home AI. Verify the common transport, model discovery and
+management, sharing, and the native home connection and conversation selectors. Build
+and package the exact revision with these checks enabled.
