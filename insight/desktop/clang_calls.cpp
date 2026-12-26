@@ -31,6 +31,7 @@ extern "C" {
 #include <llvm/Support/MemoryBuffer.h>
 #include "glib_compat.h"
 #include <clang/Basic/Diagnostic.h>
+#include <clang/Basic/Version.h>
 #include <clang/Frontend/ASTUnit.h>
 #include <clang/Frontend/PCHContainerOperations.h>
 /* EN: Clang moved its USR declarations while keeping the clang::index API.
@@ -52,6 +53,7 @@ extern "C" {
 #include <map>
 #include <tuple>
 namespace {
+#include "clang-cpp/tag-type.inc"
 class Calls : public clang::RecursiveASTVisitor<Calls> {
  clang::SourceManager &sm;
  const clang::LangOptions &language;
@@ -126,7 +128,7 @@ class Calls : public clang::RecursiveASTVisitor<Calls> {
   std::string signature,type,bases;auto *function=llvm::dyn_cast<clang::FunctionDecl>(decl);
   if(function) {if(function->getType().isNull()) return;signature=parameters(function);type=function->getReturnType().getAsString();}
   else if(auto *alias=llvm::dyn_cast<clang::TypedefNameDecl>(decl)) type=alias->getUnderlyingType().getAsString();
-  else if(auto *tag=llvm::dyn_cast<clang::TagDecl>(decl)) type=tag->getASTContext().getTypeDeclType(tag).getAsString();
+  else if(auto *tag=llvm::dyn_cast<clang::TagDecl>(decl)) type=tag_type(tag).getAsString();
   else if(auto *value=llvm::dyn_cast<clang::ValueDecl>(decl)) {if(!value->getType().isNull()) type=value->getType().getAsString();}
   if(auto *record=llvm::dyn_cast<clang::CXXRecordDecl>(decl)) {if(record->getDescribedClassTemplate()) kind="c";if(record->isCompleteDefinition()) for(const auto &base:record->bases()) {if(!bases.empty()) bases+=",";bases+=base.getType().getAsString();}}
   InsightSymbol row={own(name),path,own(scope(decl)),kind,sm.getSpellingLineNumber(at),own(signature),own(type),own(bases)};g_array_append_val(symbols,row);
@@ -233,26 +235,18 @@ public:
  bool VisitNamedDecl(clang::NamedDecl *decl) {symbol(decl);return active();}
  bool VisitFunctionDecl(clang::FunctionDecl *decl) {definition(decl);return active();}
  bool VisitTagTypeLoc(clang::TagTypeLoc loc) {if(!loc.isDefinition()) reference(loc.getDecl(),loc.getNameLoc());return active();}
- bool VisitTypedefTypeLoc(clang::TypedefTypeLoc loc) {reference(loc.getTypedefNameDecl(),loc.getNameLoc());return active();}
+ /* EN: Record the typedef declaration named by loc and continue visiting.
+  * RU: Записывает объявление typedef из loc и продолжает обход. */
+ bool VisitTypedefTypeLoc(clang::TypedefTypeLoc loc) {reference(loc.getTypePtr()->getDecl(),loc.getNameLoc());return active();}
  bool VisitInjectedClassNameTypeLoc(clang::InjectedClassNameTypeLoc loc) {reference(loc.getDecl(),loc.getNameLoc());return active();}
  bool VisitTemplateTypeParmTypeLoc(clang::TemplateTypeParmTypeLoc loc) {reference(loc.getDecl(),loc.getNameLoc());return active();}
  bool VisitTemplateSpecializationTypeLoc(clang::TemplateSpecializationTypeLoc loc) {reference(loc.getTypePtr()->getTemplateName().getAsTemplateDecl(),loc.getTemplateNameLoc());return active();}
- bool TraverseNestedNameSpecifierLoc(clang::NestedNameSpecifierLoc loc) {
-  if(loc) {auto *name=loc.getNestedNameSpecifier();if(auto *space=name->getAsNamespace()) reference(space,loc.getLocalBeginLoc());else if(auto *alias=name->getAsNamespaceAlias()) reference(alias,loc.getLocalBeginLoc());}
-  return active() && clang::RecursiveASTVisitor<Calls>::TraverseNestedNameSpecifierLoc(loc);
- }
+#include "clang-cpp/type-visits.inc"
  bool TraverseUnaryExprOrTypeTraitExpr(clang::UnaryExprOrTypeTraitExpr *expr) {
   if(expr->getKind()==clang::UETT_SizeOf && expr->getTypeOfArgument()->isVariablyModifiedType()) return clang::RecursiveASTVisitor<Calls>::TraverseUnaryExprOrTypeTraitExpr(expr);
   return without_calls([&]{return clang::RecursiveASTVisitor<Calls>::TraverseUnaryExprOrTypeTraitExpr(expr);});
  }
- bool TraverseFunctionProtoTypeLoc(clang::FunctionProtoTypeLoc loc) {
-  if(!language.CPlusPlus) return clang::RecursiveASTVisitor<Calls>::TraverseFunctionProtoTypeLoc(loc);
-  // Exception specifications are stored as raw expressions, not necessarily
-  // CXXNoexceptExpr nodes. The declarator is unevaluated; the body is separate.
-  return without_calls([&]{return clang::RecursiveASTVisitor<Calls>::TraverseFunctionProtoTypeLoc(loc);});
- }
  bool TraverseCXXNoexceptExpr(clang::CXXNoexceptExpr *expr) {return without_calls([&]{return clang::RecursiveASTVisitor<Calls>::TraverseCXXNoexceptExpr(expr);});}
- bool TraverseDecltypeTypeLoc(clang::DecltypeTypeLoc loc) {return without_calls([&]{return clang::RecursiveASTVisitor<Calls>::TraverseDecltypeTypeLoc(loc);});}
  bool TraverseCXXTypeidExpr(clang::CXXTypeidExpr *expr) {
   if(expr->isPotentiallyEvaluated()) return clang::RecursiveASTVisitor<Calls>::TraverseCXXTypeidExpr(expr);
   return without_calls([&]{return clang::RecursiveASTVisitor<Calls>::TraverseCXXTypeidExpr(expr);});

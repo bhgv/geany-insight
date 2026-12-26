@@ -115,7 +115,7 @@
                     {
                         clang::CXXBasePaths paths;
                         if (record->isDerivedFrom(owner, paths))
-                            ambiguous |= paths.isAmbiguous(context.getCanonicalType(context.getRecordType(owner)));
+                            ambiguous |= paths.isAmbiguous(context.getCanonicalType(tag_type(owner)));
                     }
                     state = ambiguous ? "Ambiguous lookup" : overridden ? "Overridden declaration" :
                         !selected ? "Hidden by name" : owner == record ? "Own method" : "Inherited lookup candidate";

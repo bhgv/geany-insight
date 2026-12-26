@@ -272,7 +272,7 @@ extern "C" InsightClassReport *insight_clang_cpp_class_report(const gchar *path,
     ClassInspector inspector(*ast, cancel);
     inspector.collect(ast->getASTContext().getTranslationUnitDecl(), 0);
     auto *record = inspector.select(name, caret);
-    if (!record || record->getTypeForDecl()->isDependentType() || !inspector.active())
+    if (!record || tag_type(record)->isDependentType() || !inspector.active())
     {
         g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
             "Enter one unambiguous concrete C++ class name, or put the caret inside its class/method definition");

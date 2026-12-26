@@ -62,7 +62,7 @@
                 {
                     clang::CXXBasePaths paths;
                     if (record->isDerivedFrom(owner, paths))
-                        ambiguous |= paths.isAmbiguous(context.getCanonicalType(context.getRecordType(owner)));
+                        ambiguous |= paths.isAmbiguous(context.getCanonicalType(tag_type(owner)));
                 }
                 const char *state = ambiguous ? "Ambiguous lookup" : !selected ? "Hidden by name" :
                     owner == record ? "Own data member" : "Inherited lookup candidate";

@@ -283,7 +283,7 @@ public:
      * RU: Записывает typedef loc как неподдержанную, но известную отдельную идентичность. */
     bool VisitTypedefTypeLoc(clang::TypedefTypeLoc loc)
     {
-        record(loc.getTypedefNameDecl(), loc.getNameLoc(), false);
+        record(loc.getTypePtr()->getDecl(), loc.getNameLoc(), false);
         return active();
     }
 };
