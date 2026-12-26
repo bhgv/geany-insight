@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
+# EN: Checks compatible chat requests and validates bounded replies on a test server.
+# RU: Проверяет совместимые запросы чата и проверку ограниченных ответов тестового сервера.
 import base64
 import io
 import gzip
@@ -96,10 +98,12 @@ class Tests(unittest.TestCase):
         empty={'name':'empty.txt','mime':'text/plain','data':''}
         self.assertEqual(client.files_checked([empty],0),[empty])
         with self.assertRaises(ValueError):client.files_checked([empty]*5,262144)
+    # EN: Check that the legacy HTTP(S) endpoint policy accepts only the expected URLs.
+    # RU: Проверяет, что прежние правила HTTP(S) принимают только ожидаемые адреса.
     def test_validation(self):
         for url in ['http://example.org/a','file:///etc/passwd','https://u:p@example.org','https://example.org?a=key','https://example.org/#token']:
-            with self.assertRaises(ValueError):client.endpoint_valid(url)
-        for url in ['https://api.openai.com/v1/chat/completions','http://127.0.0.1:1/a','http://[::1]:1/a']:client.endpoint_valid(url)
+            with self.assertRaises(ValueError):client.PROVIDER['routes'](url, '')
+        for url in ['https://api.openai.com/v1/chat/completions','http://127.0.0.1:1/a','http://[::1]:1/a']:client.PROVIDER['routes'](url, '')
         for key,value in [('model',''),('question',''),('key','key\nheader'),('context','x'*65537),('code','x'*131073)]:
             data=self.data();data[key]=value
             with self.assertRaises(ValueError):client.request(data)

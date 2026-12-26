@@ -4677,3 +4677,43 @@ First difference	Первое расхождение
 Choose a complete end-to-end report.	Выберите полный сквозной отчёт.
 Trace comparison	Сравнение трасс
 The recorded events match.	Записанные события совпадают.
+List models	Список моделей
+Loading models…	Загружается список моделей…
+Choose a model reported by the selected server	Выберите модель из списка указанного сервера
+Choose a discovered model or enter its ID manually.	Выберите модель из списка или введите её ID вручную.
+The server reported no models. Load or install a model first.	Список моделей пуст. Загрузите или установите модель на сервере.
+Choose LM Studio, Ollama or Strata to list home server models.	Выберите LM Studio, Ollama или Strata, чтобы получить список моделей домашнего сервера.
+Enter the server URL and Python executable before listing models.	Перед загрузкой списка укажите адрес сервера и исполняемый файл Python.
+2. Enter the server address. Choose a listed model or enter its ID. Enter a key if the server requires one.	2. Укажите адрес сервера. Выберите модель из списка или введите её ID. Укажите ключ, если сервер его требует.
+3. Test the connection and save to activate it. The test uses synthetic examples without project data.	3. Проверьте подключение и сохраните профиль. Проверка использует искусственные примеры без данных проекта.
+Home profiles send requests to one server and are excluded from parallel comparison.	Домашний профиль отправляет запросы на один сервер и исключён из параллельного сравнения.
+Invalid API address. Enter an HTTP(S) URL without credentials, query or fragment.	Неверный адрес API. Укажите URL HTTP(S) без данных входа, параметров и фрагмента.
+Use localhost or a private IP address for a home AI server.	Укажите localhost или частный IP-адрес домашнего сервера ИИ.
+Authentication or access denied. Check the API key and server permissions.	Сервер отклонил авторизацию или доступ. Проверьте ключ API и права.
+The home server returned a redirect. Enter its final API address.	Домашний сервер вернул перенаправление. Укажите конечный адрес API.
+Ollama model not found or blocked. Pull a local model and check its ID.	Модель Ollama не найдена или заблокирована. Скачайте локальную модель и проверьте её ID.
+Chat API or model not found. Check the server address and model ID.	Модель или API чата не найдены. Проверьте адрес сервера и ID модели.
+Model list API not found. Check the server address and provider.	API списка моделей не найден. Проверьте адрес сервера и провайдера.
+Provider connection failed or timed out. Check endpoint, network and TLS certificates.	Сервер недоступен или не ответил вовремя. Проверьте адрес, сеть и сертификаты TLS.
+Provider returned an invalid JSON API response. Check the server address.	API вернул недопустимый JSON. Проверьте адрес сервера.
+Provider returned an unsupported model list. Check the server address.	Сервер вернул неподдерживаемый список моделей. Проверьте адрес сервера.
+Strata does not serve this model ID. Check the model list.	Strata не обслуживает этот ID модели. Проверьте список моделей.
+Ollama cloud models are unavailable in home profiles. Select a local model.	В домашних профилях облачные модели Ollama недоступны. Выберите локальную модель.
+Could not verify an installed Ollama model. Check the server address.	Не удалось подтвердить, что модель установлена в Ollama. Проверьте адрес сервера.
+This Ollama model does not support chat completions.	Эта модель Ollama не поддерживает ответы в чате.
+Chat responds. The model did not return valid edit JSON.	Чат отвечает. Модель не вернула корректный JSON для правки.
+Chat, edit JSON and project JSON passed. Automatic checks also need a project recipe.	Чат, JSON правки и JSON проекта прошли проверку. Для автоматических проверок настройте команды проекта.
+Chat and edit JSON passed. Project JSON failed: project and automatic edits may be unavailable.	Чат и JSON правки прошли проверку. Модель не справилась с JSON проекта: правки проекта и автоматический режим могут быть недоступны.
+The model did not return valid project JSON. Try another model or use a single-file review.	Модель не вернула корректный JSON проекта. Выберите другую модель или откройте просмотр правки одного файла.
+The model returned an explanation without a code replacement.	Модель вернула объяснение без предложенной правки кода.
+Semi-automatic review needs edit JSON. Automatic mode needs project JSON and a local run recipe. Use Test connection to check the model.	Для полуавтоматического просмотра нужен JSON правки. Автоматическому режиму нужны JSON проекта и локальные команды проверок. Проверьте модель через «Проверить подключение».
+Select a single AI profile before running automatic checks or generating experiment variants.	Выберите один профиль ИИ для автоматических проверок или генерации вариантов эксперимента.
+The selected model is unavailable on the server. Check its ID and load it.	Выбранная модель недоступна на сервере. Проверьте её ID и загрузите модель.
+Regression test format passed.	Формат регрессионного теста прошёл проверку.
+Regression test format failed.	Модель не выдала регрессионный тест в нужном формате.
+Debugger request format passed.	Формат запроса к отладчику прошёл проверку.
+Debugger request format failed.	Модель не выдала запрос к отладчику в нужном формате.
+Server address or complete API URL	Адрес сервера или полный URL API
+Chat and edit JSON passed. The project test did not complete.	Чат и JSON правки прошли проверку. Проверка проекта не завершилась.
+The automatic test did not complete.	Проверка запросов автоматического режима не завершилась.
+Select another profile before removing the active home profile.	Перед удалением активного домашнего профиля выберите другой.

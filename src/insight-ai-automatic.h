@@ -4,6 +4,7 @@
 #ifndef INSIGHT_AI_AUTOMATIC_H
 #define INSIGHT_AI_AUTOMATIC_H
 
+#include "../insight/desktop/ai_client.h"
 #include <gio/gio.h>
 #include <gtk/gtk.h>
 
@@ -33,6 +34,7 @@ typedef struct
 {
 	gchar *project, *root, *directory, *id, *base;
 	gchar *python, *helper, *endpoint, *model, *key, *question, *context, *location, *attachments;
+	InsightAiProvider provider;
 	gchar *cwd, *build, *test, *test_suite, *benchmark, *executable, *argument_text, *frozen_arguments, *language;
 	gchar *debug_helper, *profile_helper, *regression_helper;
 	gchar *rules, *rules_file, *fixed_regression_path, *fixed_regression_text;

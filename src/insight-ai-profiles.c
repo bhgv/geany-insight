@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* EN: Shared AI profiles, connection wizard and parallel requests.
- * RU: Общие профили ИИ, мастер подключения и параллельные запросы. */
+/* EN: Stores AI profiles and shares the selected connection across assistants.
+ * RU: Хранит профили ИИ и синхронизирует выбранное подключение в помощниках. */
 #include "geany.h"
 #include "insight-ai-profiles.h"
 #include "insight-ai-ui.h"
@@ -11,46 +11,281 @@
 #include "ui_utils.h"
 #include <glib/gstdio.h>
 #include <string.h>
-typedef struct { gchar *name,*endpoint,*model,*python,*key,*env;gboolean checked,remember; } Profile;
-struct InsightAiProfiles { GtkWidget *combo,*provider,*endpoint,*model,*key,*python; };
-static GPtrArray *profiles;static GList *bindings;static guint active;static gboolean syncing;static GtkWidget *manager,*tree,*fields[6],*remember,*checked,*notice;static GtkListStore *store;
-static const gchar *endpoints[]={"https://api.openai.com/v1/chat/completions","https://api.x.ai/v1/chat/completions","https://api.deepseek.com/chat/completions","https://YOUR_WORKSPACE.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions","http://127.0.0.1:8000/v1/chat/completions"};
-static const gchar *env_names[]={"OPENAI_API_KEY","XAI_API_KEY","DEEPSEEK_API_KEY","DASHSCOPE_API_KEY",""};
-const gchar *insight_ai_profiles_endpoint(guint i) { return endpoints[MIN(i,4)]; }
-const gchar *insight_ai_profiles_key_env(guint i) { return env_names[MIN(i,4)]; }
-static const gchar *names[]={"name","endpoint","model","python","key","env"};
-static void secret_free(gchar *s) { if(s) { volatile gchar *p=(volatile gchar *)s;gsize length=strlen(s);for(gsize i=0;i<length;i++) p[i]=0;g_free(s); } }
-static void profile_free(gpointer data) { Profile *p=data;g_free(p->name);g_free(p->endpoint);g_free(p->model);g_free(p->python);secret_free(p->key);g_free(p->env);g_free(p); }
-static gchar *path(void) { return g_build_filename(app->configdir,"insight-ai-profiles.conf",NULL); }
-static Profile *new_profile(void) { Profile *p=g_new0(Profile,1);p->name=g_strdup("Default");p->endpoint=g_strdup("https://api.openai.com/v1/chat/completions");p->model=g_strdup("");p->env=g_strdup("OPENAI_API_KEY");p->key=g_strdup("");p->checked=TRUE;
+
+typedef struct
+{
+ gchar *name, *endpoint, *model, *python, *key, *env;
+ InsightAiProvider provider;
+ gboolean checked, remember;
+} Profile;
+
+struct InsightAiProfiles
+{
+ GtkWidget *combo, *provider, *endpoint, *model, *key, *python;
+};
+
+static GPtrArray *profiles;
+static GList *bindings;
+static guint active;
+static gboolean syncing;
+static GtkWidget *manager, *tree, *fields[6], *remember, *checked, *notice, *preset;
+static GtkListStore *store;
+
+static const struct
+{
+ const gchar *label, *endpoint, *env, *guide;
+} presets[INSIGHT_AI_PROVIDER_COUNT] = {
+ [INSIGHT_AI_OPENAI] = { "OpenAI / ChatGPT API", "https://api.openai.com/v1/chat/completions",
+  "OPENAI_API_KEY", "https://platform.openai.com/docs/quickstart" },
+ [INSIGHT_AI_XAI] = { "xAI / Grok", "https://api.x.ai/v1/chat/completions",
+  "XAI_API_KEY", "https://docs.x.ai/developers/quickstart" },
+ [INSIGHT_AI_DEEPSEEK] = { "DeepSeek", "https://api.deepseek.com/chat/completions",
+  "DEEPSEEK_API_KEY", "https://api-docs.deepseek.com/" },
+ [INSIGHT_AI_QWEN] = { "Qwen / Model Studio",
+  "https://YOUR_WORKSPACE.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
+  "DASHSCOPE_API_KEY", "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions" },
+ [INSIGHT_AI_CUSTOM] = { "Custom compatible API", "http://127.0.0.1:8000/v1/chat/completions", "", NULL },
+ [INSIGHT_AI_LM_STUDIO] = { "LM Studio", "http://127.0.0.1:1234", "", "https://lmstudio.ai/docs/developer" },
+ [INSIGHT_AI_OLLAMA] = { "Ollama", "http://127.0.0.1:11434", "", "https://docs.ollama.com/faq" },
+ [INSIGHT_AI_STRATA] = { "Strata", "http://127.0.0.1:8080", "", "https://github.com/Niko1221/Strata" },
+};
+static const gchar *names[] = { "name", "endpoint", "model", "python", "key", "env" };
+static const gsize limits[] = { 128, 2048, 256, 2048, 8192, 128 };
+
+/* EN: Add translated provider presets to combo in the saved order.
+ * RU: Добавляет переведённые профили провайдеров в combo в порядке хранения. */
+void insight_ai_profiles_populate(GtkWidget *combo)
+{
+ for (guint i = 0; i < G_N_ELEMENTS(presets); i++)
+  gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), insight_tr(presets[i].label));
+}
+
+/* EN: Return the preset selected in combo, or Custom if nothing is selected.
+ * RU: Возвращает выбранного провайдера из combo или совместимый API, если ничего не выбрано. */
+InsightAiProvider insight_ai_profiles_provider(GtkWidget *combo)
+{
+ gint value = gtk_combo_box_get_active(GTK_COMBO_BOX(combo));
+ return value >= 0 && value < INSIGHT_AI_PROVIDER_COUNT ? value : INSIGHT_AI_CUSTOM;
+}
+
+/* EN: Check whether provider is a home-server preset.
+ * RU: Проверяет, предназначен ли provider для домашнего сервера. */
+static gboolean home_provider(InsightAiProvider provider)
+{
+ return provider >= INSIGHT_AI_LM_STUDIO && provider < INSIGHT_AI_PROVIDER_COUNT;
+}
+
+/* EN: Clear and free the credential string s, if present.
+ * RU: Обнуляет и освобождает строку ключа s при её наличии. */
+static void secret_free(gchar *s)
+{
+ if (!s)
+  return;
+ volatile gchar *bytes = (volatile gchar *)s;
+ for (gsize i = 0, length = strlen(s); i < length; i++)
+  bytes[i] = 0;
+ g_free(s);
+}
+
+/* EN: Release Profile data and wipe its credential.
+ * RU: Освобождает профиль data и обнуляет его ключ. */
+static void profile_free(gpointer data)
+{
+ Profile *p = data;
+ g_free(p->name);
+ g_free(p->endpoint);
+ g_free(p->model);
+ g_free(p->python);
+ secret_free(p->key);
+ g_free(p->env);
+ g_free(p);
+}
+
+/* EN: Return the profile store path in the editor configuration directory.
+ * RU: Возвращает путь к профилям в каталоге настроек редактора. */
+static gchar *path(void)
+{
+ return g_build_filename(app->configdir, "insight-ai-profiles.conf", NULL);
+}
+
+/* EN: Create the default empty OpenAI profile for the current platform.
+ * RU: Создаёт начальный пустой профиль OpenAI для текущей платформы. */
+static Profile *new_profile(void)
+{
+ Profile *p = g_new0(Profile, 1);
+ p->name = g_strdup("Default");
+ p->endpoint = g_strdup(presets[INSIGHT_AI_OPENAI].endpoint);
+ p->model = g_strdup("");
+ p->env = g_strdup(presets[INSIGHT_AI_OPENAI].env);
+ p->key = g_strdup("");
+ p->checked = TRUE;
 #ifdef G_OS_WIN32
- p->python=g_strdup("python");
+ p->python = g_strdup("python");
 #else
- p->python=g_strdup("python3");
+ p->python = g_strdup("python3");
 #endif
- return p; }
-static gboolean bounded(const gchar *s,gsize n) { return s && strlen(s)<=n && g_utf8_validate(s,-1,NULL); }
-static void init(void) {
- if(profiles) return;profiles=g_ptr_array_new_with_free_func(profile_free);GKeyFile *key=g_key_file_new();gchar *file=path();GStatBuf st;
- if(!g_stat(file,&st) && st.st_size<=512*1024 && g_key_file_load_from_file(key,file,G_KEY_FILE_NONE,NULL)) {
-  gint count=g_key_file_get_integer(key,"profiles","count",NULL);for(gint i=0;i<count && i<16;i++) { gchar *group=g_strdup_printf("profile-%d",i);Profile *p=new_profile();gchar **values[]={&p->name,&p->endpoint,&p->model,&p->python,&p->key,&p->env};const gsize limits[]={128,2048,256,2048,8192,128};gboolean valid=TRUE;for(guint j=0;j<6;j++) { gchar *v=g_key_file_get_string(key,group,names[j],NULL);if(v) { if(!bounded(v,limits[j])) valid=FALSE;g_free(*values[j]);*values[j]=v; } }p->checked=g_key_file_get_boolean(key,group,"checked",NULL);p->remember=g_key_file_get_boolean(key,group,"remember-key",NULL);if(!p->remember) { secret_free(p->key);p->key=g_strdup(""); }if(valid && *p->name) g_ptr_array_add(profiles,p);else profile_free(p);g_free(group); }gint chosen=g_key_file_get_integer(key,"profiles","active",NULL);if(chosen>=0 && (guint)chosen<=profiles->len) active=chosen;
+ return p;
+}
+
+/* EN: Check that s is valid UTF-8 of no more than n bytes.
+ * RU: Проверяет, что s содержит корректный UTF-8 длиной не более n байт. */
+static gboolean bounded(const gchar *s, gsize n)
+{
+ return s && strlen(s) <= n && g_utf8_validate(s, -1, NULL);
+}
+
+/* EN: Load the provider from key/group, inferring legacy preset IDs from endpoint.
+ * RU: Загружает провайдера из key/group, определяя старые профили по endpoint. */
+static InsightAiProvider read_provider(GKeyFile *key, const gchar *group, const gchar *endpoint)
+{
+ if (g_key_file_has_key(key, group, "provider", NULL))
+ {
+  gint value = g_key_file_get_integer(key, group, "provider", NULL);
+  return value >= 0 && value < INSIGHT_AI_PROVIDER_COUNT ? value : INSIGHT_AI_CUSTOM;
  }
- if(!profiles->len) { Profile *p=new_profile();gchar *legacy=g_build_filename(app->configdir,"insight-ai.conf",NULL);if(g_key_file_load_from_file(key,legacy,G_KEY_FILE_NONE,NULL)) { gint provider=CLAMP(g_key_file_get_integer(key,"assistant","provider",NULL),0,4);g_free(p->env);p->env=g_strdup(insight_ai_profiles_key_env(provider));const gchar *old[]={"endpoint","model","python"};gchar **v[]={&p->endpoint,&p->model,&p->python};for(guint i=0;i<3;i++) { gchar *s=g_key_file_get_string(key,"assistant",old[i],NULL);if(s && bounded(s,2048)) { g_free(*v[i]);*v[i]=s; }else g_free(s); } }g_free(legacy);g_ptr_array_add(profiles,p);active=0; }
- g_free(file);g_key_file_unref(key);
+ for (guint i = 0; i < INSIGHT_AI_CUSTOM; i++)
+  if (!g_strcmp0(endpoint, presets[i].endpoint))
+   return i;
+ return INSIGHT_AI_CUSTOM;
 }
-static void save(void) {
- GKeyFile *key=g_key_file_new();g_key_file_set_integer(key,"profiles","count",profiles->len);g_key_file_set_integer(key,"profiles","active",active);
- for(guint i=0;i<profiles->len;i++) { Profile *p=g_ptr_array_index(profiles,i);const gchar *values[]={p->name,p->endpoint,p->model,p->python,p->remember ? p->key:"",p->env};gchar *group=g_strdup_printf("profile-%u",i);for(guint n=0;n<6;n++) g_key_file_set_string(key,group,names[n],values[n]);g_key_file_set_boolean(key,group,"checked",p->checked);g_key_file_set_boolean(key,group,"remember-key",p->remember);g_free(group); }
- gsize n;gchar *raw=g_key_file_to_data(key,&n,NULL),*file=path();GFile *target=g_file_new_for_path(file);GError *error=NULL;if(!g_file_replace_contents(target,raw,n,NULL,FALSE,G_FILE_CREATE_PRIVATE,NULL,NULL,&error)) { ui_set_statusbar(TRUE,"%s",error->message);g_clear_error(&error); }g_object_unref(target);secret_free(raw);g_free(file);g_key_file_unref(key);
+
+/* EN: Read group in key, adding a bounded saved profile to profiles if valid.
+ * RU: Читает группу group из key и добавляет корректный профиль в profiles. */
+static void load_profile(GKeyFile *key, const gchar *group)
+{
+ Profile *p = new_profile();
+ gchar **values[] = { &p->name, &p->endpoint, &p->model, &p->python, &p->key, &p->env };
+ gboolean valid = TRUE;
+ for (guint i = 0; i < G_N_ELEMENTS(values); i++)
+ {
+  gchar *value = g_key_file_get_string(key, group, names[i], NULL);
+  if (!value)
+   continue;
+  valid = valid && bounded(value, limits[i]);
+  if (i == 4)
+   secret_free(*values[i]);
+  else
+   g_free(*values[i]);
+  *values[i] = value;
+ }
+ p->provider = read_provider(key, group, p->endpoint);
+ p->checked = !home_provider(p->provider) && g_key_file_get_boolean(key, group, "checked", NULL);
+ p->remember = g_key_file_get_boolean(key, group, "remember-key", NULL);
+ if (!p->remember)
+ {
+  secret_free(p->key);
+  p->key = g_strdup("");
+ }
+ if (valid && *p->name)
+  g_ptr_array_add(profiles, p);
+ else
+  profile_free(p);
 }
-static const gchar *profile_key(Profile *p) { const gchar *env=*p->env ? g_getenv(p->env):NULL;return *p->key ? p->key:(env ? env:""); }
-/* EN: Refresh the profile markers and mode without replacing editor fields.
- * RU: Обновляет отметки профилей и режим, сохраняя значения полей редактора. */
+
+/* EN: Initialize the shared store once, migrating the legacy assistant settings if needed.
+ * RU: Загружает общие профили один раз, при необходимости перенося старые настройки помощника. */
+static void init(void)
+{
+ if (profiles)
+  return;
+ profiles = g_ptr_array_new_with_free_func(profile_free);
+ GKeyFile *key = g_key_file_new();
+ gchar *file = path();
+ GStatBuf st;
+ if (!g_stat(file, &st) && st.st_size <= 512 * 1024 &&
+     g_key_file_load_from_file(key, file, G_KEY_FILE_NONE, NULL))
+ {
+  gint count = MIN(16, g_key_file_get_integer(key, "profiles", "count", NULL));
+  for (gint i = 0; i < count; i++)
+  {
+   gchar *group = g_strdup_printf("profile-%d", i);
+   load_profile(key, group);
+   g_free(group);
+  }
+  gint chosen = g_key_file_get_integer(key, "profiles", "active", NULL);
+  if (chosen >= 0 && (guint)chosen <= profiles->len)
+   active = chosen;
+ }
+ g_free(file);
+ if (!profiles->len)
+ {
+  Profile *p = new_profile();
+  gchar *legacy = g_build_filename(app->configdir, "insight-ai.conf", NULL);
+  if (g_key_file_load_from_file(key, legacy, G_KEY_FILE_NONE, NULL))
+  {
+   p->provider = read_provider(key, "assistant", p->endpoint);
+   g_free(p->env);
+   p->env = g_strdup(presets[p->provider].env);
+   p->checked = !home_provider(p->provider);
+   gchar **values[] = { &p->endpoint, &p->model, &p->python };
+   for (guint i = 0; i < G_N_ELEMENTS(values); i++)
+   {
+    gchar *value = g_key_file_get_string(key, "assistant", names[i + 1], NULL);
+    if (bounded(value, limits[i + 1]))
+    {
+     g_free(*values[i]);
+     *values[i] = value;
+    }
+    else
+     g_free(value);
+   }
+  }
+  g_free(legacy);
+  g_ptr_array_add(profiles, p);
+  active = 0;
+ }
+ g_key_file_unref(key);
+}
+
+/* EN: Persist profiles and the active index, reporting write errors in the editor.
+ * RU: Сохраняет профили и активный индекс, показывая ошибки записи в редакторе. */
+static void save(void)
+{
+ GKeyFile *key = g_key_file_new();
+ g_key_file_set_integer(key, "profiles", "count", profiles->len);
+ g_key_file_set_integer(key, "profiles", "active", active);
+ for (guint i = 0; i < profiles->len; i++)
+ {
+  Profile *p = g_ptr_array_index(profiles, i);
+  const gchar *values[] = { p->name, p->endpoint, p->model, p->python, p->remember ? p->key : "", p->env };
+  gchar *group = g_strdup_printf("profile-%u", i);
+  for (guint n = 0; n < G_N_ELEMENTS(values); n++)
+   g_key_file_set_string(key, group, names[n], values[n]);
+  g_key_file_set_integer(key, group, "provider", p->provider);
+  g_key_file_set_boolean(key, group, "checked", p->checked);
+  g_key_file_set_boolean(key, group, "remember-key", p->remember);
+  g_free(group);
+ }
+ gsize length;
+ gchar *raw = g_key_file_to_data(key, &length, NULL);
+ gchar *file = path();
+ GFile *target = g_file_new_for_path(file);
+ GError *error = NULL;
+ if (!g_file_replace_contents(target, raw, length, NULL, FALSE, G_FILE_CREATE_PRIVATE, NULL, NULL, &error))
+ {
+  ui_set_statusbar(TRUE, "%s", error->message);
+  g_clear_error(&error);
+ }
+ g_object_unref(target);
+ secret_free(raw);
+ g_free(file);
+ g_key_file_unref(key);
+}
+
+/* EN: Return the key configured in p or its optional environment value.
+ * RU: Возвращает ключ профиля p или значение его необязательной переменной окружения. */
+static const gchar *profile_key(Profile *p)
+{
+ const gchar *env = *p->env ? g_getenv(p->env) : NULL;
+ return *p->key ? p->key : (env ? env : "");
+}
+
+/* EN: Refresh active markers in the profile manager without replacing editable fields.
+ * RU: Обновляет отметки активного профиля в настройках, сохраняя редактируемые поля. */
 static void update_profile_markers(void)
 {
  if (!store)
   return;
-
  GtkTreeModel *model = GTK_TREE_MODEL(store);
  GtkTreeIter iter;
  for (gboolean more = gtk_tree_model_get_iter_first(model, &iter); more;
@@ -65,429 +300,157 @@ static void update_profile_markers(void)
   insight_tr("Assistants are comparing checked profiles.") : "");
 }
 
-/* EN: Synchronize the selected profile and connection fields across assistants.
- * RU: Синхронизирует выбранный профиль и поля подключения во всех помощниках. */
-static void broadcast(void) {
- syncing=TRUE;for(GList *l=bindings;l;l=l->next) { InsightAiProfiles *b=l->data;gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(b->combo));for(guint i=0;i<profiles->len;i++) gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(b->combo),((Profile *)g_ptr_array_index(profiles,i))->name);gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(b->combo),insight_tr("Compare checked AI profiles"));gtk_combo_box_set_active(GTK_COMBO_BOX(b->combo),active);if(active<profiles->len) { Profile *p=g_ptr_array_index(profiles,active);gtk_combo_box_set_active(GTK_COMBO_BOX(b->provider),4);GtkWidget *fields[]={b->endpoint,b->model,b->key,b->python};const gchar *values[]={p->endpoint,p->model,profile_key(p),p->python};for(guint i=0;i<4;i++) gtk_entry_set_text(GTK_ENTRY(fields[i]),values[i]); } }syncing=FALSE;
+/* EN: Apply the active profile to open assistants without running provider defaults.
+ * RU: Применяет активный профиль к открытым помощникам без сброса к настройкам провайдера. */
+static void broadcast(void)
+{
+ syncing = TRUE;
+ for (GList *link = bindings; link; link = link->next)
+ {
+  InsightAiProfiles *b = link->data;
+  GtkComboBoxText *combo = GTK_COMBO_BOX_TEXT(b->combo);
+  gtk_combo_box_text_remove_all(combo);
+  for (guint i = 0; i < profiles->len; i++)
+   gtk_combo_box_text_append_text(combo, ((Profile *)g_ptr_array_index(profiles, i))->name);
+  gtk_combo_box_text_append_text(combo, insight_tr("Compare checked AI profiles"));
+  gtk_combo_box_set_active(GTK_COMBO_BOX(combo), active);
+  if (active >= profiles->len)
+   continue;
+  Profile *p = g_ptr_array_index(profiles, active);
+  gtk_combo_box_set_active(GTK_COMBO_BOX(b->provider), p->provider);
+  GtkWidget *entries[] = { b->endpoint, b->model, b->key, b->python };
+  const gchar *values[] = { p->endpoint, p->model, profile_key(p), p->python };
+  for (guint i = 0; i < G_N_ELEMENTS(entries); i++)
+   gtk_entry_set_text(GTK_ENTRY(entries[i]), values[i]);
+ }
+ syncing = FALSE;
  update_profile_markers();
 }
-static void changed(GtkComboBox *combo,gpointer data) { (void)data;if(syncing) return;gint n=gtk_combo_box_get_active(combo);if(n>=0 && (guint)n<=profiles->len) { active=n;save();broadcast(); } }
-static void binding_free(gpointer data) { bindings=g_list_remove(bindings,data);g_free(data); }
+
+/* EN: Select the profile chosen in combo. data is unused during the signal.
+ * RU: Активирует профиль, выбранный в combo. Параметр data используется только сигналом. */
+static void changed(GtkComboBox *combo, G_GNUC_UNUSED gpointer data)
+{
+ gint index = gtk_combo_box_get_active(combo);
+ if (!syncing && index >= 0 && (guint)index <= profiles->len)
+ {
+  active = index;
+  save();
+  broadcast();
+ }
+}
+
+/* EN: Reset provider-specific fields in data when combo is changed by the user.
+ * RU: Обновляет поля подключения data при выборе нового провайдера в combo. */
+static void assistant_provider_changed(GtkComboBox *combo, gpointer data)
+{
+ if (syncing)
+  return;
+ InsightAiProfiles *b = data;
+ InsightAiProvider provider = insight_ai_profiles_provider(GTK_WIDGET(combo));
+ const gchar *env = presets[provider].env;
+ const gchar *key = *env ? g_getenv(env) : NULL;
+ gtk_entry_set_text(GTK_ENTRY(b->endpoint), presets[provider].endpoint);
+ gtk_entry_set_text(GTK_ENTRY(b->key), key ? key : "");
+}
+
+/* EN: Remove the destroyed assistant binding data from shared synchronization.
+ * RU: Удаляет уничтоженную привязку data из общей синхронизации. */
+static void binding_free(gpointer data)
+{
+ bindings = g_list_remove(bindings, data);
+ g_free(data);
+}
 static GtkWidget *wizard_button(void);
 
-/* EN: Bind the provider, endpoint, model, key and python fields to box.
- * RU: Связывает поля provider, endpoint, model, key и python с контейнером box. */
-InsightAiProfiles *insight_ai_profiles_bind(GtkWidget *box,GtkWidget *provider,GtkWidget *endpoint,GtkWidget *model,GtkWidget *key,GtkWidget *python) {
- init();InsightAiProfiles *b=g_new0(InsightAiProfiles,1);b->provider=provider;b->endpoint=endpoint;b->model=model;b->key=key;b->python=python;GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,4);b->combo=gtk_combo_box_text_new();gtk_widget_set_name(b->combo,"insight-ai-shared-profile");GList *renderers=gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(b->combo));for(GList *c=renderers;c;c=c->next) if(GTK_IS_CELL_RENDERER_TEXT(c->data)) g_object_set(c->data,"ellipsize",PANGO_ELLIPSIZE_END,"width-chars",1,"max-width-chars",30,NULL);g_list_free(renderers);gtk_widget_set_tooltip_text(b->combo,insight_tr("Choose a saved AI connection or compare enabled providers"));gtk_box_pack_start(GTK_BOX(row),b->combo,TRUE,TRUE,0);GtkWidget *button=gtk_button_new_with_label(insight_tr("AI Connections…"));gtk_widget_set_name(button,"insight-ai-connections");g_signal_connect(button,"clicked",G_CALLBACK(insight_ai_profiles_show),NULL);gtk_box_pack_start(GTK_BOX(row),button,FALSE,FALSE,0);gtk_box_pack_start(GTK_BOX(row),wizard_button(),FALSE,FALSE,0);gtk_box_pack_start(GTK_BOX(box),row,FALSE,FALSE,0);gtk_box_reorder_child(GTK_BOX(box),row,1);bindings=g_list_append(bindings,b);g_object_set_data_full(G_OBJECT(row),"insight-ai-profile-binding",b,binding_free);g_signal_connect(b->combo,"changed",G_CALLBACK(changed),b);broadcast();return b;
-}
-gboolean insight_ai_profiles_multiple(InsightAiProfiles *b) { (void)b;init();return active>=profiles->len; }
-void insight_ai_profiles_save_current(InsightAiProfiles *b) {
- init();if(!b || active>=profiles->len) return;if(!bounded(gtk_entry_get_text(GTK_ENTRY(b->endpoint)),2048) || !bounded(gtk_entry_get_text(GTK_ENTRY(b->model)),256) || !bounded(gtk_entry_get_text(GTK_ENTRY(b->key)),8192) || !bounded(gtk_entry_get_text(GTK_ENTRY(b->python)),2048)) { ui_set_statusbar(TRUE,"%s",insight_tr("AI connection fields exceed their size limits"));return; }Profile *p=g_ptr_array_index(profiles,active);gint preset=gtk_combo_box_get_active(GTK_COMBO_BOX(b->provider));if(preset>=0 && preset<4) { g_free(p->env);p->env=g_strdup(insight_ai_profiles_key_env(preset)); }g_free(p->endpoint);p->endpoint=g_strdup(gtk_entry_get_text(GTK_ENTRY(b->endpoint)));g_free(p->model);p->model=g_strdup(gtk_entry_get_text(GTK_ENTRY(b->model)));g_free(p->python);p->python=g_strdup(gtk_entry_get_text(GTK_ENTRY(b->python)));secret_free(p->key);p->key=g_strdup(gtk_entry_get_text(GTK_ENTRY(b->key)));save();broadcast();
-}
-static gint selected(void) { GtkTreeModel *m=NULL;GtkTreeIter iter;if(!gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)),&m,&iter)) return -1;gint id=-1;gtk_tree_model_get(m,&iter,0,&id,-1);return id; }
-static void selected_changed(GtkTreeSelection *selection,gpointer data) { (void)selection;(void)data;gint id=selected();if(id<0 || (guint)id>=profiles->len) return;Profile *p=g_ptr_array_index(profiles,id);const gchar *values[]={p->name,p->endpoint,p->model,p->python,p->key,p->env};for(guint i=0;i<6;i++) gtk_entry_set_text(GTK_ENTRY(fields[i]),values[i]);gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(remember),p->remember);gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(checked),p->checked); }
-static void refresh(gint id) { gtk_list_store_clear(store);for(guint i=0;i<profiles->len;i++) { Profile *p=g_ptr_array_index(profiles,i);GtkTreeIter iter;gtk_list_store_append(store,&iter);gtk_list_store_set(store,&iter,0,i,1,p->name,2,p->checked ? "✓":"",3,p->model,-1); }if(id>=0 && (guint)id<profiles->len) { GtkTreePath *path=gtk_tree_path_new_from_indices(id,-1);gtk_tree_view_set_cursor(GTK_TREE_VIEW(tree),path,NULL,FALSE);gtk_tree_path_free(path); }broadcast(); }
-/* EN: Add, update or remove the selected profile using the action in data.
- * button is unused. Invalid fields are reported in the manager.
- * RU: Добавляет, обновляет или удаляет профиль по действию data.
- * button не используется. Ошибки полей отображаются в менеджере. */
-static void edit_profile(GtkButton *button,gpointer data) {
- (void)button;gint action=GPOINTER_TO_INT(data),id=selected();if(action==2) { if(id<0 || profiles->len<=1) return;g_ptr_array_remove_index(profiles,id);if(active>(guint)id) active--;else if(active==(guint)id) active=MIN(active,profiles->len-1);id=MIN(id,(gint)profiles->len-1); }
- else { if((!action && profiles->len>=16) || (action==1 && id<0)) return;const gsize limits[]={128,2048,256,2048,8192,128};gboolean valid=TRUE;for(guint i=0;i<6;i++) if(!bounded(gtk_entry_get_text(GTK_ENTRY(fields[i])),limits[i])) valid=FALSE;const gchar *endpoint=gtk_entry_get_text(GTK_ENTRY(fields[1]));if(!*gtk_entry_get_text(GTK_ENTRY(fields[0])) || !*gtk_entry_get_text(GTK_ENTRY(fields[2])) || (g_ascii_strncasecmp(endpoint,"https://",8) && g_ascii_strncasecmp(endpoint,"http://",7))) valid=FALSE;
-  if(!valid) { gtk_label_set_text(GTK_LABEL(notice),insight_tr("Enter a name, HTTP(S) API endpoint and model; check field limits."));return; }Profile *p=new_profile();gchar **values[]={&p->name,&p->endpoint,&p->model,&p->python,&p->key,&p->env};for(guint i=0;i<6;i++) { g_free(*values[i]);*values[i]=g_strdup(gtk_entry_get_text(GTK_ENTRY(fields[i]))); }p->remember=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(remember));p->checked=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(checked));if(!action) { if(active==profiles->len) active++;g_ptr_array_add(profiles,p);id=profiles->len-1; }else { profile_free(profiles->pdata[id]);profiles->pdata[id]=p; }
- }
- gtk_label_set_text(GTK_LABEL(notice),"");save();refresh(id);
-}
-static void preset_changed(GtkComboBox *combo,gpointer data) { (void)data;gint i=gtk_combo_box_get_active(combo);if(i>=0 && i<=4) { gtk_entry_set_text(GTK_ENTRY(fields[1]),insight_ai_profiles_endpoint(i));gtk_entry_set_text(GTK_ENTRY(fields[5]),insight_ai_profiles_key_env(i));gtk_entry_set_text(GTK_ENTRY(fields[4]),""); } }
-static void manager_destroyed(GtkWidget *widget,gpointer data) { (void)widget;(void)data;manager=tree=remember=checked=notice=NULL;memset(fields,0,sizeof fields);g_clear_object(&store); }
-enum { TEST_CONNECTION = 101 };
-
-typedef struct
+/* EN: Add a shared profile selector to box and bind the provider, endpoint, model, key and python fields.
+ * RU: Добавляет выбор профиля в box и связывает поля provider, endpoint, model, key и python. */
+InsightAiProfiles *insight_ai_profiles_bind(GtkWidget *box, GtkWidget *provider, GtkWidget *endpoint,
+ GtkWidget *model, GtkWidget *key, GtkWidget *python)
 {
- Profile *profile;
- gchar *helper;
-} ConnectionProbe;
-
-/* EN: Release probe data, including the copied API key.
- * RU: Освобождает данные проверки data, включая копию ключа API. */
-static void probe_free(gpointer data)
-{
- ConnectionProbe *probe = data;
- profile_free(probe->profile);
- g_free(probe->helper);
- g_free(probe);
-}
-
-/* EN: Run a fixed sample through task using probe data and cancel.
- * The source object is unused. Errors are returned through task.
- * RU: Выполняет тестовый запрос через task с данными data и отменой cancel.
- * object не используется. Ошибки возвращаются через task. */
-static void probe_worker(GTask *task, gpointer object, gpointer data, GCancellable *cancel)
-{
- (void)object;
- ConnectionProbe *probe = data;
- Profile *p = probe->profile;
- InsightAiRequest request = { p->endpoint, p->model, profile_key(p),
-                              "Reply with OK.", "", "", "", "", "", FALSE, NULL };
- GError *error = NULL;
- InsightAiAnswer *answer = insight_ai_request(p->python, probe->helper, &request, cancel, &error);
- if (answer)
- {
-  insight_ai_answer_free(answer);
-  g_task_return_boolean(task, TRUE);
- }
- else if (error)
-  g_task_return_error(task, error);
- else
-  g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED, "AI request failed");
-}
-
-/* EN: Update dialog object after a probe if the dialog is still open.
- * result carries success or a transport error. data is unused.
- * RU: Обновляет диалог object после проверки, если он ещё открыт.
- * result содержит успех или ошибку транспорта. data не используется. */
-static void probe_done(GObject *object, GAsyncResult *result, gpointer data)
-{
- (void)data;
- GtkWidget *status = g_object_get_data(object, "insight-wizard-status");
- GError *error = NULL;
- gboolean ok = g_task_propagate_boolean(G_TASK(result), &error);
- if (!status)
- {
-  g_clear_error(&error);
-  return;
- }
- const gchar *message = "Test failed. Check Python, endpoint, key, model access and API quota.";
- GtkWidget *grid = g_object_get_data(object, "insight-wizard-grid");
- if (ok)
-  message = grid ? "Connection verified. Save to activate this profile." : "Connection verified.";
- else if (error && error->domain == G_SPAWN_ERROR)
-  message = "Could not start Python. Select a working Python 3 executable.";
- else if (error && g_str_has_prefix(error->message, "Provider connection failed"))
-  message = "Could not reach the provider. Check the URL, network and TLS certificates.";
- else if (error && g_str_has_prefix(error->message, "Provider HTTP status "))
- {
-  guint64 code = g_ascii_strtoull(error->message + strlen("Provider HTTP status "), NULL, 10);
-  if (code == 401)
-   message = "Authentication failed (401). Check the API key used by this profile.";
-  else if (code == 402)
-   message = "Payment required (402). Check your API account balance.";
-  else if (code == 403)
-   message = "Access denied (403). Check provider restrictions and model permissions.";
-  else if (code == 400 || code == 422)
-   message = "Request rejected (400/422). Check the model ID and endpoint compatibility.";
-  else if (code == 404)
-   message = "API or model not found (404). Check the complete URL and model ID.";
-  else if (code == 429)
-   message = "Request limited (429). Check API quota and rate limits.";
- }
- gtk_label_set_text(GTK_LABEL(status), insight_tr(message));
- g_clear_error(&error);
- if (!grid)
- {
-  GtkWidget *close = gtk_dialog_get_widget_for_response(GTK_DIALOG(object), GTK_RESPONSE_CLOSE);
-  gtk_button_set_label(GTK_BUTTON(close), insight_tr("Close"));
-  return;
- }
- gtk_widget_set_sensitive(grid, TRUE);
- gtk_dialog_set_response_sensitive(GTK_DIALOG(object), TEST_CONNECTION, TRUE);
- gtk_dialog_set_response_sensitive(GTK_DIALOG(object), GTK_RESPONSE_ACCEPT, TRUE);
-}
-
-/* EN: Add wrapped instructions or status text to box and return its label.
- * RU: Добавляет переносимый текст text в box и возвращает подпись. */
-static GtkWidget *wizard_label(GtkWidget *box, const gchar *text)
-{
- GtkWidget *label = gtk_label_new(text);
- gtk_label_set_xalign(GTK_LABEL(label), 0);
- gtk_label_set_line_wrap(GTK_LABEL(label), TRUE);
- gtk_label_set_max_width_chars(GTK_LABEL(label), 64);
- gtk_box_pack_start(GTK_BOX(box), label, FALSE, FALSE, 0);
- return label;
-}
-
-/* EN: Clear a stale result in label after a connection field changes.
- * editable is the changed field and is otherwise unused.
- * RU: Сбрасывает результат в label при изменении поля подключения editable. */
-static void wizard_settings_changed(GtkEditable *editable, gpointer label)
-{
- (void)editable;
- gtk_label_set_text(GTK_LABEL(label), "");
-}
-
-/* EN: Detach the status label when dialog is destroyed. data is unused.
- * RU: Отвязывает подпись при уничтожении dialog. data не используется. */
-static void wizard_destroyed(GtkWidget *dialog, gpointer data)
-{
- (void)data;
- g_object_set_data(G_OBJECT(dialog), "insight-wizard-status", NULL);
-}
-
-/* EN: Open the modal setup wizard under widget. Signal data is unused.
- * Invalid fields stay editable. Test runs only on explicit request.
- * RU: Открывает модальный мастер над widget. Параметр data не используется.
- * Ошибочные поля можно исправить. Проверка запускается по кнопке. */
-static void connection_wizard(GtkWidget *widget, gpointer data)
-{
- (void)data;
  init();
- GtkWidget *parent = gtk_widget_get_toplevel(widget);
- GtkWidget *dialog = gtk_dialog_new_with_buttons(insight_tr("AI Connection Wizard"),
-  GTK_WINDOW(GTK_IS_WINDOW(parent) ? parent : main_widgets.window),
-  GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-  insight_tr("Cancel"), GTK_RESPONSE_CANCEL, insight_tr("Next"), GTK_RESPONSE_ACCEPT, NULL);
- g_object_ref_sink(dialog);
- g_signal_connect(dialog, "destroy", G_CALLBACK(wizard_destroyed), NULL);
- GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
- gtk_container_set_border_width(GTK_CONTAINER(box), 12);
- gtk_box_set_spacing(GTK_BOX(box), 8);
- wizard_label(box, insight_tr("1. Choose a provider. Get a key and a model ID from its API dashboard. For a local server, start it and look up its API URL and model ID."));
-
- const gchar *presets[] = { "OpenAI / ChatGPT API", "xAI / Grok", "DeepSeek",
-                            "Qwen / Model Studio", "Custom compatible API" };
- GtkWidget *provider = gtk_combo_box_text_new();
- for (guint i = 0; i < G_N_ELEMENTS(presets); i++)
-  gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(provider), insight_tr(presets[i]));
- gtk_combo_box_set_active(GTK_COMBO_BOX(provider), 0);
- gtk_box_pack_start(GTK_BOX(box), provider, FALSE, FALSE, 0);
- gtk_widget_show_all(dialog);
- if (gtk_dialog_run(GTK_DIALOG(dialog)) != GTK_RESPONSE_ACCEPT)
-  goto close;
-
- guint index = gtk_combo_box_get_active(GTK_COMBO_BOX(provider));
- gtk_widget_set_sensitive(provider, FALSE);
- const gchar *guides[] = {
-  "https://platform.openai.com/docs/quickstart",
-  "https://docs.x.ai/developers/quickstart",
-  "https://api-docs.deepseek.com/",
-  "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions",
-  NULL
- };
- if (guides[index])
-  gtk_box_pack_start(GTK_BOX(box), gtk_link_button_new_with_label(guides[index],
-   insight_tr("Open provider setup guide")), FALSE, FALSE, 0);
- wizard_label(box, insight_tr("2. Enter the model ID and paste the API key or use the suggested environment variable. For Qwen, replace the sample address with your workspace and region endpoint."));
-
- Profile *defaults = new_profile();
- gchar *python = g_find_program_in_path(defaults->python);
- const gchar *values[] = { insight_tr(presets[index]), endpoints[index], "",
-                           python ? python : defaults->python, "", env_names[index] };
- const gchar *labels[] = { "Profile name", "API endpoint", "Model ID", "Python 3",
-                           "API key", "API key environment variable" };
- const gsize limits[] = { 128, 2048, 256, 2048, 8192, 128 };
- GtkWidget *entries[G_N_ELEMENTS(labels)];
- GtkWidget *grid = gtk_grid_new();
- gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
- gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
- gtk_box_pack_start(GTK_BOX(box), grid, FALSE, FALSE, 0);
- for (guint i = 0; i < G_N_ELEMENTS(labels); i++)
- {
-  GtkWidget *label = gtk_label_new(insight_tr(labels[i]));
-  gtk_widget_set_halign(label, GTK_ALIGN_START);
-  entries[i] = gtk_entry_new();
-  gtk_widget_set_hexpand(entries[i], TRUE);
-  gtk_entry_set_max_length(GTK_ENTRY(entries[i]), limits[i]);
-  gtk_entry_set_visibility(GTK_ENTRY(entries[i]), i != 4);
-  gtk_entry_set_text(GTK_ENTRY(entries[i]), values[i]);
-  gtk_label_set_mnemonic_widget(GTK_LABEL(label), entries[i]);
-  gtk_grid_attach(GTK_GRID(grid), label, 0, i, 1, 1);
-  gtk_grid_attach(GTK_GRID(grid), entries[i], 1, i, 1, 1);
- }
- g_free(python);
- profile_free(defaults);
-
- GtkWidget *remember_key = gtk_check_button_new_with_label(
-  insight_tr("Save API key in private config (not encrypted)"));
- gtk_box_pack_start(GTK_BOX(box), remember_key, FALSE, FALSE, 0);
- wizard_label(box, insight_tr("3. Test the connection, then save and activate. The test sends the key and a short sample prompt to the endpoint. It may consume quota and includes no source, history or attachments."));
- GtkWidget *status = wizard_label(box, "");
- for (guint i = 1; i < G_N_ELEMENTS(entries); i++)
-  g_signal_connect_object(entries[i], "changed", G_CALLBACK(wizard_settings_changed), status, 0);
- g_object_set_data(G_OBJECT(dialog), "insight-wizard-status", status);
- gtk_dialog_add_button(GTK_DIALOG(dialog), insight_tr("Test connection"), TEST_CONNECTION);
- GtkWidget *save_button = gtk_dialog_get_widget_for_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
- gtk_button_set_label(GTK_BUTTON(save_button), insight_tr("Save and activate"));
- gtk_widget_show_all(dialog);
- gtk_widget_grab_focus(entries[2]);
-
- GCancellable *cancel = g_cancellable_new();
- for (;;)
- {
-  gint response = gtk_dialog_run(GTK_DIALOG(dialog));
-  if (response != TEST_CONNECTION && response != GTK_RESPONSE_ACCEPT)
-   break;
-
-  Profile *p = g_new0(Profile, 1);
-  gchar **fields_to_copy[] = { &p->name, &p->endpoint, &p->model, &p->python, &p->key, &p->env };
-  gboolean valid = TRUE;
-  for (guint i = 0; i < G_N_ELEMENTS(entries); i++)
-  {
-   const gchar *value = gtk_entry_get_text(GTK_ENTRY(entries[i]));
-   valid = valid && bounded(value, limits[i]);
-   *fields_to_copy[i] = g_strdup(value);
-  }
-  valid = valid && *p->name && *p->model && *p->python &&
-   (!g_ascii_strncasecmp(p->endpoint, "https://", 8) ||
-    !g_ascii_strncasecmp(p->endpoint, "http://", 7)) &&
-   !strstr(p->endpoint, "YOUR_WORKSPACE");
-  if (!valid)
-  {
-   gtk_label_set_text(GTK_LABEL(status),
-    insight_tr("Enter a profile name, complete HTTP(S) endpoint, model ID and Python executable."));
-   profile_free(p);
-   continue;
-  }
-
-  if (response == TEST_CONNECTION)
-  {
-   ConnectionProbe *probe = g_new0(ConnectionProbe, 1);
-   probe->profile = p;
-   probe->helper = g_build_filename(app->datadir, "insight", "tools", "ai_client.py", NULL);
-   GTask *task = g_task_new(dialog, cancel, probe_done, NULL);
-   g_task_set_task_data(task, probe, probe_free);
-   gtk_widget_set_sensitive(grid, FALSE);
-   gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog), TEST_CONNECTION, FALSE);
-   gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT, FALSE);
-   gtk_label_set_text(GTK_LABEL(status), insight_tr("Testing the connection…"));
-   g_object_set_data(G_OBJECT(dialog), "insight-wizard-grid", grid);
-   g_task_run_in_thread(task, probe_worker);
-   g_object_unref(task);
-   continue;
-  }
-
-  if (profiles->len >= 16)
-  {
-   gtk_label_set_text(GTK_LABEL(status),
-    insight_tr("There are already 16 profiles. Remove one in AI Connections before adding another."));
-   profile_free(p);
-   continue;
-  }
-  p->remember = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(remember_key));
-  g_ptr_array_add(profiles, p);
-  active = profiles->len - 1;
-  save();
-  if (manager)
-   refresh(active);
-  else
-   broadcast();
-  break;
- }
- g_object_set_data(G_OBJECT(dialog), "insight-wizard-status", NULL);
- g_cancellable_cancel(cancel);
- g_object_unref(cancel);
-
-close:
- gtk_widget_destroy(dialog);
- g_object_unref(dialog);
+ InsightAiProfiles *b = g_new0(InsightAiProfiles, 1);
+ b->provider = provider;
+ b->endpoint = endpoint;
+ b->model = model;
+ b->key = key;
+ b->python = python;
+ GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+ b->combo = gtk_combo_box_text_new();
+ gtk_widget_set_name(b->combo, "insight-ai-shared-profile");
+ GList *renderers = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(b->combo));
+ for (GList *cell = renderers; cell; cell = cell->next)
+  if (GTK_IS_CELL_RENDERER_TEXT(cell->data))
+   g_object_set(cell->data, "ellipsize", PANGO_ELLIPSIZE_END, "width-chars", 1, "max-width-chars", 30, NULL);
+ g_list_free(renderers);
+ gtk_widget_set_tooltip_text(b->combo, insight_tr("Choose a saved AI connection or compare enabled providers"));
+ gtk_box_pack_start(GTK_BOX(row), b->combo, TRUE, TRUE, 0);
+ GtkWidget *button = gtk_button_new_with_label(insight_tr("AI Connections…"));
+ gtk_widget_set_name(button, "insight-ai-connections");
+ g_signal_connect(button, "clicked", G_CALLBACK(insight_ai_profiles_show), NULL);
+ gtk_box_pack_start(GTK_BOX(row), button, FALSE, FALSE, 0);
+ gtk_box_pack_start(GTK_BOX(row), wizard_button(), FALSE, FALSE, 0);
+ gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 0);
+ gtk_box_reorder_child(GTK_BOX(box), row, 1);
+ bindings = g_list_append(bindings, b);
+ g_object_set_data_full(G_OBJECT(row), "insight-ai-profile-binding", b, binding_free);
+ g_signal_connect(b->combo, "changed", G_CALLBACK(changed), b);
+ g_signal_connect(b->provider, "changed", G_CALLBACK(assistant_provider_changed), b);
+ broadcast();
+ return b;
 }
 
-/* EN: Build a button that opens the shared connection wizard.
- * RU: Создаёт кнопку открытия общего мастера подключения. */
-static GtkWidget *wizard_button(void)
+/* EN: Return whether the shared selector uses comparison. b is retained for existing callers.
+ * RU: Проверяет режим сравнения в общем списке. Параметр b сохранён для текущих вызовов. */
+gboolean insight_ai_profiles_multiple(G_GNUC_UNUSED InsightAiProfiles *b)
 {
- GtkWidget *button = gtk_button_new_with_label(insight_tr("Connection Wizard…"));
- g_signal_connect(button, "clicked", G_CALLBACK(connection_wizard), NULL);
- return button;
+ init();
+ return active >= profiles->len;
 }
 
-/* EN: Activate the selected saved profile. button and data are unused.
- * RU: Активирует выбранный сохранённый профиль. button и data не используются. */
-static void manager_activate_profile(GtkButton *button, gpointer data)
+/* EN: Store b's visible connection fields in the selected single profile and synchronize other windows.
+ * RU: Сохраняет поля подключения b в выбранном профиле и обновляет остальные окна. */
+void insight_ai_profiles_save_current(InsightAiProfiles *b)
 {
- (void)button;
- (void)data;
- gint id = selected();
- if (id < 0 || (guint)id >= profiles->len)
- {
-  gtk_label_set_text(GTK_LABEL(notice), insight_tr("Select a saved profile first."));
+ init();
+ if (!b || active >= profiles->len)
   return;
+ GtkWidget *entries[] = { b->endpoint, b->model, b->python, b->key };
+ for (guint i = 0; i < G_N_ELEMENTS(entries); i++)
+ {
+  if (!bounded(gtk_entry_get_text(GTK_ENTRY(entries[i])), limits[i + 1]))
+  {
+   ui_set_statusbar(TRUE, "%s", insight_tr("AI connection fields exceed their size limits"));
+   return;
+  }
  }
-
- active = id;
+ Profile *p = g_ptr_array_index(profiles, active);
+ InsightAiProvider provider = insight_ai_profiles_provider(b->provider);
+ if (p->provider != provider)
+ {
+  p->provider = provider;
+  g_free(p->env);
+  p->env = g_strdup(presets[provider].env);
+ }
+ if (home_provider(provider))
+  p->checked = FALSE;
+ gchar **values[] = { &p->endpoint, &p->model, &p->python };
+ for (guint i = 0; i < G_N_ELEMENTS(values); i++)
+ {
+  g_free(*values[i]);
+  *values[i] = g_strdup(gtk_entry_get_text(GTK_ENTRY(entries[i])));
+ }
+ const gchar *key = gtk_entry_get_text(GTK_ENTRY(b->key));
+ const gchar *env = *p->env ? g_getenv(p->env) : NULL;
+ if (g_strcmp0(key, profile_key(p)))
+ {
+  secret_free(p->key);
+  p->key = g_strdup(g_strcmp0(key, env) ? key : "");
+ }
  save();
  broadcast();
- gtk_label_set_text(GTK_LABEL(notice), insight_tr("Profile selected for all AI assistants."));
 }
 
-/* EN: Test a snapshot of the manager fields without saving. Closing the
- * dialog cancels the request. button and data are unused.
- * RU: Проверяет текущие поля без сохранения. Закрытие окна отменяет запрос.
- * Параметры button и data не используются. */
-static void manager_test_connection(GtkButton *button, gpointer data)
-{
- (void)button;
- (void)data;
- Profile *p = g_new0(Profile, 1);
- gchar **values[] = { &p->name, &p->endpoint, &p->model, &p->python, &p->key, &p->env };
- for (guint i = 0; i < G_N_ELEMENTS(values); i++)
-  *values[i] = g_strdup(gtk_entry_get_text(GTK_ENTRY(fields[i])));
- if (!*p->endpoint || !*p->model || !*p->python || strstr(p->endpoint, "YOUR_WORKSPACE"))
- {
-  gtk_label_set_text(GTK_LABEL(notice),
-   insight_tr("Enter a complete API endpoint, model ID and Python executable before testing."));
-  profile_free(p);
-  return;
- }
-
- GtkWidget *dialog = gtk_dialog_new_with_buttons(insight_tr("Test connection"),
-  GTK_WINDOW(manager), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-  insight_tr("Cancel"), GTK_RESPONSE_CLOSE, NULL);
- g_object_ref_sink(dialog);
- g_signal_connect(dialog, "destroy", G_CALLBACK(wizard_destroyed), NULL);
- GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
- gtk_container_set_border_width(GTK_CONTAINER(box), 12);
- GtkWidget *status = wizard_label(box, insight_tr("Testing the connection…"));
- g_object_set_data(G_OBJECT(dialog), "insight-wizard-status", status);
-
- ConnectionProbe *probe = g_new0(ConnectionProbe, 1);
- probe->profile = p;
- probe->helper = g_build_filename(app->datadir, "insight", "tools", "ai_client.py", NULL);
- GCancellable *cancel = g_cancellable_new();
- GTask *task = g_task_new(dialog, cancel, probe_done, NULL);
- g_task_set_task_data(task, probe, probe_free);
- g_task_run_in_thread(task, probe_worker);
- g_object_unref(task);
-
- gtk_widget_show_all(dialog);
- gtk_dialog_run(GTK_DIALOG(dialog));
- g_object_set_data(G_OBJECT(dialog), "insight-wizard-status", NULL);
- g_cancellable_cancel(cancel);
- g_object_unref(cancel);
- gtk_widget_destroy(dialog);
- g_object_unref(dialog);
-}
-
-/* EN: Open shared profiles under the invoking widget's window. data is unused.
- * RU: Открывает общие профили над окном вызывающего widget. data не используется. */
-void insight_ai_profiles_show(GtkWidget *widget,gpointer data) {
- (void)data;
- init();
- GtkWidget *parent = widget && GTK_IS_BUTTON(widget) ? gtk_widget_get_toplevel(widget) : NULL;
- if (!GTK_IS_WINDOW(parent))
-  parent = main_widgets.window;
- if (manager)
- {
-  gtk_window_set_transient_for(GTK_WINDOW(manager), GTK_WINDOW(parent));
-  gtk_window_set_modal(GTK_WINDOW(manager), gtk_window_get_modal(GTK_WINDOW(parent)));
-  gtk_window_present(GTK_WINDOW(manager));
-  return;
- }
- manager=gtk_window_new(GTK_WINDOW_TOPLEVEL);gtk_window_set_title(GTK_WINDOW(manager),insight_tr("AI Connections"));gtk_widget_set_name(manager,"insight-ai-profiles-window");gtk_window_set_transient_for(GTK_WINDOW(manager),GTK_WINDOW(parent));gtk_window_set_modal(GTK_WINDOW(manager),gtk_window_get_modal(GTK_WINDOW(parent)));gtk_window_set_destroy_with_parent(GTK_WINDOW(manager),TRUE);gtk_window_set_default_size(GTK_WINDOW(manager),760,540);GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);gtk_container_set_border_width(GTK_CONTAINER(box),8);gtk_container_add(GTK_CONTAINER(manager),box);store=gtk_list_store_new(5,G_TYPE_INT,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING);tree=gtk_tree_view_new_with_model(GTK_TREE_MODEL(store));gtk_widget_set_name(tree,"insight-ai-profiles-list");const gchar *titles[]={"Name","Compare","Model","Active profile"};for(guint i=0;i<G_N_ELEMENTS(titles);i++) gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(tree),-1,insight_tr(titles[i]),gtk_cell_renderer_text_new(),"text",i+1,NULL);GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);gtk_container_add(GTK_CONTAINER(scroll),tree);gtk_box_pack_start(GTK_BOX(box),scroll,TRUE,TRUE,0);
- GtkWidget *mode = wizard_label(box, "");
- g_object_set_data(G_OBJECT(manager), "insight-ai-manager-mode", mode);
-
- const gchar *labels[]={"Profile name","API endpoint","Model ID","Python 3","API key","API key environment variable"};for(guint i=0;i<6;i++) { GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,4),*label=gtk_label_new(insight_tr(labels[i]));gtk_widget_set_size_request(label,180,-1);gtk_box_pack_start(GTK_BOX(row),label,FALSE,FALSE,0);fields[i]=gtk_entry_new();gchar *name=g_strconcat("insight-ai-profile-",names[i],NULL);gtk_widget_set_name(fields[i],name);g_free(name);gtk_entry_set_max_length(GTK_ENTRY(fields[i]),i==4 ? 8192:2048);gtk_entry_set_visibility(GTK_ENTRY(fields[i]),i!=4);insight_ai_ui_entry(fields[i],insight_tr(labels[i]),18);gtk_box_pack_start(GTK_BOX(row),fields[i],TRUE,TRUE,0);gtk_box_pack_start(GTK_BOX(box),row,FALSE,FALSE,0); }
- GtkWidget *preset=gtk_combo_box_text_new();gtk_widget_set_name(preset,"insight-ai-profile-preset");const gchar *presets[]={"OpenAI / ChatGPT API","xAI / Grok","DeepSeek","Qwen / Model Studio","Custom compatible API"};for(guint i=0;i<5;i++) gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(preset),presets[i]);gtk_box_pack_start(GTK_BOX(box),preset,FALSE,FALSE,0);g_signal_connect(preset,"changed",G_CALLBACK(preset_changed),NULL);
- checked=gtk_check_button_new_with_label(insight_tr("Include in parallel comparison (up to 4)"));gtk_widget_set_name(checked,"insight-ai-profile-checked");remember=gtk_check_button_new_with_label(insight_tr("Save API key in private config (not encrypted)"));gtk_widget_set_name(remember,"insight-ai-profile-remember");gtk_box_pack_start(GTK_BOX(box),checked,FALSE,FALSE,0);gtk_box_pack_start(GTK_BOX(box),remember,FALSE,FALSE,0);GtkWidget *bar=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,4);const gchar *buttons[]={"Add profile","Update profile","Remove profile"},*ids[]={"add","update","remove"};for(guint i=0;i<3;i++) { GtkWidget *button=gtk_button_new_with_label(insight_tr(buttons[i]));gchar *name=g_strconcat("insight-ai-profile-",ids[i],NULL);gtk_widget_set_name(button,name);g_free(name);g_signal_connect(button,"clicked",G_CALLBACK(edit_profile),GINT_TO_POINTER(i));gtk_box_pack_start(GTK_BOX(bar),button,FALSE,FALSE,0); }GtkWidget *activate = gtk_button_new_with_label(insight_tr("Use selected profile"));
- gtk_widget_set_name(activate, "insight-ai-profile-activate");
- g_signal_connect(activate, "clicked", G_CALLBACK(manager_activate_profile), NULL);
- gtk_box_pack_start(GTK_BOX(bar), activate, FALSE, FALSE, 0);
- GtkWidget *test = gtk_button_new_with_label(insight_tr("Test connection"));
- gtk_widget_set_name(test, "insight-ai-profile-test");
- gtk_widget_set_tooltip_text(test, insight_tr("Send a short test request using the current fields without saving them."));
- g_signal_connect(test, "clicked", G_CALLBACK(manager_test_connection), NULL);
- gtk_box_pack_start(GTK_BOX(bar), test, FALSE, FALSE, 0);
- gtk_box_pack_start(GTK_BOX(bar),wizard_button(),FALSE,FALSE,0);gtk_box_pack_start(GTK_BOX(box),bar,FALSE,FALSE,0);notice=gtk_label_new(insight_tr("Connections are shared. Request history is stored separately per project and context; replies are not saved."));gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);gtk_box_pack_start(GTK_BOX(box),notice,FALSE,FALSE,0);gtk_box_pack_start(GTK_BOX(box),insight_panel_help_button("ai-connections.md"),FALSE,FALSE,0);g_signal_connect(manager,"destroy",G_CALLBACK(manager_destroyed),NULL);g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)),"changed",G_CALLBACK(selected_changed),NULL);refresh(active<profiles->len ? active:0);insight_ai_ui_window(manager,"Minimize window","Maximize / restore window","Close window");gtk_widget_show_all(manager);
-}
-/* Every worker owns an immutable request and connection snapshot. */
+#include "insight-ai-profile-settings.inc"
+#include "insight-ai-profile-manager.inc"
 #include "insight-ai-profile-batch.inc"

@@ -4,7 +4,7 @@ Open **Tools → AI Connections…** or **AI Connections…** in any assistant. 
 
 ![Shared AI request flow](../media/ai-connections.svg)
 
-A profile contains name, complete chat/completions API endpoint, model ID, Python 3 interpreter, optional API key and key environment variable. OpenAI/ChatGPT API, xAI/Grok, DeepSeek, Qwen and local/custom compatible API presets fill endpoint and environment-variable names; supply your account's actual model ID and endpoint. The transport supports compatible chat/completions APIs, not browser logins or subscriptions. HTTPS is required except for local development endpoints, as enforced by the existing API client.
+A profile contains a name, API address, model ID, Python 3 interpreter, optional API key and key environment variable. The provider preset supplies a starting address. Cloud profiles use HTTPS. The home profiles accept loopback and private LAN addresses over HTTP or HTTPS.
 
 Add, Update and Remove manage up to 16 profiles; one must remain. The profile selector in every assistant selects one connection. Existing connection fields can be edited; Send saves those fields back into the selected shared profile. Connection settings live in `insight-ai-profiles.conf`. Query/context/conversation/answers are not stored there. Changing connections does not send a request.
 
@@ -23,9 +23,31 @@ Once connected, open the [console assistant](console-ai.md) or [editor assistant
 
 In **AI Connections…**, select a profile and click **Test connection**. The test uses the fields currently displayed, including unsaved changes. To keep your changes, click **Update profile** after testing. Click **Use selected profile** to switch all open assistants to the saved profile. The **Active profile** column follows the shared selection. In comparison mode, the manager shows the mode above the profile fields.
 
+## Home servers on Windows or Linux
+
+Start the model server, then choose its provider in **Tools → AI Connections… → Connection Wizard…**.
+
+| Provider | Same PC | Another PC on the home network |
+| --- | --- | --- |
+| LM Studio | Start the server on the **Developer** page. Use `http://127.0.0.1:1234`. | Turn on **Serve on Local Network** and copy the displayed address. Enter the API token if **Require Authentication** is enabled. |
+| Ollama | Start the app or run `ollama serve`. Install a local model with `ollama pull MODEL`. Use `http://127.0.0.1:11434`. | Set `OLLAMA_HOST=0.0.0.0:11434` on the server and restart Ollama. Use the server IP in Geany. A proxy that requires authentication can use a Bearer key. It must expose `/api/tags`, `/api/show` and `/v1/chat/completions` on the same base address. |
+| Strata (Niko1221) | Start a model in **Serving** and copy the displayed address. The CLI server commonly uses `http://127.0.0.1:8080`. | Enable network access in **Serving**, or bind with `--host 0.0.0.0` and configure a key. Enter the server IP and port in Geany, and enter the key separately. |
+
+Allow the server port in the Windows private-network firewall profile or Linux server firewall. Use plain HTTP on a trusted network. Home profiles accept the server address, a base ending in `/v1`, or a full `/v1/chat/completions` endpoint. Use brackets around IPv6 addresses. Select **List models** or enter the model ID manually. Then click **Test connection** and **Save and activate**. In the manager, use **Add profile** or **Update profile**, then **Use selected profile** to switch every assistant immediately.
+
+![Home profiles in AI Connections with a test server](../media/ai-home-connections.jpg)
+
+The synthetic connection test samples chat, single-file edit JSON and multi-turn project JSON. A model that replies in plain text can still explain errors. A failed project test means project and automatic edits may be unavailable for that model. Automatic mode also needs an open project and a local build or test recipe. The test also samples regression-test and debugger-request formats. Results on real tasks depend on the model and project settings.
+
+For a first edit, select a few lines, open **Open in AI Assistant…**, and send a specific edit request. Inspect the proposal in Diff/Merge, click **Apply**, and save. For project files, applied edits are also recorded in project history.
+
+Home profiles use one server, bypass environment HTTP proxies, reject redirects, and exclude Ollama cloud models. On versions of Ollama that support cloud features, set `OLLAMA_NO_CLOUD=1` on the server to use its local-only mode. **Cancel request** closes the connection and discards the reply. The server controls when inference stops.
+
+Server setup references: [LM Studio](https://lmstudio.ai/docs/developer/core/server/serve-on-network), [Ollama](https://docs.ollama.com/faq), [Strata](https://github.com/Niko1221/Strata/blob/v0.2.41/docs/DETAILS.md).
+
 ## Parallel answers
 
-Mark **Include in parallel comparison** on between one and four profiles and Update each. Choose **Compare checked AI profiles** in an assistant, inspect the visible context/prompt/attachments, then Send. Every chosen API receives its own captured copy of the same prompt/context/code/history. Requests run concurrently; subsequent connection edits cannot change those snapshots.
+Home profiles use one server per request. For other profiles, mark **Include in parallel comparison** on between one and four profiles and Update each. Choose **Compare checked AI profiles** in an assistant, inspect the visible context/prompt/attachments, then Send. Every chosen API receives its own captured copy of the same prompt/context/code/history. Requests run concurrently; subsequent connection edits cannot change those snapshots.
 
 **Compare AI Answers** has a separate tab for each profile. Results and failures appear independently. Inspect explanations, suggested commands and any replacement source, copy an explanation, then **Use selected answer**. Other requests are cancelled. Cancel requests, the parent Cancel button or closing the comparison discards the pending choice. A failed or unfinished answer cannot be selected; a completed answer may be used while another is still pending.
 

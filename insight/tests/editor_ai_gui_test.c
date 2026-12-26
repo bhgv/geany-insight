@@ -4,6 +4,9 @@
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
+/* EN: Exercises native edit review, project history and automatic AI with a fixture model.
+ * RU: Проверяет просмотр правок, историю проекта и автоматический режим с тестовой моделью. */
+#include "../desktop/ai_client.h"
 #include "geany.h"
 #include "document.h"
 #include "main.h"
@@ -26,6 +29,8 @@ static void assert_source(const gchar *expected) { gchar *s=sci_get_contents(sou
 static gboolean select_project(gpointer data) {
  (void)data;GtkWidget *d=top("insight-editor-ai-project-files");if(!d) return G_SOURCE_CONTINUE;GtkWidget *tree=named(d,"insight-editor-ai-project-list");gtk_tree_selection_select_all(gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)));gtk_dialog_response(GTK_DIALOG(d),GTK_RESPONSE_ACCEPT);return G_SOURCE_REMOVE;
 }
+/* EN: Drive and assert the current-file review through its GTK controls. unused is not needed.
+ * RU: Проверяет просмотр текущего файла через элементы GTK. Параметр unused не используется. */
 static gboolean step(gpointer data) {
  (void)data;if(review && g_object_get_data(G_OBJECT(review),"insight-editor-ai-busy")) return G_SOURCE_CONTINUE;
  if(review && gtk_widget_get_sensitive(named(review,"insight-diff-cancel"))) return G_SOURCE_CONTINUE;
@@ -34,7 +39,7 @@ static gboolean step(gpointer data) {
   source=document_get_current();if(!source || g_strcmp0(source->file_name,path)) return G_SOURCE_CONTINUE;window=gtk_widget_get_toplevel(GTK_WIDGET(source->editor->sci));gtk_menu_item_activate(GTK_MENU_ITEM(named(window,"insight-editor-ai-menu")));review=top("insight-editor-ai-window");g_assert_nonnull(review);
   GtkWidget *tabs=named(review,"insight-diff-toolbar-tabs");g_assert_true(GTK_IS_NOTEBOOK(tabs));g_assert_cmpint(gtk_notebook_get_n_pages(GTK_NOTEBOOK(tabs)),>=,10);g_assert_true(gtk_widget_get_ancestor(named(review,"insight-editor-ai-prompt"),GTK_TYPE_NOTEBOOK)==tabs);g_assert_true(gtk_widget_get_ancestor(named(review,"insight-editor-ai-provider"),GTK_TYPE_NOTEBOOK)==tabs);phase++;break;
  case 1: {
-  gtk_combo_box_set_active(GTK_COMBO_BOX(named(review,"insight-editor-ai-provider")),4);entry("insight-editor-ai-endpoint",endpoint);entry("insight-editor-ai-model","editor");entry("insight-editor-ai-key","private-editor-key");
+  gtk_combo_box_set_active(GTK_COMBO_BOX(named(review,"insight-editor-ai-provider")),INSIGHT_AI_STRATA);entry("insight-editor-ai-endpoint",endpoint);entry("insight-editor-ai-model","editor");entry("insight-editor-ai-key","private-editor-key");
   /* Project capture can become ready a little later than the editor. */
   g_timeout_add(50,select_project,NULL);click("insight-editor-ai-project");GtkTreeModel *model=gtk_combo_box_get_model(GTK_COMBO_BOX(named(review,"insight-editor-ai-file")));if(gtk_tree_model_iter_n_children(model,NULL)<2) break;
   click("insight-editor-ai-context-build");gchar *context=text("insight-editor-ai-context");g_assert_nonnull(strstr(context,"helper_function"));g_free(context);

@@ -8,10 +8,104 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
+    # EN: Write fixture JSON with status to the client of self.
+    # RU: Отправляет клиенту self тестовый JSON value со статусом status.
+    def send_json(self, value, status=200):
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.end_headers()
+        try:
+            self.wfile.write(json.dumps(value).encode())
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    # EN: Serve deterministic discovery, auth and redirect cases on self.
+    # RU: Возвращает список моделей или заданную ошибку авторизации и перенаправления в self.
+    def do_GET(self):
+        if self.path == '/protected/v1/models' and self.headers.get('Authorization') != 'Bearer home-key':
+            self.send_json({'error': 'Private failure details'}, 401)
+            return
+        if self.path in ('/redirect/v1/models', '/redirect/api/tags'):
+            self.send_response(307)
+            self.send_header('Location', f'http://127.0.0.1:{self.server.server_port}/v1/models')
+            self.end_headers()
+            return
+        if self.path not in ('/v1/models', '/protected/v1/models', '/api/tags'):
+            self.send_json({}, 404)
+            return
+        models = ['automatic', 'automatic-policy', 'chat-only', 'edit-only', 'context-history', 'editor',
+                  'workspace', 'mock-model', 'home-model', 'think:cloud', 'slow']
+        if self.path == '/api/tags':
+            self.send_json({'models': [{'name': model} for model in models] +
+                           [{'name': 'proxy-alias', 'remote_model': 'remote', 'remote_host': 'https://ollama.com'}]})
+            return
+        self.send_json({'data': [{'id': model} for model in models]})
+
+    # EN: Answer local Ollama model metadata queries for data before chat.
+    # RU: Отвечает на запрос data о локальной модели Ollama перед чатом.
+    def show_model(self, data):
+        model = data['model']
+        if model == 'missing':
+            self.send_json({}, 404)
+        else:
+            capabilities = ['embedding'] if model == 'embedding' else ['completion']
+            info = {'details': {'family': 'test'}, 'capabilities': capabilities}
+            if model == 'proxy-alias':
+                info['remote_host'] = 'https://ollama.com'
+                info['remote_model'] = 'remote'
+            self.send_json(info)
+
+    # EN: Mock the edit and project protocol probes in messages for model; return None for ordinary chat.
+    # RU: Имитирует проверку протокола правок и проекта в messages для model; возвращает None для обычного чата.
+    def probe(self, messages, model):
+        if messages[0]['content'].startswith('This is an automatic editor protocol test.'):
+            reply = json.loads(messages[0]['content'].split('Return exactly this JSON: ', 1)[1])
+            if model == 'workspace':
+                del reply['action']
+            return reply
+        if messages[0]['content'].startswith('Act as an editor protocol test'):
+            assert 'synthetic code' in messages[1]['content']
+            if model == 'chat-only':
+                return 'The chat works, but this model uses plain text.'
+            return {'explanation': 'Changed the number.', 'replacement': 'return 2;'}
+        if messages[0]['content'].startswith('Return JSON only. First request the project file'):
+            if model == 'edit-only':
+                return 'This model did not request the project file.'
+            if len(messages) == 2:
+                return {'read': ['sample.c']}
+            assert 'return 1;' in messages[-1]['content']
+            return {'explanation': 'Changed the number.', 'files': [{'path': 'sample.c', 'text': 'return 2;'}]}
+        return None
+
     # EN: Match the request received by self to the console or project fixture.
     # RU: Сопоставляет запрос self с тестовым сценарием консоли или проекта.
     def do_POST(self):
         data=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.path in ('/api/show', '/protected/api/show'):
+            if self.path.startswith('/protected') and self.headers.get('Authorization') != 'Bearer home-key':
+                self.send_json({}, 401)
+                return
+            self.show_model(data)
+            return
+        if self.path.startswith('/protected') and self.headers.get('Authorization') != 'Bearer home-key':
+            self.send_json({}, 401)
+            return
+        if self.path == '/redirect/v1/chat/completions':
+            self.send_response(307)
+            self.send_header('Location', f'http://127.0.0.1:{self.server.server_port}/v1/chat/completions')
+            self.end_headers()
+            return
+        if data['model'] == 'missing':
+            self.send_json({'error': {'code': 'model_not_found'}}, 404)
+            return
+        if data['model'] in ('proxy-alias', 'embedding', 'think:cloud'):
+            self.send_json({}, 500)
+            return
+        probe = self.probe(data['messages'], data['model'])
+        if probe is not None:
+            content = probe if isinstance(probe, str) else json.dumps(probe)
+            self.send_json({'choices': [{'message': {'content': content}, 'finish_reason': 'stop'}]})
+            return
         if data['model']=='fail':
             self.send_response(503);self.end_headers();self.wfile.write(b'fixture service failure');return
         if data['model']=='slow':time.sleep(5)

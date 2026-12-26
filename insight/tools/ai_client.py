@@ -8,18 +8,13 @@ import base64
 import configparser
 import re
 import runpy
-import ipaddress
 import io
 import gzip
 import hashlib
 import tarfile
 import zipfile
 import json
-import ssl
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 
 LIMIT = 2 * 1024 * 1024
 TEXT_LIMIT = 256 * 1024
@@ -48,22 +43,8 @@ Do not return shell commands, editor replacement text, archives, or links to sub
 The user will choose the destination and review the files before creating them. Do not claim to have created anything.
 Use the language of the user's question for the explanation.'''
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+PROVIDER = runpy.run_path(str(Path(__file__).with_name('ai_provider.py')))
 
-def endpoint_valid(url):
-    p = urllib.parse.urlsplit(url)
-    if p.username or p.password or p.query or p.fragment or not p.hostname or len(url) > 2048:
-        raise ValueError('Use a complete API endpoint without credentials, query or fragment.')
-    local = p.hostname == 'localhost'
-    try:
-        local = local or ipaddress.ip_address(p.hostname).is_loopback
-    except ValueError:
-        pass
-    if p.scheme != 'https' and not (p.scheme == 'http' and local):
-        raise ValueError('HTTPS is required except for loopback model servers.')
-    return p
 
 def text(value, maximum, field, empty=True):
     if not isinstance(value, str) or '\0' in value or len(value.encode('utf-8')) > maximum or (not empty and not value.strip()):
@@ -213,37 +194,11 @@ def source_files_checked(items):
         result.append({'name': path, 'mime': 'text/plain', 'data': base64.b64encode(raw).decode('ascii')})
     return result
 
-# EN: Submit messages to endpoint using model and key, and return a complete answer.
-# RU: Отправляет messages на endpoint через model с ключом key и возвращает полный ответ.
-def provider_answer(endpoint, model, key, messages):
-    payload = json.dumps({'model': model, 'messages': messages, 'stream': False}, ensure_ascii=False).encode('utf-8')
-    headers = {'Content-Type': 'application/json', 'Accept': 'application/json', 'Accept-Encoding': 'identity'}
-    key = key.strip()
-    if key:
-        headers['Authorization'] = 'Bearer ' + key
-    opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
-    try:
-        with opener.open(urllib.request.Request(endpoint, payload, headers, method='POST'), timeout=60) as response:
-            raw = response.read(LIMIT + 1)
-    except urllib.error.HTTPError as exc:
-        raise ValueError('Provider HTTP status %d. Check endpoint, model, API key, quota and service availability.' % exc.code) from None
-    except (urllib.error.URLError, TimeoutError, OSError):
-        raise ValueError('Provider connection failed or timed out. Check endpoint, network and TLS certificates.') from None
-    if len(raw) > LIMIT:
-        raise ValueError('Provider response exceeds 2 MiB.')
-    try:
-        result = json.loads(raw.decode('utf-8'))
-        choice = result['choices'][0]
-        if choice.get('finish_reason') not in (None, 'stop'):
-            raise ValueError('Provider did not finish a complete answer. No edit proposal is accepted.')
-        content = text(choice['message']['content'], TEXT_LIMIT, 'provider answer', False)
-    except (KeyError, IndexError, TypeError, UnicodeError, json.JSONDecodeError):
-        raise ValueError('Provider returned an unsupported chat-completions response.') from None
-    return content
-
 # EN: Decode the provider's JSON object in content, including fenced replies.
 # RU: Разбирает JSON-объект провайдера из content, включая блоки кода.
 def structured_answer(content):
+    if not isinstance(content, str):
+        return None
     candidate = content.strip()
     if candidate.startswith('```json\n') and candidate.endswith('```'):
         candidate = candidate[8:-3].strip()
@@ -368,14 +323,15 @@ class Workspace:
         return hits
 
 
-# EN: Read project replies for workspace using messages and endpoint/model/key. encode_action validates the final action.
-# RU: Читает ответы для workspace с messages и endpoint/model/key. encode_action проверяет итоговое действие.
-def project_request(workspace, messages, endpoint, model, key, encode_action):
+# EN: Read project replies for workspace using messages and endpoint/model/key/provider. encode_action validates the final action.
+# RU: Читает ответы для workspace с messages и endpoint/model/key/provider. encode_action проверяет итоговое действие.
+def project_request(workspace, messages, endpoint, model, key, provider, encode_action):
     for _ in range(4):
-        content = provider_answer(endpoint, model, key, messages)
+        content = text(PROVIDER['chat'](endpoint, model, key, provider, messages),
+                       TEXT_LIMIT, 'provider answer', False)
         reply = structured_answer(content)
         if not isinstance(reply, dict):
-            raise ValueError('The provider did not return a project response.')
+            raise ValueError('The model did not return valid project JSON. Try another model or use a single-file review.')
         if any(key in reply for key in ('read', 'search', 'relations')):
             reference = {'search_results': workspace.search(reply.get('search', [])),
                          'requested_sources': workspace.read(reply.get('read', []))}
@@ -401,19 +357,27 @@ def project_request(workspace, messages, endpoint, model, key, encode_action):
 # RU: Отправляет data настроенному API и возвращает проверенный структурированный ответ.
 def request(data):
     endpoint = text(data.get('endpoint'), 2048, 'endpoint', False)
-    endpoint_valid(endpoint)
-    model = text(data.get('model'), 256, 'model', False)
+    provider = data.get('provider', '')
+    endpoint, models, show = PROVIDER['routes'](endpoint, provider)
     key = text(data.get('key', ''), 8192, 'API key')
     if any(ord(c) < 32 or ord(c) > 126 for c in key):
         raise ValueError('API key must be a single ASCII header value.')
+    operation = data.get('connection_operation')
+    if models and operation == 'models':
+        return {'explanation': '\n'.join(PROVIDER['model_ids'](models, key, provider))}
+    model = text(data.get('model'), 256, 'model', False).strip()
+    PROVIDER['check_model'](provider, model, key, models, show)
+    if models and operation == 'test':
+        return {'explanation': PROVIDER['probe'](endpoint, model, key, provider, structured_answer)}
     question = text(data.get('question'), 16384, 'question', False)
     context = text(data.get('context', ''), 65536, 'console context')
     code = text(data.get('code', ''), 131072, 'attached code')
     history = text(data.get('history', ''), 65536, 'conversation')
     location = text(data.get('location', ''), 16384, 'source location')
+    include_help = provider not in PROVIDER['LOCAL'] or data.get('include_editor_help') is True
     prompt = json.dumps({'question': question, 'console': context, 'source_location': location,
                          'attached_code': code, 'earlier_conversation': history,
-                         'editor_documentation': editor_help(question)}, ensure_ascii=False)
+                         'editor_documentation': editor_help(question) if include_help else ''}, ensure_ascii=False)
     files = input_files(data.get('attachments', ''))
     content = prompt
     if files:
@@ -443,8 +407,9 @@ def request(data):
         messages.append({'role': 'user', 'content': json.dumps({'project_files': workspace.paths},
                                                                 ensure_ascii=False)})
         encoder = actions['encode_debug_probe'] if data.get('debug_probe') is True else actions['encode_action']
-        return project_request(workspace, messages, endpoint, model, key, encoder)
-    content = provider_answer(endpoint, model, key, messages)
+        return project_request(workspace, messages, endpoint, model, key, provider, encoder)
+    content = text(PROVIDER['chat'](endpoint, model, key, provider, messages),
+                       TEXT_LIMIT, 'provider answer', False)
     structured = structured_answer(content)
     if not isinstance(structured, dict) or not isinstance(structured.get('explanation'), str):
         return {'explanation': content, 'command': '', 'replacement': '', 'has_replacement': False}

@@ -158,7 +158,9 @@ static gboolean verify_bisect(gpointer data)
 	g_assert_cmpstr(status, ==, commits[1]);
 	gchar *output = report_diff_text(result, "insight-ai-bisect-log");
 	g_assert_nonnull(strstr(output, "1/3"));
-	g_assert_nonnull(strstr(output, "first 'bad' commit"));
+	gchar *classified = g_strdup_printf("%.12s · bad", commits[1]);
+	g_assert_nonnull(strstr(output, classified));
+	g_free(classified);
 	g_free(output);
 	experiment_click(result, "insight-ai-bisect-fix");
 	return G_SOURCE_REMOVE;

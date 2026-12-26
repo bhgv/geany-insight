@@ -57,6 +57,8 @@ static void done(GObject *object, GAsyncResult *result, G_GNUC_UNUSED gpointer d
 		g_string_truncate(a->history, 0);
 
 	const gchar *message = "Answer ready. Review commands and code changes before using them.";
+	if (request->location && *request->location && !a->response->has_replacement)
+		message = "The model returned an explanation without a code replacement.";
 	if (a->source_mode)
 		message = a->response->files && a->response->files->len ? "Source files ready for review." :
 			a->response->operation ? "Project analysis ready." :

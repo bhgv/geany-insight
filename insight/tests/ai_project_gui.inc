@@ -22,11 +22,11 @@ static void project_menu_action(const gchar *name, const gchar *assistant)
 	g_assert_nonnull(review);
 }
 
-/* EN: Set the fixture model and optionally replace the console prompt with prompt.
- * RU: Устанавливает тестовую model и при наличии заменяет запрос консоли на prompt. */
+/* EN: Set the Ollama fixture model and optionally replace the console prompt with prompt.
+ * RU: Устанавливает тестовую model Ollama и при наличии заменяет запрос консоли на prompt. */
 static void project_send(const gchar *model, const gchar *prompt)
 {
-	gtk_combo_box_set_active(GTK_COMBO_BOX(named(review, "insight-ai-provider")), 4);
+	gtk_combo_box_set_active(GTK_COMBO_BOX(named(review, "insight-ai-provider")), INSIGHT_AI_OLLAMA);
 	entry("insight-ai-endpoint", endpoint);
 	entry("insight-ai-model", model);
 	if (prompt)

@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* EN: Verifies the console assistant, local API cancellation and guarded edit review.
+ * RU: Проверяет помощника консоли, отмену через локальный API и контролируемый просмотр правок. */
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
+#include "../desktop/ai_client.h"
 #include "geany.h"
 #include "document.h"
 #include "main.h"
@@ -56,8 +59,19 @@ static void terminal_geometry(void) {
  GtkWidget *group=named(window,"insight-terminal-group"),*page=named(window,"insight-ssh-page"),*view=named(window,"insight-ssh-output"),*state=named(window,"insight-ssh-status"),*clip=gtk_widget_get_ancestor(state,GTK_TYPE_SCROLLED_WINDOW),*root=gtk_widget_get_parent(group);g_assert_true(GTK_IS_OVERLAY(root));g_assert_nonnull(clip);g_assert_true(gtk_widget_get_mapped(clip));g_assert_true(gtk_widget_get_parent(clip)==root);g_assert_null(named(page,"insight-panel-help-header"));gint page_y,view_y,x;g_assert_true(gtk_widget_translate_coordinates(page,root,0,0,&x,&page_y));g_assert_true(gtk_widget_translate_coordinates(view,root,0,0,&x,&view_y));g_assert_cmpint(view_y,<=,page_y+3);g_assert_cmpint(view_y+gtk_widget_get_allocated_height(view),>=,page_y+gtk_widget_get_allocated_height(page)-3);
  GtkAllocation allocation;gtk_widget_get_allocation(clip,&allocation);g_assert_true(gtk_widget_translate_coordinates(clip,root,0,0,&allocation.x,&allocation.y));g_printerr("terminal status actual=%d,%d %dx%d target=%d width=%d root=%dx%d\n",allocation.x,allocation.y,allocation.width,allocation.height,GPOINTER_TO_INT(g_object_get_data(G_OBJECT(clip),"terminal-status-target-x")),GPOINTER_TO_INT(g_object_get_data(G_OBJECT(clip),"terminal-status-target-width")),gtk_widget_get_allocated_width(root),gtk_widget_get_allocated_height(root));for(gint i=0;i<gtk_notebook_get_n_pages(GTK_NOTEBOOK(group));i++) { GtkWidget *tab=gtk_notebook_get_tab_label(GTK_NOTEBOOK(group),gtk_notebook_get_nth_page(GTK_NOTEBOOK(group),i));gint tx,ty;if(gtk_widget_translate_coordinates(tab,root,0,0,&tx,&ty)) g_assert_cmpint(allocation.x,>=,tx+gtk_widget_get_allocated_width(tab)); }g_assert_cmpint(allocation.width,>=,MIN(80,MAX(1,gtk_widget_get_allocated_width(root)-allocation.x)));g_assert_cmpint(allocation.height,>=,10);g_assert_cmpint(allocation.y+allocation.height,<=,view_y+3);g_assert_cmpint(allocation.x+allocation.width,<=,gtk_widget_get_allocated_width(root)+1);gchar *tooltip=gtk_widget_get_tooltip_text(clip);g_assert_cmpstr(tooltip,==,gtk_label_get_text(GTK_LABEL(state)));g_free(tooltip);
 }
+/* EN: Drive the console fixture until review and cancellation pass. data is unused.
+ * RU: Управляет тестом консоли до проверки правки и отмены. data не используется. */
 static gboolean step(gpointer data) {
  (void)data;
+ if (phase == 7 && after)
+ {
+  if (g_get_monotonic_time() < after)
+   return G_SOURCE_CONTINUE;
+  g_assert_true(gtk_widget_get_sensitive(named(assistant, "insight-ai-stop")));
+  click(assistant, "insight-ai-stop");
+  after = 0;
+  return G_SOURCE_CONTINUE;
+ }
  if(phase && assistant && g_object_get_data(G_OBJECT(assistant),"insight-ai-busy")) return G_SOURCE_CONTINUE;
  switch(phase) {
  case 0: {
@@ -73,7 +87,7 @@ static gboolean step(gpointer data) {
   click(assistant,"insight-ai-standard-0");gchar *staged=prompt_text(named(assistant,"insight-ai-question"));g_assert_nonnull(strstr(staged,"Diff / Merge"));g_free(staged);g_assert_null(g_object_get_data(G_OBJECT(assistant),"insight-ai-busy"));
   GtkWidget *same=assistant;click(window,"insight-ssh-ai");g_assert_true(same==top("insight-ai-window"));
   gchar *context=text(assistant,"insight-ai-context");g_assert_nonnull(strstr(context,"source.c:1"));g_free(context);
-  gtk_combo_box_set_active(GTK_COMBO_BOX(named(assistant,"insight-ai-provider")),4);entry(assistant,"insight-ai-endpoint",endpoint);entry(assistant,"insight-ai-model","mock-model");entry(assistant,"insight-ai-key","fixture-secret-key");click(assistant,"insight-ai-attach");chooser_action=1;click(assistant,"insight-ai-attach-files");entry(assistant,"insight-ai-question","Explain this compiler error and propose a correction.");click(assistant,"insight-ai-send");phase++;break;
+  gtk_combo_box_set_active(GTK_COMBO_BOX(named(assistant,"insight-ai-provider")),INSIGHT_AI_LM_STUDIO);entry(assistant,"insight-ai-endpoint",endpoint);entry(assistant,"insight-ai-model","mock-model");entry(assistant,"insight-ai-key","fixture-secret-key");click(assistant,"insight-ai-attach");chooser_action=1;click(assistant,"insight-ai-attach-files");entry(assistant,"insight-ai-question","Explain this compiler error and propose a correction.");click(assistant,"insight-ai-send");phase++;break;
  }
  case 1: {
   GdkMonitor *monitor=gdk_display_get_monitor_at_window(gtk_widget_get_display(assistant),gtk_widget_get_window(assistant));GdkRectangle work,frame;gdk_monitor_get_workarea(monitor,&work);gdk_window_get_frame_extents(gtk_widget_get_window(assistant),&frame);gint minimum,natural;gtk_widget_get_preferred_width(assistant,&minimum,&natural);g_printerr("AI frame %d,%d %dx%d work=%d,%d %dx%d minimum=%d natural=%d attempts=%u\n",frame.x,frame.y,frame.width,frame.height,work.x,work.y,work.width,work.height,minimum,natural,GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(assistant),"insight-ai-fit-attempts")));g_assert_cmpint(frame.x,>=,work.x);g_assert_cmpint(frame.y,>=,work.y);g_assert_cmpint(frame.x+frame.width,<=,work.x+work.width);g_assert_cmpint(frame.y+frame.height,<=,work.y+work.height);GtkWidget *header=gtk_window_get_titlebar(GTK_WINDOW(assistant));g_assert_nonnull(named(header,"insight-ai-window-minimize"));g_assert_nonnull(named(header,"insight-ai-window-maximize"));g_assert_nonnull(named(header,"insight-ai-window-close"));
@@ -112,7 +126,7 @@ static gboolean step(gpointer data) {
  }
  case 6:
   if(gtk_widget_get_sensitive(named(diff,"insight-diff-cancel"))) break;
-  g_assert_false(gtk_widget_get_sensitive(named(diff,"insight-diff-ai-apply")));gtk_widget_destroy(diff);diff=NULL;entry(assistant,"insight-ai-model","slow");entry(assistant,"insight-ai-question","Why is this terminator required?");click(assistant,"insight-ai-send");prompt_key(named(assistant,"insight-ai-answer"),GDK_KEY_z,GDK_CONTROL_MASK);assert_prompt(named(assistant,"insight-ai-answer"),"");click(assistant,"insight-ai-stop");phase++;break;
+  g_assert_false(gtk_widget_get_sensitive(named(diff,"insight-diff-ai-apply")));gtk_widget_destroy(diff);diff=NULL;entry(assistant,"insight-ai-model","slow");entry(assistant,"insight-ai-question","Why is this terminator required?");click(assistant,"insight-ai-send");prompt_key(named(assistant,"insight-ai-answer"),GDK_KEY_z,GDK_CONTROL_MASK);assert_prompt(named(assistant,"insight-ai-answer"),"");after=g_get_monotonic_time()+400*G_TIME_SPAN_MILLISECOND;phase++;break;
  case 7:
   if(!recovery_checked) { assert_prompt(named(assistant,"insight-ai-answer"),"Why is this terminator required?");recovery_checked=TRUE;entry(assistant,"insight-ai-model","fail");click(assistant,"insight-ai-send");entry(assistant,"insight-ai-question","Newer unsent draft");break; }
   assert_prompt(named(assistant,"insight-ai-answer"),"Newer unsent draft");g_assert_nonnull(strstr(gtk_label_get_text(GTK_LABEL(named(assistant,"insight-ai-status"))),"503"));

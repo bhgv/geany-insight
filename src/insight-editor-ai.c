@@ -29,7 +29,7 @@ typedef struct {
  GtkWidget *window,*panel,*file,*prompt,*requirements,*context,*status,*send,*cancel_button,*undo,*redo,*tasks,*recent,*frequent,*provider,*endpoint,*model,*key,*python;
  GPtrArray *files,*prompts;gchar *generated_context,*prompt_path;guint current;gboolean busy,closed,switching;GCancellable *cancel;InsightAiProfiles *profiles;
 } Review;
-typedef struct { gchar *endpoint,*model,*key,*python,*helper,*question,*context,*code,*location,*extra;InsightAiAnswer *answer; } Job;
+typedef struct { gchar *endpoint,*model,*key,*python,*helper,*question,*context,*code,*location,*extra;InsightAiAnswer *answer; InsightAiProvider provider; } Job;
 static gboolean initialized;
 static GtkWidget *named(GtkWidget *w,const gchar *name) {
  if(!g_strcmp0(gtk_widget_get_name(w),name)) return w;
@@ -135,7 +135,21 @@ static void build_context(GtkWidget *w,gpointer p) {
  set_text(r->context,context->str);g_free(r->generated_context);r->generated_context=g_strdup(context->str);g_string_free(context,TRUE);message(r,"Project context prepared. Review it before Send; it is sent only on explicit requests.");
 }
 static void job_free(gpointer p) { Job *j=p;g_free(j->endpoint);g_free(j->model);if(j->key) { memset(j->key,0,strlen(j->key));g_free(j->key); }g_free(j->python);g_free(j->helper);g_free(j->question);g_free(j->context);g_free(j->code);g_free(j->location);g_free(j->extra);insight_ai_answer_free(j->answer);g_free(j); }
-static void worker(GTask *task,gpointer object,gpointer data,GCancellable *cancel) { (void)object;Job *j=data;InsightAiRequest request={j->endpoint,j->model,j->key,j->question,j->context,j->code,"",j->location};GError *e=NULL;j->answer=insight_ai_request(j->python,j->helper,&request,cancel,&e);if(j->answer) g_task_return_boolean(task,TRUE);else g_task_return_error(task,e); }
+/* EN: Send the edit request from data in task with cancel. object is unused.
+ * RU: Отправляет запрос правки data из task с отменой cancel. object не используется. */
+static void worker(GTask *task, G_GNUC_UNUSED gpointer object, gpointer data, GCancellable *cancel)
+{
+ Job *j = data;
+ InsightAiRequest request = { .endpoint = j->endpoint, .model = j->model, .key = j->key,
+  .question = j->question, .context = j->context, .code = j->code, .location = j->location,
+  .provider = j->provider };
+ GError *error = NULL;
+ j->answer = insight_ai_request(j->python, j->helper, &request, cancel, &error);
+ if (j->answer)
+  g_task_return_boolean(task, TRUE);
+ else
+  g_task_return_error(task, error);
+}
 static gint recent_order(gconstpointer a,gconstpointer b) { const InsightAiPrompt *x=*(InsightAiPrompt *const *)a,*y=*(InsightAiPrompt *const *)b;return x->last>y->last ? -1:x->last<y->last ? 1:strcmp(x->text,y->text); }
 static gint frequent_order(gconstpointer a,gconstpointer b) { const InsightAiPrompt *x=*(InsightAiPrompt *const *)a,*y=*(InsightAiPrompt *const *)b;return x->count>y->count ? -1:x->count<y->count ? 1:recent_order(a,b); }
 static void prompt_lists(Review *r) {
@@ -147,11 +161,15 @@ static void prompt_lists(Review *r) {
 static void delete_history(GtkWidget *widget,gpointer data) {
  Review *r=data;if(r->busy || r->closed) return;gboolean all=!strcmp(gtk_widget_get_name(widget),"insight-editor-ai-history-clear");const gchar *selected=gtk_combo_box_get_active_id(GTK_COMBO_BOX(r->recent));if(!selected) selected=gtk_combo_box_get_active_id(GTK_COMBO_BOX(r->frequent));if(!all && !selected) { message(r,"Select a saved request to delete first.");return; }gchar *stable=g_strdup(selected);GError *error=NULL;if(insight_ai_prompts_remove(r->prompts,r->prompt_path,all ? NULL:stable,&error)) { prompt_lists(r);message(r,all ? "History for this context cleared; other contexts are unchanged.":"Selected request deleted from this context history."); }else { message(r,error->message);g_clear_error(&error); }g_free(stable);
 }
+/* EN: Stage the edit in result for object, reporting missing replacements and cancellation. data is unused.
+ * RU: Сохраняет правку из result в object и показывает отсутствие правки или отмену. data не используется. */
 static void done(GObject *object,GAsyncResult *result,gpointer data) {
  (void)data;Review *r=g_object_get_data(object,STATE);Job *j=g_task_get_task_data(G_TASK(result));GError *e=NULL;gboolean ok=g_task_propagate_boolean(G_TASK(result),&e);if(r->closed) { g_clear_error(&e);return; }r->busy=FALSE;g_clear_object(&r->cancel);insight_diff_review_lock(r->window,FALSE);
  if(!ok) { message(r,e->message);g_clear_error(&e);controls(r);return; }
  Source *s=current(r);ok=insight_ai_edits_push(s->edits,j->answer->has_replacement ? j->answer->replacement:j->code,j->question,j->answer->explanation,&e);
- if(ok) { display(r);insight_ai_profiles_install_choices(r->window,r->window,s->base,s->path);set_text(r->prompt,"");message(r,"New AI variant staged in Result. Earlier requirements and manual corrections were included; source is unchanged."); }
+ if(ok) { display(r);insight_ai_profiles_install_choices(r->window,r->window,s->base,s->path);set_text(r->prompt,"");message(r,j->answer->has_replacement ?
+  "New AI variant staged in Result. Earlier requirements and manual corrections were included; source is unchanged." :
+  "The model returned an explanation without a code replacement."); }
  else { message(r,e->message); }
  g_clear_error(&e);controls(r);
 }
@@ -159,11 +177,14 @@ static void save_config(Review *r) {
  insight_ai_profiles_save_current(r->profiles);
  GKeyFile *k=g_key_file_new();g_key_file_set_integer(k,"assistant","provider",gtk_combo_box_get_active(GTK_COMBO_BOX(r->provider)));const gchar *names[]={"endpoint","model","python"};GtkWidget *fields[]={r->endpoint,r->model,r->python};for(guint i=0;i<3;i++) g_key_file_set_string(k,"assistant",names[i],gtk_entry_get_text(GTK_ENTRY(fields[i])));gsize n;gchar *raw=g_key_file_to_data(k,&n,NULL),*path=config_path("insight-ai.conf");GFile *file=g_file_new_for_path(path);g_file_replace_contents(file,raw,n,NULL,FALSE,G_FILE_CREATE_PRIVATE,NULL,NULL,NULL);g_object_unref(file);g_free(raw);g_free(path);g_key_file_unref(k);
 }
+/* EN: Send the visible prompt and selected provider from review p. w is unused.
+ * RU: Отправляет видимый запрос и выбранного провайдера из окна p. w не используется. */
 static void send_request(GtkWidget *w,gpointer p) {
  (void)w;Review *r=p;if(r->busy || !stage_manual(r)) return;GError *e=NULL;gchar *extra=text(r->prompt);const InsightAiVariant *v=insight_ai_edits_current(current(r)->edits);gchar *all=insight_ai_requirements_append(v->requirements,extra,&e);if(!all) { message(r,e->message);g_clear_error(&e);g_free(extra);return; }
  if(!*gtk_entry_get_text(GTK_ENTRY(r->model)) && !insight_ai_profiles_multiple(r->profiles)) { message(r,"Enter a model ID and a question first.");g_free(all);g_free(extra);return; }
  Job *j=g_new0(Job,1);j->endpoint=g_strdup(gtk_entry_get_text(GTK_ENTRY(r->endpoint)));j->model=g_strdup(gtk_entry_get_text(GTK_ENTRY(r->model)));j->key=g_strdup(gtk_entry_get_text(GTK_ENTRY(r->key)));j->python=g_strdup(gtk_entry_get_text(GTK_ENTRY(r->python)));j->helper=g_build_filename(app->datadir,"insight","tools","ai_client.py",NULL);j->question=all;j->extra=extra;j->code=g_strdup(v->code);j->context=text(r->context);j->location=g_strdup(current(r)->path);
- if(strlen(j->context)>65536) { message(r,"Project context exceeds 64 KiB; edit it before Send.");job_free(j);return; }if(!insight_ai_prompts_record(r->prompts,r->prompt_path,j->extra,&e)) { message(r,e->message);g_clear_error(&e);job_free(j);return; }prompt_lists(r);save_config(r);r->busy=TRUE;r->cancel=g_cancellable_new();insight_diff_review_lock(r->window,TRUE);controls(r);message(r,"Sending accumulated requirements, current Result and reviewed project context to the API…");GTask *task=g_task_new(r->window,r->cancel,done,NULL);g_task_set_task_data(task,j,job_free);InsightAiRequest request={j->endpoint,j->model,j->key,j->question,j->context,j->code,"",j->location};if(!insight_ai_profiles_dispatch(r->profiles,task,&request,&j->answer)) g_task_run_in_thread(task,worker);g_object_unref(task);
+ j->provider=insight_ai_profiles_provider(r->provider);
+ if(strlen(j->context)>65536) { message(r,"Project context exceeds 64 KiB; edit it before Send.");job_free(j);return; }if(!insight_ai_prompts_record(r->prompts,r->prompt_path,j->extra,&e)) { message(r,e->message);g_clear_error(&e);job_free(j);return; }prompt_lists(r);save_config(r);r->busy=TRUE;r->cancel=g_cancellable_new();insight_diff_review_lock(r->window,TRUE);controls(r);message(r,"Sending accumulated requirements, current Result and reviewed project context to the API…");GTask *task=g_task_new(r->window,r->cancel,done,NULL);g_task_set_task_data(task,j,job_free);InsightAiRequest request={j->endpoint,j->model,j->key,j->question,j->context,j->code,"",j->location, NULL, FALSE, NULL, j->provider, INSIGHT_AI_CHAT, FALSE};if(!insight_ai_profiles_dispatch(r->profiles,task,&request,&j->answer)) g_task_run_in_thread(task,worker);g_object_unref(task);
 }
 /* EN: Send the multiline prompt in data on Ctrl+Enter. widget is unused.
  * RU: Отправляет многострочный запрос из data по Ctrl+Enter. widget не используется. */
@@ -177,7 +198,6 @@ static gboolean prompt_key(G_GNUC_UNUSED GtkWidget *widget,GdkEventKey *event,gp
 }
 
 static void cancel_request(GtkWidget *w,gpointer p) { (void)w;Review *r=p;if(r->cancel) g_cancellable_cancel(r->cancel); }
-static void provider_changed(GtkComboBox *combo,gpointer p) { Review *r=p;gint n=gtk_combo_box_get_active(combo);if(n<0 || n>4) return;gtk_entry_set_text(GTK_ENTRY(r->endpoint),insight_ai_profiles_endpoint(n));const gchar *key=*insight_ai_profiles_key_env(n) ? g_getenv(insight_ai_profiles_key_env(n)):NULL;gtk_entry_set_text(GTK_ENTRY(r->key),key ? key:""); }
 static void append_prompt(Review *r,const gchar *request) { if(!request) return;gchar *old=text(r->prompt);gchar *next=*old ? g_strconcat(old,"\n",request,NULL):g_strdup(request);set_text(r->prompt,next);g_free(old);g_free(next); }
 static void task_chosen(GtkWidget *w,gpointer p) { (void)w;Review *r=p;if(r->busy) return;gint n=gtk_combo_box_get_active(GTK_COMBO_BOX(r->tasks));if(n>=0) append_prompt(r,insight_tr(insight_ai_task_prompt(n))); }
 static void history_chosen(GtkComboBox *combo,gpointer p) { Review *r=p;if(!r->busy) append_prompt(r,gtk_combo_box_get_active_id(combo)); }
@@ -188,7 +208,7 @@ static GtkWidget *expander(GtkWidget *box,const gchar *label) { GtkWidget *e=gtk
 /* EN: Build API fields in box for review r and put its profile controls in the panel.
  * RU: Создаёт поля API для r в box и помещает переключатель профилей в панель. */
 static void api_controls(Review *r,GtkWidget *box) {
- GtkWidget *bar=row(box);r->provider=gtk_combo_box_text_new();gtk_widget_set_name(r->provider,"insight-editor-ai-provider");const gchar *labels[]={"OpenAI / ChatGPT API","xAI / Grok","DeepSeek","Qwen / Model Studio","Custom compatible API"};for(guint i=0;i<5;i++) gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(r->provider),labels[i]);gtk_box_pack_start(GTK_BOX(bar),r->provider,FALSE,FALSE,0);
+ GtkWidget *bar=row(box);r->provider=gtk_combo_box_text_new();gtk_widget_set_name(r->provider,"insight-editor-ai-provider");insight_ai_profiles_populate(r->provider);gtk_box_pack_start(GTK_BOX(bar),r->provider,FALSE,FALSE,0);
  r->endpoint=gtk_entry_new();gtk_widget_set_name(r->endpoint,"insight-editor-ai-endpoint");gtk_entry_set_placeholder_text(GTK_ENTRY(r->endpoint),"Complete chat/completions URL");gtk_box_pack_start(GTK_BOX(bar),r->endpoint,TRUE,TRUE,0);r->model=gtk_entry_new();gtk_widget_set_name(r->model,"insight-editor-ai-model");gtk_entry_set_placeholder_text(GTK_ENTRY(r->model),"Model ID from your API account");gtk_box_pack_start(GTK_BOX(bar),r->model,TRUE,TRUE,0);
  bar=row(box);gtk_box_pack_start(GTK_BOX(bar),gtk_label_new(insight_tr("API key (shared profile)")),FALSE,FALSE,0);r->key=gtk_entry_new();gtk_widget_set_name(r->key,"insight-editor-ai-key");gtk_entry_set_visibility(GTK_ENTRY(r->key),FALSE);gtk_box_pack_start(GTK_BOX(bar),r->key,TRUE,TRUE,0);r->python=gtk_entry_new();gtk_widget_set_name(r->python,"insight-editor-ai-python");gtk_box_pack_start(GTK_BOX(bar),gtk_label_new("Python 3"),FALSE,FALSE,0);gtk_box_pack_start(GTK_BOX(bar),r->python,TRUE,TRUE,0);
 #ifdef G_OS_WIN32
@@ -196,7 +216,7 @@ static void api_controls(Review *r,GtkWidget *box) {
 #else
  gtk_entry_set_text(GTK_ENTRY(r->python),"python3");
 #endif
- insight_ai_ui_entry(r->endpoint,insight_tr("Complete API chat/completions URL"),18);insight_ai_ui_entry(r->model,insight_tr("Model ID supplied by your AI API provider"),12);insight_ai_ui_entry(r->key,insight_tr("Secret API key for the selected connection"),12);insight_ai_ui_entry(r->python,insight_tr("Python 3 executable used by the AI network helper"),12);gtk_widget_set_tooltip_text(r->provider,insight_tr("AI service or a custom compatible API"));g_signal_connect(r->provider,"changed",G_CALLBACK(provider_changed),r);gtk_combo_box_set_active(GTK_COMBO_BOX(r->provider),0);GKeyFile *k=g_key_file_new();gchar *path=config_path("insight-ai.conf");if(g_key_file_load_from_file(k,path,G_KEY_FILE_NONE,NULL)) { gtk_combo_box_set_active(GTK_COMBO_BOX(r->provider),CLAMP(g_key_file_get_integer(k,"assistant","provider",NULL),0,4));const gchar *names[]={"endpoint","model","python"};GtkWidget *fields[]={r->endpoint,r->model,r->python};for(guint i=0;i<3;i++) { gchar *s=g_key_file_get_string(k,"assistant",names[i],NULL);if(s) gtk_entry_set_text(GTK_ENTRY(fields[i]),s);g_free(s); } }g_free(path);g_key_file_unref(k);r->profiles=insight_ai_profiles_bind(r->panel,r->provider,r->endpoint,r->model,r->key,r->python);
+ insight_ai_ui_entry(r->endpoint,insight_tr("Server address or complete API URL"),18);insight_ai_ui_entry(r->model,insight_tr("Model ID supplied by your AI API provider"),12);insight_ai_ui_entry(r->key,insight_tr("Secret API key for the selected connection"),12);insight_ai_ui_entry(r->python,insight_tr("Python 3 executable used by the AI network helper"),12);gtk_widget_set_tooltip_text(r->provider,insight_tr("AI service or a custom compatible API"));r->profiles=insight_ai_profiles_bind(r->panel,r->provider,r->endpoint,r->model,r->key,r->python);
 }
 /* EN: Open a review of doc with optional context and question.
  * RU: Открывает проверку doc с необязательными context и question. */

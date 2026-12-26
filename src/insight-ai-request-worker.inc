@@ -31,21 +31,35 @@ static void worker(GTask *task, G_GNUC_UNUSED gpointer object, gpointer data, GC
 {
 	Request *r = data;
 	InsightAiRequest request = {r->endpoint, r->model, r->key, r->question, r->context, r->base,
-		r->history, r->location ? r->location : "", r->attachments, r->source_files, r->workspace};
+		r->history, r->location ? r->location : "", r->attachments, r->source_files, r->workspace,
+		r->provider, INSIGHT_AI_CHAT, r->include_editor_help};
 	if (r->variant_count > 1)
 	{
 		r->variants = g_ptr_array_new_with_free_func((GDestroyNotify)insight_ai_answer_free);
+		GError *first_error = NULL;
+		gboolean answered = FALSE;
 		for (guint n = 0; n < r->variant_count && !g_cancellable_is_cancelled(cancel); n++)
 		{
 			gchar *prompt = g_strdup_printf("%s\n\nIndependent implementation option %u of %u. "
 				"Propose one complete source plan for the original task from the supplied snapshot.",
 				r->question, n + 1, r->variant_count);
 			request.question = prompt;
-			InsightAiAnswer *answer = insight_ai_request(r->python, r->helper, &request, cancel, NULL);
+			GError *error = NULL;
+			InsightAiAnswer *answer = insight_ai_request(r->python, r->helper, &request, cancel, &error);
+			answered = answered || answer != NULL;
+			if (!first_error)
+				first_error = g_steal_pointer(&error);
+			g_clear_error(&error);
 			g_ptr_array_add(r->variants, answer);
 			g_free(prompt);
 		}
-		g_task_return_boolean(task, TRUE);
+		if (!answered && first_error)
+			g_task_return_error(task, first_error);
+		else
+		{
+			g_clear_error(&first_error);
+			g_task_return_boolean(task, TRUE);
+		}
 		return;
 	}
 	GError *error = NULL;

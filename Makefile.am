@@ -561,7 +561,7 @@ EXTRA_DIST += insight/tests/html_export_test.c insight/tests/html_export_gui_tes
 dist_insightdocmedia_DATA += insight/docs/media/html-export.jpg
 
 insighttooldir = $(pkgdatadir)/insight/tools
-dist_insighttool_DATA = insight/tools/ai_client.py insight/tools/ai_project_actions.py insight/tools/remote_pack.py insight/tools/python_debug.py
+dist_insighttool_DATA = insight/tools/ai_client.py insight/tools/ai_provider.py insight/tools/ai_project_actions.py insight/tools/remote_pack.py insight/tools/python_debug.py
 dist_insighttool_DATA += insight/tools/swift_lsp.py insight/tools/swift_lsp_actions.py \
 	insight/tools/swift_lsp_protocol.py insight/tools/swift_playground_logger.swift
 dist_insighttool_DATA += insight/tools/python_playground.py insight/tools/shell_debug.py insight/tools/JavaRunner.java
@@ -601,7 +601,7 @@ EXTRA_DIST += insight/tests/browser_delivery_test.py insight/tests/experiment_wo
 
 insightdoc_DATA += insight/docs/console-ai.md
 dist_insightdocmedia_DATA += insight/docs/media/console-ai.svg
-EXTRA_DIST += insight/tests/ai_client_test.py insight/tests/ai_mock_server.py insight/tests/ai_console_gui_test.c
+EXTRA_DIST += insight/tests/ai_client_test.py insight/tests/ai_home_test.py insight/tests/ai_mock_server.py insight/tests/ai_console_gui_test.c
 
 dist_insightdocmedia_DATA += insight/docs/media/console-ai.jpg insight/docs/media/ai-review.jpg
 
@@ -690,9 +690,9 @@ EXTRA_DIST += insight/tests/web_search_test.c insight/tests/web_search_gui_test.
 insightdoc_DATA += insight/docs/web-search.md
 dist_insightdocmedia_DATA += insight/docs/media/web-search.svg
 
-EXTRA_DIST += insight/tests/ai_profiles_gui_test.c insight/tests/ai_profiles_mock_server.py
+EXTRA_DIST += insight/tests/ai_home_gui.inc insight/tests/ai_profiles_gui_test.c insight/tests/ai_profiles_mock_server.py
 insightdoc_DATA += insight/docs/ai-connections.md
-dist_insightdocmedia_DATA += insight/docs/media/ai-connections.svg
+dist_insightdocmedia_DATA += insight/docs/media/ai-connections.svg insight/docs/media/ai-home-connections.jpg
 
 dist_insightdocmedia_DATA += insight/docs/media/diff-answer-tabs.svg
 

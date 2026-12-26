@@ -7,6 +7,28 @@
 #include "insight-ai-automatic-live.inc"
 #include "insight-ai-project-recipe.inc"
 
+/* EN: Save a's active profile and write the compatibility settings without credentials.
+ * RU: Сохраняет активный профиль a и совместимые настройки без ключа. */
+static void save_settings(Assistant *a)
+{
+ insight_ai_profiles_save_current(a->profiles);
+ GKeyFile *key = g_key_file_new();
+ g_key_file_set_integer(key, "assistant", "provider", insight_ai_profiles_provider(a->provider));
+ const gchar *names[] = { "endpoint", "model", "python" };
+ GtkWidget *fields[] = { a->endpoint, a->model, a->python };
+ for (guint i = 0; i < G_N_ELEMENTS(fields); i++)
+  g_key_file_set_string(key, "assistant", names[i], gtk_entry_get_text(GTK_ENTRY(fields[i])));
+ gsize length;
+ gchar *raw = g_key_file_to_data(key, &length, NULL);
+ gchar *path = settings_path();
+ GFile *file = g_file_new_for_path(path);
+ g_file_replace_contents(file, raw, length, NULL, FALSE, G_FILE_CREATE_PRIVATE, NULL, NULL, NULL);
+ g_object_unref(file);
+ g_free(raw);
+ g_free(path);
+ g_key_file_unref(key);
+}
+
 static const gchar automatic_preferences[] = "f9eed1e4-e91d-4695-a2dc-7a864ad8f455";
 
 /* EN: Add the mode selector to bar and default it to the existing review workflow.
@@ -18,7 +40,7 @@ static GtkWidget *assistant_mode_selector(GtkWidget *bar)
 	gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode), "review", insight_tr("Semi-automatic"));
 	gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode), "automatic", insight_tr("Automatic"));
 	gtk_combo_box_set_active_id(GTK_COMBO_BOX(mode), "review");
-	gtk_widget_set_tooltip_text(mode, insight_tr("Choose how the assistant handles edits and local checks."));
+	gtk_widget_set_tooltip_text(mode, insight_tr("Semi-automatic review needs edit JSON. Automatic mode needs project JSON and a local run recipe. Use Test connection to check the model."));
 	gtk_box_pack_start(GTK_BOX(bar), mode, FALSE, FALSE, 0);
 	return mode;
 }
@@ -329,6 +351,7 @@ static void start_automatic(Assistant *a, const gchar *question)
 		return;
 	}
 	insight_ai_automatic_local_recipe(job);
+	job->provider = insight_ai_profiles_provider(a->provider);
 	job->endpoint = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->endpoint)));
 	job->model = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->model)));
 	job->key = g_strdup(gtk_entry_get_text(GTK_ENTRY(a->key)));
