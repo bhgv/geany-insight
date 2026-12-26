@@ -54,7 +54,7 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Locate Swift and platform LLDB
@@ -84,7 +84,7 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Install GTK test dependencies
@@ -123,7 +123,7 @@ jobs:
             'Insight automatic TypeScript and semi-automatic debugger review GUI' \
             'Insight automatic Chromium and semi-automatic browser debugger GUI' \
             'Insight automatic AI debugger, benchmark and cancellation GUI'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Replay TypeScript in Node 22 through adapters and the GTK editor
